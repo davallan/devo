@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Edit3, Eye, Loader2, Pencil, Save, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Save, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDateKey } from '@/data/readingPlan'
 import { useReflections } from '@/hooks/useReflections'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 function parseDateKey(dateKey: string): Date {
   const [y, m, d] = dateKey.split('-').map(Number)
@@ -32,14 +31,12 @@ export function ReflectJournal() {
   const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
   const [body, setBody] = useState('')
   const [isEditing, setIsEditing] = useState(false)
-  const [previewMode, setPreviewMode] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     const initial = currentEntry ? currentEntry.body || currentEntry.title : ''
     setBody(initial)
     setIsEditing(!initial)
-    setPreviewMode(false)
   }, [dateKey, currentEntry?.updatedAt])
 
   const shiftDay = (delta: number) => {
@@ -68,7 +65,6 @@ export function ReflectJournal() {
       await saveReflection(dateKey, '', body)
       hapticSuccess()
       setIsEditing(false)
-      setPreviewMode(false)
     } finally {
       setSaving(false)
     }
@@ -77,14 +73,12 @@ export function ReflectJournal() {
   const handleCancelEdit = () => {
     setBody(existingBody)
     setIsEditing(false)
-    setPreviewMode(false)
   }
 
   const handleDelete = async () => {
     await deleteReflection(dateKey)
     setBody('')
     setIsEditing(true)
-    setPreviewMode(false)
   }
 
   const pastEntries = recentEntries.filter((entry) => entry.dateKey !== dateKey)
@@ -106,7 +100,7 @@ export function ReflectJournal() {
                 onClick={() => setSelectedDate(new Date())}
                 className="text-xs font-medium text-primary hover:underline cursor-pointer"
               >
-                Today
+                Back to Today
               </button>
             )}
           </div>
@@ -126,86 +120,39 @@ export function ReflectJournal() {
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
             </div>
           ) : !isEditing && existingBody ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Reflection</span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => {
-                      hapticTap()
-                      setIsEditing(true)
-                      setPreviewMode(false)
-                    }}
-                    title="Edit"
-                    aria-label="Edit reflection"
-                  >
-                    <Pencil className="h-4 w-4 text-muted-foreground" />
-                  </Button>
-                </div>
-              </div>
-
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                hapticTap()
+                setIsEditing(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  hapticTap()
+                  setIsEditing(true)
+                }
+              }}
+              className="-m-2 rounded-lg p-2 transition-colors hover:bg-accent/30 cursor-pointer"
+            >
               <div className="font-serif text-base text-foreground/90 prayer-markdown">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{existingBody}</ReactMarkdown>
               </div>
             </div>
           ) : (
             <form onSubmit={handleSave} className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {existingBody ? 'Editing Reflection' : 'New Reflection'}
-                </span>
+              <span className="block text-xs font-medium text-muted-foreground">
+                {existingBody ? 'Editing Reflection' : 'New Reflection'}
+              </span>
 
-                <div className="flex items-center gap-1 rounded-md bg-muted p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMode(false)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                      !previewMode
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    <Edit3 className="h-3 w-3" />
-                    Write
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMode(true)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                      previewMode
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    <Eye className="h-3 w-3" />
-                    Preview
-                  </button>
-                </div>
-              </div>
-
-              {previewMode ? (
-                <div className="min-h-[180px] rounded-lg border bg-background p-3 text-sm text-foreground/90 prayer-markdown">
-                  {body.trim() ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
-                  ) : (
-                    <p className="text-muted-foreground italic">Nothing to preview yet…</p>
-                  )}
-                </div>
-              ) : (
-                <Textarea
-                  placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you? (Markdown supported)"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  rows={8}
-                  className="min-h-[180px]"
-                />
-              )}
+              <Textarea
+                placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you? (Markdown supported)"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={8}
+                className="min-h-[180px]"
+              />
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <div>

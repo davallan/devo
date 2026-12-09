@@ -3,34 +3,41 @@ import { BookOpen, HeartHandshake, Loader2, NotebookPen, Settings } from 'lucide
 import { AuthScreen } from '@/components/AuthScreen'
 import { BibleReader } from '@/components/BibleReader'
 import { DevoLogo } from '@/components/DevoLogo'
+import { LordsPrayerView } from '@/components/LordsPrayerView'
 import { PrayerList } from '@/components/PrayerList'
 import { ReflectJournal } from '@/components/ReflectJournal'
-import { SettingsDialog } from '@/components/SettingsDialog'
+import { SettingsView } from '@/components/SettingsView'
 import { Button } from '@/components/ui/button'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { formatDateKey } from '@/data/readingPlan'
-import { useDailyTimers } from '@/hooks/useDailyTimers'
+import { useDailyTimers, type TimerTab } from '@/hooks/useDailyTimers'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import { useReadingSettings } from '@/hooks/useReadingSettings'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-type Tab = 'read' | 'pray' | 'reflect'
+type Tab = 'read' | 'pray' | 'reflect' | 'settings' | 'lords-prayer'
 type ThemeMode = 'light' | 'dark' | 'system'
 
 function DevoShell() {
   const { user, loading, isFirebaseConfigured } = useAuth()
   const [activeTab, setActiveTab] = useState<Tab>('read')
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [lastContentTab, setLastContentTab] = useState<TimerTab>('read')
   const { planId, setPlanId } = useReadingProgress(formatDateKey(new Date()))
   const { settings: readingSettings, updateSettings: updateReadingSettings } = useReadingSettings()
+  const isTimerTab = activeTab !== 'settings'
+  const effectiveTimerTab: TimerTab =
+    activeTab === 'lords-prayer' ? 'pray' : activeTab === 'settings' ? lastContentTab : activeTab
   const {
     timers: dailyTimers,
     timerGoalMinutes,
     setTimerGoalMinutes,
     goalSeconds,
     resetTodayTimers,
-  } = useDailyTimers(activeTab, !loading && (!isFirebaseConfigured || Boolean(user)))
+  } = useDailyTimers(
+    effectiveTimerTab,
+    isTimerTab && !loading && (!isFirebaseConfigured || Boolean(user)),
+  )
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window === 'undefined') return 'system'
     const saved = window.localStorage.getItem('devo:theme')
@@ -67,7 +74,13 @@ function DevoShell() {
   const switchTab = (tab: Tab) => {
     if (tab !== activeTab) {
       hapticTap()
+      if (tab === 'lords-prayer') {
+        setLastContentTab('pray')
+      } else if (tab !== 'settings') {
+        setLastContentTab(tab)
+      }
       setActiveTab(tab)
+      window.scrollTo({ top: 0 })
     }
   }
 
@@ -101,7 +114,7 @@ function DevoShell() {
               onClick={() => switchTab('pray')}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
-                activeTab === 'pray'
+                activeTab === 'pray' || activeTab === 'lords-prayer'
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground',
               )}
@@ -125,32 +138,31 @@ function DevoShell() {
           </nav>
 
           <Button
-            variant="ghost"
+            variant={activeTab === 'settings' ? 'secondary' : 'ghost'}
             size="icon"
-            onClick={() => {
-              hapticTap()
-              setSettingsOpen(true)
-            }}
+            onClick={() => switchTab(activeTab === 'settings' ? lastContentTab : 'settings')}
             aria-label="Open settings"
           >
             <Settings className="h-5 w-5" />
           </Button>
         </div>
         {/* Subtle daily tab timer progress bar along header bottom border */}
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
-          aria-hidden="true"
-        >
+        {isTimerTab && (
           <div
-            className={cn(
-              'h-full transition-[width] duration-1000 ease-linear',
-              dailyTimers[activeTab] >= goalSeconds ? 'bg-primary' : 'bg-primary/60',
-            )}
-            style={{
-              width: `${Math.min(100, (dailyTimers[activeTab] / goalSeconds) * 100)}%`,
-            }}
-          />
-        </div>
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
+            aria-hidden="true"
+          >
+            <div
+              className={cn(
+                'h-full transition-[width] duration-1000 ease-linear',
+                dailyTimers[effectiveTimerTab] >= goalSeconds ? 'bg-primary' : 'bg-primary/60',
+              )}
+              style={{
+                width: `${Math.min(100, (dailyTimers[effectiveTimerTab] / goalSeconds) * 100)}%`,
+              }}
+            />
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
@@ -159,9 +171,26 @@ function DevoShell() {
           {activeTab === 'read' ? (
             <BibleReader readingSettings={readingSettings} />
           ) : activeTab === 'pray' ? (
-            <PrayerList />
-          ) : (
+            <PrayerList onOpenLordsPrayer={() => switchTab('lords-prayer')} />
+          ) : activeTab === 'lords-prayer' ? (
+            <LordsPrayerView onBack={() => switchTab('pray')} />
+          ) : activeTab === 'reflect' ? (
             <ReflectJournal />
+          ) : (
+            <SettingsView
+              onBack={() => switchTab(lastContentTab)}
+              planId={planId}
+              onChangePlan={setPlanId}
+              theme={theme}
+              onChangeTheme={setTheme}
+              readingSettings={readingSettings}
+              onChangeReadingSettings={updateReadingSettings}
+              dailyTimers={dailyTimers}
+              timerGoalMinutes={timerGoalMinutes}
+              onChangeTimerGoalMinutes={setTimerGoalMinutes}
+              goalSeconds={goalSeconds}
+              onResetTimers={resetTodayTimers}
+            />
           )}
         </div>
       </main>
@@ -185,7 +214,7 @@ function DevoShell() {
             onClick={() => switchTab('pray')}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
-              activeTab === 'pray' ? 'text-primary' : 'text-muted-foreground',
+              activeTab === 'pray' || activeTab === 'lords-prayer' ? 'text-primary' : 'text-muted-foreground',
             )}
           >
             <HeartHandshake className="h-5 w-5" />
@@ -204,22 +233,6 @@ function DevoShell() {
           </button>
         </div>
       </nav>
-
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        planId={planId}
-        onChangePlan={setPlanId}
-        theme={theme}
-        onChangeTheme={setTheme}
-        readingSettings={readingSettings}
-        onChangeReadingSettings={updateReadingSettings}
-        dailyTimers={dailyTimers}
-        timerGoalMinutes={timerGoalMinutes}
-        onChangeTimerGoalMinutes={setTimerGoalMinutes}
-        goalSeconds={goalSeconds}
-        onResetTimers={resetTodayTimers}
-      />
     </div>
   )
 }

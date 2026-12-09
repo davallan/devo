@@ -13,7 +13,8 @@ export interface DailyTimers {
   reflect: number
 }
 
-export const DEFAULT_TIMER_GOAL_MINUTES = 15
+export const DEFAULT_TIMER_GOAL_MINUTES = 5
+export const TIMER_GOAL_OPTIONS = [5, 10, 15, 20] as const
 
 const EMPTY_TIMERS: DailyTimers = { read: 0, pray: 0, reflect: 0 }
 const STORAGE_PREFIX = 'devo:daily_timers:'
@@ -22,7 +23,8 @@ const GOAL_MINUTES_KEY = 'devo:timer_goal_minutes'
 function clampGoalMinutes(val: unknown): number {
   const n = typeof val === 'number' ? Math.round(val) : Number(val)
   if (!Number.isFinite(n)) return DEFAULT_TIMER_GOAL_MINUTES
-  return Math.min(20, Math.max(1, n))
+  if (TIMER_GOAL_OPTIONS.includes(n as (typeof TIMER_GOAL_OPTIONS)[number])) return n
+  return DEFAULT_TIMER_GOAL_MINUTES
 }
 
 function loadLocalGoalMinutes(): number {

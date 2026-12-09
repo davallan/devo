@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archive, ArchiveRestore, Edit3, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -18,19 +18,21 @@ function formatShortDate(ms: number) {
   })
 }
 
-export function PrayerList() {
+interface PrayerListProps {
+  onOpenLordsPrayer: () => void
+}
+
+export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
   const { prayers, loading, addPrayer, updatePrayer, toggleArchived, deletePrayer } = usePrayers()
   const [filter, setFilter] = useState<'active' | 'archived'>('active')
   const [composing, setComposing] = useState(false)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [previewMode, setPreviewMode] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editBody, setEditBody] = useState('')
-  const [editPreview, setEditPreview] = useState(false)
 
   const activePrayers = prayers.filter((p) => !p.archived)
   const archivedPrayers = prayers.filter((p) => p.archived)
@@ -45,7 +47,6 @@ export function PrayerList() {
       hapticSuccess()
       setTitle('')
       setBody('')
-      setPreviewMode(false)
       setComposing(false)
     } finally {
       setSaving(false)
@@ -57,7 +58,6 @@ export function PrayerList() {
     setEditingId(item.id)
     setEditTitle(item.title)
     setEditBody(item.body)
-    setEditPreview(false)
   }
 
   const handleSaveEdit = async (id: string) => {
@@ -103,57 +103,25 @@ export function PrayerList() {
         <Card>
           <CardContent className="p-4 sm:p-5">
             <form onSubmit={handleAdd} className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">New Prayer Request</span>
-                <div className="flex items-center gap-1 rounded-md bg-muted p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMode(false)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                      !previewMode ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground',
-                    )}
-                  >
-                    <Edit3 className="h-3 w-3" />
-                    Write
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMode(true)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                      previewMode ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground',
-                    )}
-                  >
-                    <Eye className="h-3 w-3" />
-                    Preview
-                  </button>
-                </div>
-              </div>
+              <span className="block text-sm font-medium">New Prayer Request</span>
 
-              <Input
-                placeholder="Title (optional)"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-              />
+              <div>
+                <Input
+                  placeholder="Title (optional)"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="relative rounded-b-none border-b-0 focus-visible:z-10"
+                  autoFocus
+                />
 
-              {previewMode ? (
-                <div className="min-h-[110px] rounded-lg border bg-background p-3 text-sm prayer-markdown">
-                  {body.trim() ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
-                  ) : (
-                    <p className="text-muted-foreground italic">Nothing to preview yet…</p>
-                  )}
-                </div>
-              ) : (
                 <Textarea
                   placeholder="Write your prayer… (Markdown supported: **bold**, *italic*, - lists, > quotes)"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={4}
+                  className="relative rounded-t-none focus-visible:z-10"
                 />
-              )}
+              </div>
 
               <div className="flex items-center justify-end gap-2">
                 <Button
@@ -164,7 +132,6 @@ export function PrayerList() {
                     setComposing(false)
                     setTitle('')
                     setBody('')
-                    setPreviewMode(false)
                   }}
                 >
                   Cancel
@@ -178,6 +145,26 @@ export function PrayerList() {
           </CardContent>
         </Card>
       )}
+
+      {/* Lord's Prayer Guide Prompt */}
+      <button
+        type="button"
+        onClick={() => {
+          hapticTap()
+          onOpenLordsPrayer()
+        }}
+        className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/50 cursor-pointer"
+      >
+        <div className="min-w-0">
+          <p className="font-serif text-sm font-semibold text-foreground">
+            Pray through the Lord’s Prayer
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Use Matthew 6:9–13 as a guided model for your prayer time
+          </p>
+        </div>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
 
       {/* Prayer List */}
       {loading ? (
@@ -206,54 +193,22 @@ export function PrayerList() {
                 >
                   {isEditing ? (
                     <div className="space-y-2.5 py-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-muted-foreground">Editing Prayer</span>
-                        <div className="flex items-center gap-1 rounded-md bg-muted p-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditPreview(false)}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                              !editPreview
-                                ? 'bg-background text-foreground shadow-xs'
-                                : 'text-muted-foreground',
-                            )}
-                          >
-                            <Edit3 className="h-3 w-3" />
-                            Write
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditPreview(true)}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer',
-                              editPreview
-                                ? 'bg-background text-foreground shadow-xs'
-                                : 'text-muted-foreground',
-                            )}
-                          >
-                            <Eye className="h-3 w-3" />
-                            Preview
-                          </button>
-                        </div>
-                      </div>
-                      <Input
-                        placeholder="Title (optional)"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        autoFocus
-                      />
-                      {editPreview ? (
-                        <div className="min-h-[88px] rounded-lg border bg-background p-3 text-sm prayer-markdown">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{editBody}</ReactMarkdown>
-                        </div>
-                      ) : (
+                      <span className="block text-xs font-medium text-muted-foreground">Editing Prayer</span>
+                      <div>
+                        <Input
+                          placeholder="Title (optional)"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className="relative rounded-b-none border-b-0 focus-visible:z-10"
+                          autoFocus
+                        />
                         <Textarea
                           value={editBody}
                           onChange={(e) => setEditBody(e.target.value)}
                           rows={3}
+                          className="relative rounded-t-none focus-visible:z-10"
                         />
-                      )}
+                      </div>
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1">
                           <Button
@@ -308,32 +263,27 @@ export function PrayerList() {
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-1 font-serif">
-                        {item.title && (
-                          <p className="text-sm font-bold leading-snug">{item.title}</p>
-                        )}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => startEdit(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          startEdit(item)
+                        }
+                      }}
+                      className="-mx-4 -my-3 px-4 py-3 transition-colors hover:bg-accent/40 cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1 font-serif">
+                        <p className="text-sm font-bold leading-snug">
+                          {item.title || formatShortDate(item.createdAt)}
+                        </p>
                         {item.body && (
                           <div className="text-sm italic text-foreground/85 prayer-markdown">
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.body}</ReactMarkdown>
                           </div>
                         )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[11px] text-muted-foreground">
-                          {formatShortDate(item.archived && item.archivedAt ? item.archivedAt : item.createdAt)}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          onClick={() => startEdit(item)}
-                          title="Edit"
-                          aria-label="Edit prayer"
-                        >
-                          <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
-                        </Button>
                       </div>
                     </div>
                   )}

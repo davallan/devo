@@ -1,18 +1,12 @@
 import { useState } from 'react'
-import { LogOut, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
+import { ArrowLeft, LogOut, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { READING_PLANS, type ReadingPlan } from '@/data/readingPlan'
-import type { DailyTimers } from '@/hooks/useDailyTimers'
+import { TIMER_GOAL_OPTIONS, type DailyTimers } from '@/hooks/useDailyTimers'
 import type {
   ReadingFontSize,
   ReadingLineSpacing,
@@ -22,9 +16,8 @@ import { getStoredEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-interface SettingsDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+interface SettingsViewProps {
+  onBack: () => void
   planId: ReadingPlan['id']
   onChangePlan: (planId: ReadingPlan['id']) => void
   theme: 'light' | 'dark' | 'system'
@@ -44,9 +37,8 @@ function formatTimer(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
-export function SettingsDialog({
-  open,
-  onOpenChange,
+export function SettingsView({
+  onBack,
   planId,
   onChangePlan,
   theme,
@@ -58,7 +50,7 @@ export function SettingsDialog({
   onChangeTimerGoalMinutes,
   goalSeconds,
   onResetTimers,
-}: SettingsDialogProps) {
+}: SettingsViewProps) {
   const { user, isFirebaseConfigured, signOut } = useAuth()
   const [esvKey, setEsvKey] = useState(() => getStoredEsvApiKey())
   const [savedNotice, setSavedNotice] = useState(false)
@@ -66,51 +58,101 @@ export function SettingsDialog({
   const handleSaveKey = (e: React.FormEvent) => {
     e.preventDefault()
     setStoredEsvApiKey(esvKey)
+    hapticSuccess()
     setSavedNotice(true)
     setTimeout(() => setSavedNotice(false), 2000)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Reading plan, ESV API token, and appearance.</DialogDescription>
-        </DialogHeader>
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            hapticTap()
+            onBack()
+          }}
+          aria-label="Back"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <div>
+          <h1 className="font-serif text-xl font-semibold tracking-tight">Settings</h1>
+          <p className="text-xs text-muted-foreground">Customize reading, daily timers, and sync</p>
+        </div>
+      </div>
 
-        <div className="space-y-6 pt-2">
-          {/* Reading Plan */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Reading Schedule</label>
-            <div className="space-y-2">
-              {READING_PLANS.map((plan) => (
-                <button
-                  key={plan.id}
+      {/* Group 1: Reading Schedule */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Reading Schedule</CardTitle>
+          <CardDescription>Choose your daily Bible reading plan.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {READING_PLANS.map((plan) => (
+            <button
+              key={plan.id}
+              type="button"
+              onClick={() => {
+                hapticTap()
+                onChangePlan(plan.id)
+              }}
+              className={cn(
+                'w-full rounded-lg border p-3 text-left transition-colors cursor-pointer',
+                planId === plan.id
+                  ? 'border-primary bg-primary/5'
+                  : 'hover:bg-accent/50',
+              )}
+            >
+              <div className="text-sm font-medium">{plan.name}</div>
+              <div className="text-xs text-muted-foreground">{plan.description}</div>
+            </button>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Group 2: Appearance (Theme + Passage Settings) */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Appearance</CardTitle>
+          <CardDescription>Color scheme and scripture passage typography.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5 divide-y divide-border">
+          {/* Color Scheme */}
+          <div className="space-y-2 pb-5">
+            <span className="text-sm font-medium">Theme</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'light', label: 'Light', icon: Sun },
+                  { id: 'dark', label: 'Dark', icon: Moon },
+                  { id: 'system', label: 'System', icon: Monitor },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <Button
+                  key={id}
                   type="button"
+                  variant={theme === id ? 'default' : 'outline'}
+                  size="sm"
                   onClick={() => {
                     hapticTap()
-                    onChangePlan(plan.id)
+                    onChangeTheme(id)
                   }}
-                  className={cn(
-                    'w-full rounded-lg border p-3 text-left transition-colors cursor-pointer',
-                    planId === plan.id
-                      ? 'border-primary bg-primary/5'
-                      : 'hover:bg-accent/50',
-                  )}
                 >
-                  <div className="text-sm font-medium">{plan.name}</div>
-                  <div className="text-xs text-muted-foreground">{plan.description}</div>
-                </button>
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </Button>
               ))}
             </div>
           </div>
 
-          {/* Reading Settings */}
-          <div className="space-y-3">
-            <label className="text-sm font-medium">Reading Settings</label>
-
+          {/* Passage Typography & Display */}
+          <div className="space-y-4 pt-5">
             <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Font Size</span>
+              <span className="text-sm font-medium">Font Size</span>
               <div className="grid grid-cols-4 gap-2">
                 {(
                   [
@@ -137,7 +179,7 @@ export function SettingsDialog({
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Line Spacing</span>
+              <span className="text-sm font-medium">Line Spacing</span>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -191,37 +233,78 @@ export function SettingsDialog({
               </label>
             </div>
           </div>
+        </CardContent>
+      </Card>
 
-          {/* Theme */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Appearance</label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'light', label: 'Light', icon: Sun },
-                  { id: 'dark', label: 'Dark', icon: Moon },
-                  { id: 'system', label: 'System', icon: Monitor },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
+      {/* Group 3: Daily Practice & Timers */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Daily Practice</CardTitle>
+          <CardDescription>Configure your daily goal length and track tab timers.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">Daily Goal Length</span>
+            <div className="grid grid-cols-4 gap-2">
+              {TIMER_GOAL_OPTIONS.map((mins) => (
                 <Button
-                  key={id}
+                  key={mins}
                   type="button"
-                  variant={theme === id ? 'default' : 'outline'}
+                  variant={timerGoalMinutes === mins ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => {
                     hapticTap()
-                    onChangeTheme(id)
+                    onChangeTimerGoalMinutes(mins)
                   }}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
+                  {mins} min
                 </Button>
               ))}
             </div>
           </div>
 
-          {/* ESV API Key */}
-          <form onSubmit={handleSaveKey} className="space-y-2">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                { id: 'read', label: 'Read' },
+                { id: 'pray', label: 'Pray' },
+                { id: 'reflect', label: 'Reflect' },
+              ] as const
+            ).map(({ id, label }) => (
+              <div key={id} className="rounded-lg border px-2 py-2.5">
+                <p className="text-[11px] text-muted-foreground">{label}</p>
+                <p className="text-xs font-medium tabular-nums">
+                  {formatTimer(dailyTimers[id])} / {formatTimer(goalSeconds)}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                hapticSuccess()
+                void onResetTimers()
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Today’s Timers
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Group 4: Account & API */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Account &amp; API</CardTitle>
+          <CardDescription>Manage your ESV API token and cloud sync account.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5 divide-y divide-border">
+          <form onSubmit={handleSaveKey} className="space-y-2 pb-5">
             <label className="text-sm font-medium" htmlFor="esv-key-input">
               ESV API Token
             </label>
@@ -251,59 +334,7 @@ export function SettingsDialog({
             </p>
           </form>
 
-          {/* Daily Timers */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-sm font-medium">Daily Timers</label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  hapticSuccess()
-                  void onResetTimers()
-                }}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Today’s Timers
-              </Button>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Daily Goal Length</span>
-                <span className="font-medium tabular-nums">{timerGoalMinutes} min</span>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={20}
-                step={1}
-                value={timerGoalMinutes}
-                onChange={(e) => onChangeTimerGoalMinutes(Number(e.target.value))}
-                className="w-full accent-primary cursor-pointer"
-                aria-label="Daily timer goal in minutes"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              {(
-                [
-                  { id: 'read', label: 'Read' },
-                  { id: 'pray', label: 'Pray' },
-                  { id: 'reflect', label: 'Reflect' },
-                ] as const
-              ).map(({ id, label }) => (
-                <div key={id} className="rounded-lg border px-2 py-2">
-                  <p className="text-[11px] text-muted-foreground">{label}</p>
-                  <p className="text-xs font-medium tabular-nums">
-                    {formatTimer(dailyTimers[id])} / {formatTimer(goalSeconds)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Account / Sync */}
-          <div className="border-t pt-4">
+          <div className="pt-5">
             {isFirebaseConfigured && user ? (
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -314,7 +345,7 @@ export function SettingsDialog({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    onOpenChange(false)
+                    hapticTap()
                     void signOut()
                   }}
                 >
@@ -328,8 +359,8 @@ export function SettingsDialog({
               </p>
             )}
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

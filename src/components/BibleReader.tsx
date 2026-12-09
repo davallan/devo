@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { formatDateKey, getDailyReading, READING_PLANS } from '@/data/readingPlan'
+import { formatDateKey, getDailyReading } from '@/data/readingPlan'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import type { ReadingSettings } from '@/hooks/useReadingSettings'
 import { fetchEsvPassage, getStoredEsvApiKey, setStoredEsvApiKey, type EsvPassageResult } from '@/lib/esv'
@@ -21,7 +21,6 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   const dateKey = formatDateKey(selectedDate)
   const { completedIds, togglePassage, planId } = useReadingProgress(dateKey)
   const dailyReading = getDailyReading(selectedDate, planId)
-  const activePlan = READING_PLANS.find((p) => p.id === planId) ?? READING_PLANS[0]
 
   const [activePassageId, setActivePassageId] = useState<string>(dailyReading.passages[0]?.id ?? 'ot')
   const [passageData, setPassageData] = useState<EsvPassageResult | null>(null)
@@ -134,12 +133,12 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
                 onClick={() => setSelectedDate(new Date())}
                 className="text-xs font-medium text-primary hover:underline cursor-pointer"
               >
-                Today
+                Back to Today
               </button>
             )}
           </div>
           <span className="text-xs text-muted-foreground">
-            {activePlan.name} · Day {dailyReading.dayOfYear} of 365 · {completedCount}/{dailyReading.passages.length} read
+            Day {dailyReading.dayOfYear} of 365 · {completedCount}/{dailyReading.passages.length} read
           </span>
         </div>
 
