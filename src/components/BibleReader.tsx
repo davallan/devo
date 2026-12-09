@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ChevronLeft, ChevronRight, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, KeyRound, Loader2, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -7,10 +7,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { formatDateKey, getDailyReading, READING_PLANS } from '@/data/readingPlan'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
+import type { ReadingSettings } from '@/hooks/useReadingSettings'
 import { fetchEsvPassage, getStoredEsvApiKey, setStoredEsvApiKey, type EsvPassageResult } from '@/lib/esv'
 import { cn } from '@/lib/utils'
 
-export function BibleReader() {
+interface BibleReaderProps {
+  readingSettings: ReadingSettings
+}
+
+export function BibleReader({ readingSettings }: BibleReaderProps) {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const dateKey = formatDateKey(selectedDate)
   const { completedIds, togglePassage, planId } = useReadingProgress(dateKey)
@@ -84,6 +89,21 @@ export function BibleReader() {
 
   const completedCount = dailyReading.passages.filter((p) => completedIds.includes(p.id)).length
   const isCurrentDone = currentPassage ? completedIds.includes(currentPassage.id) : false
+  const currentIndex = dailyReading.passages.findIndex((p) => p.id === currentPassage?.id)
+  const nextPassage =
+    currentIndex >= 0 && currentIndex < dailyReading.passages.length - 1
+      ? dailyReading.passages[currentIndex + 1]
+      : null
+
+  const handleGoToNextPassage = () => {
+    if (currentPassage && !isCurrentDone) {
+      void togglePassage(currentPassage.id)
+    }
+    if (nextPassage) {
+      setActivePassageId(nextPassage.id)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -225,18 +245,35 @@ export function BibleReader() {
               </div>
 
               <div
-                className="esv-passage"
-                dangerouslySetInnerHTML={{ __html: passageData.passagesHtml.join('') }}
+                className={cn(
+                  'esv-passage',
+                  `esv-size-${readingSettings.fontSize}`,
+                  `esv-spacing-${readingSettings.lineSpacing}`,
+                  !readingSettings.showVerseNumbers && 'esv-hide-verses',
+                  readingSettings.redLetters && 'esv-red-letter',
+                )}
+                dangerouslySetInnerHTML={{
+                  __html: passageData.passagesHtml
+                    .join('')
+                    .replace(/\(\s*(<a[^>]*>ESV<\/a>)\s*\)/gi, 'Scripture · $1'),
+                }}
               />
 
               <div className="mt-6 flex justify-end border-t pt-4">
-                <Button
-                  variant={isCurrentDone ? 'outline' : 'default'}
-                  onClick={() => currentPassage && togglePassage(currentPassage.id)}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {isCurrentDone ? 'Marked as Read' : 'Mark Passage as Read'}
-                </Button>
+                {nextPassage ? (
+                  <Button onClick={handleGoToNextPassage}>
+                    <span>Next: {nextPassage.reference}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    variant={isCurrentDone ? 'outline' : 'default'}
+                    onClick={() => currentPassage && togglePassage(currentPassage.id)}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {isCurrentDone ? 'Finished Today’s Reading' : 'Finish Today’s Reading'}
+                  </Button>
+                )}
               </div>
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LogOut, Monitor, Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { READING_PLANS, type ReadingPlan } from '@/data/readingPlan'
+import type {
+  ReadingFontSize,
+  ReadingLineSpacing,
+  ReadingSettings,
+} from '@/hooks/useReadingSettings'
 import { getStoredEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +27,8 @@ interface SettingsDialogProps {
   onChangePlan: (planId: ReadingPlan['id']) => void
   theme: 'light' | 'dark' | 'system'
   onChangeTheme: (theme: 'light' | 'dark' | 'system') => void
+  readingSettings: ReadingSettings
+  onChangeReadingSettings: (patch: Partial<ReadingSettings>) => void
 }
 
 export function SettingsDialog({
@@ -30,6 +38,8 @@ export function SettingsDialog({
   onChangePlan,
   theme,
   onChangeTheme,
+  readingSettings,
+  onChangeReadingSettings,
 }: SettingsDialogProps) {
   const { user, isFirebaseConfigured, signOut } = useAuth()
   const [esvKey, setEsvKey] = useState(() => getStoredEsvApiKey())
@@ -71,6 +81,85 @@ export function SettingsDialog({
                   <div className="text-xs text-muted-foreground">{plan.description}</div>
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Reading Settings */}
+          <div className="space-y-3">
+            <label className="text-sm font-medium">Reading Settings</label>
+
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Font Size</span>
+              <div className="grid grid-cols-4 gap-2">
+                {(
+                  [
+                    { id: 'sm', label: 'Small' },
+                    { id: 'base', label: 'Medium' },
+                    { id: 'lg', label: 'Large' },
+                    { id: 'xl', label: 'XL' },
+                  ] as const
+                ).map(({ id, label }: { id: ReadingFontSize; label: string }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant={readingSettings.fontSize === id ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => onChangeReadingSettings({ fontSize: id })}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Line Spacing</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'compact', label: 'Compact' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'relaxed', label: 'Relaxed' },
+                  ] as const
+                ).map(({ id, label }: { id: ReadingLineSpacing; label: string }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant={readingSettings.lineSpacing === id ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => onChangeReadingSettings({ lineSpacing: id })}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <label className="flex items-center justify-between rounded-lg border px-3 py-2.5 cursor-pointer">
+                <span className="text-sm">Show Verse Numbers</span>
+                <Checkbox
+                  checked={readingSettings.showVerseNumbers}
+                  onCheckedChange={(checked) =>
+                    onChangeReadingSettings({ showVerseNumbers: Boolean(checked) })
+                  }
+                />
+              </label>
+
+              <label className="flex items-center justify-between rounded-lg border px-3 py-2.5 cursor-pointer">
+                <div>
+                  <span className="text-sm">Red Letters</span>
+                  <p className="text-[11px] text-muted-foreground">
+                    Highlights Words of Christ when present in passage markup
+                  </p>
+                </div>
+                <Checkbox
+                  checked={readingSettings.redLetters}
+                  onCheckedChange={(checked) =>
+                    onChangeReadingSettings({ redLetters: Boolean(checked) })
+                  }
+                />
+              </label>
             </div>
           </div>
 

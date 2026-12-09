@@ -123,6 +123,71 @@
   margin-bottom: 0.875rem;
 }
 
+.esv-size-sm p {
+  font-size: 0.9375rem;
+}
+.esv-size-base p {
+  font-size: 1.0625rem;
+}
+.esv-size-lg p {
+  font-size: 1.2rem;
+}
+.esv-size-xl p {
+  font-size: 1.35rem;
+}
+
+.esv-spacing-compact p {
+  line-height: 1.45;
+}
+.esv-spacing-normal p {
+  line-height: 1.75;
+}
+.esv-spacing-relaxed p {
+  line-height: 2.05;
+}
+
+.esv-hide-verses .verse-num,
+.esv-hide-verses .chapter-num {
+  display: none;
+}
+
+.esv-red-letter .woc,
+.esv-red-letter .words-of-christ {
+  color: #b91c1c;
+}
+
+.dark .esv-red-letter .woc,
+.dark .esv-red-letter .words-of-christ {
+  color: #f87171;
+}
+
+.esv-passage p.copyright,
+.esv-passage p:has(a.copyright),
+.esv-passage p:has(a[href*="esv.org"]) {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+  color: var(--muted-foreground);
+  opacity: 0.8;
+  margin-top: 1.5rem;
+  margin-bottom: 0;
+}
+
+.esv-passage p.copyright a,
+.esv-passage p:has(a.copyright) a,
+.esv-passage p:has(a[href*="esv.org"]) a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.esv-passage p.copyright a:hover,
+.esv-passage p:has(a.copyright) a:hover,
+.esv-passage p:has(a[href*="esv.org"]) a:hover {
+  text-decoration: underline;
+}
+
 .esv-passage .verse-num,
 .esv-passage .chapter-num {
   font-family: var(--font-sans);

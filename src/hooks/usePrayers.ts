@@ -18,8 +18,8 @@ export interface PrayerItem {
   id: string
   title: string
   body: string
-  answered: boolean
-  answeredAt: number | null
+  archived: boolean
+  archivedAt: number | null
   createdAt: number
   updatedAt: number
 }
@@ -30,7 +30,16 @@ function loadLocalPrayers(): PrayerItem[] {
   try {
     const raw = window.localStorage.getItem(LOCAL_KEY)
     if (!raw) return []
-    return JSON.parse(raw) as PrayerItem[]
+    const parsed = JSON.parse(raw) as Array<Partial<PrayerItem> & { answered?: boolean; answeredAt?: number | null }>
+    return parsed.map((p) => ({
+      id: String(p.id ?? ''),
+      title: String(p.title ?? ''),
+      body: String(p.body ?? ''),
+      archived: Boolean(p.archived ?? p.answered),
+      archivedAt: p.archivedAt ?? p.answeredAt ?? null,
+      createdAt: p.createdAt ?? Date.now(),
+      updatedAt: p.updatedAt ?? Date.now(),
+    }))
   } catch {
     return []
   }
@@ -73,8 +82,12 @@ export function usePrayers() {
             id: d.id,
             title: String(data.title ?? ''),
             body: String(data.body ?? ''),
-            answered: Boolean(data.answered),
-            answeredAt: data.answeredAt ? toMillis(data.answeredAt) : null,
+            archived: Boolean(data.archived ?? data.answered),
+            archivedAt: data.archivedAt
+              ? toMillis(data.archivedAt)
+              : data.answeredAt
+                ? toMillis(data.answeredAt)
+                : null,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt),
           }
@@ -101,8 +114,8 @@ export function usePrayers() {
         id: crypto.randomUUID(),
         title: cleanTitle,
         body: cleanBody,
-        answered: false,
-        answeredAt: null,
+        archived: false,
+        archivedAt: null,
         createdAt: now,
         updatedAt: now,
       }
@@ -115,8 +128,8 @@ export function usePrayers() {
     await addDoc(collection(db, 'users', user.uid, 'prayers'), {
       title: cleanTitle,
       body: cleanBody,
-      answered: false,
-      answeredAt: null,
+      archived: false,
+      archivedAt: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
@@ -142,16 +155,16 @@ export function usePrayers() {
     })
   }
 
-  const toggleAnswered = async (id: string, current: boolean) => {
-    const nextAnswered = !current
+  const toggleArchived = async (id: string, current: boolean) => {
+    const nextArchived = !current
     if (!db || !user) {
       const now = Date.now()
       const updated = prayers.map((p) =>
         p.id === id
           ? {
               ...p,
-              answered: nextAnswered,
-              answeredAt: nextAnswered ? now : null,
+              archived: nextArchived,
+              archivedAt: nextArchived ? now : null,
               updatedAt: now,
             }
           : p,
@@ -162,8 +175,8 @@ export function usePrayers() {
     }
 
     await updateDoc(doc(db, 'users', user.uid, 'prayers', id), {
-      answered: nextAnswered,
-      answeredAt: nextAnswered ? serverTimestamp() : null,
+      archived: nextArchived,
+      archivedAt: nextArchived ? serverTimestamp() : null,
       updatedAt: serverTimestamp(),
     })
   }
@@ -184,7 +197,7 @@ export function usePrayers() {
     loading,
     addPrayer,
     updatePrayer,
-    toggleAnswered,
+    toggleArchived,
     deletePrayer,
   }
 }

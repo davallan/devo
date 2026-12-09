@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { formatDateKey } from '@/data/readingPlan'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
+import { useReadingSettings } from '@/hooks/useReadingSettings'
 import { cn } from '@/lib/utils'
 
 type Tab = 'read' | 'pray' | 'reflect'
@@ -20,6 +21,7 @@ function DevoShell() {
   const [activeTab, setActiveTab] = useState<Tab>('read')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const { planId, setPlanId } = useReadingProgress(formatDateKey(new Date()))
+  const { settings: readingSettings, updateSettings: updateReadingSettings } = useReadingSettings()
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window === 'undefined') return 'system'
     const saved = window.localStorage.getItem('devo:theme')
@@ -120,7 +122,7 @@ function DevoShell() {
       {/* Main Content */}
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 pb-24 sm:pb-10">
         {activeTab === 'read' ? (
-          <BibleReader />
+          <BibleReader readingSettings={readingSettings} />
         ) : activeTab === 'pray' ? (
           <PrayerList />
         ) : (
@@ -174,6 +176,8 @@ function DevoShell() {
         onChangePlan={setPlanId}
         theme={theme}
         onChangeTheme={setTheme}
+        readingSettings={readingSettings}
+        onChangeReadingSettings={updateReadingSettings}
       />
     </div>
   )
