@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { useAuth } from '@/contexts/AuthContext'
 import { formatDateKey, getDailyReading } from '@/data/readingPlan'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import type { ReadingSettings } from '@/hooks/useReadingSettings'
@@ -27,8 +28,8 @@ import {
   fetchEsvPassage,
   getStoredEsvApiKey,
   highlightVerseNodes,
+  persistEsvApiKey,
   setHoveredVerseHighlight,
-  setStoredEsvApiKey,
   type EsvPassageResult,
   type ExtractedVerse,
 } from '@/lib/esv'
@@ -40,6 +41,7 @@ interface BibleReaderProps {
 }
 
 export function BibleReader({ readingSettings }: BibleReaderProps) {
+  const { user } = useAuth()
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const dateKey = formatDateKey(selectedDate)
   const todayKey = formatDateKey(new Date())
@@ -297,10 +299,10 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
     day: 'numeric',
   })
 
-  const handleSaveApiKey = (e: React.FormEvent) => {
+  const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!apiKeyInput.trim()) return
-    setStoredEsvApiKey(apiKeyInput.trim())
+    await persistEsvApiKey(apiKeyInput.trim(), user?.uid)
     setApiKeyInput('')
     setReloadTick((t) => t + 1)
   }
@@ -485,6 +487,7 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
                 onClick={handlePassageClick}
                 className={cn(
                   'esv-passage',
+                  `esv-font-${readingSettings.fontFamily}`,
                   `esv-size-${readingSettings.fontSize}`,
                   `esv-spacing-${readingSettings.lineSpacing}`,
                   !readingSettings.showVerseNumbers && 'esv-hide-verses',
@@ -527,7 +530,7 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
         createPortal(
           <>
             <div
-              className="fixed inset-0 z-40"
+              className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] dark:bg-black/50"
               onClick={() => setVerseMenu(null)}
               aria-hidden="true"
             />
@@ -536,7 +539,7 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
               role="menu"
               aria-label={`Actions for ${verseMenu.verse.reference}`}
               className={cn(
-                'fixed z-50 w-72 rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg',
+                'fixed z-50 w-72 rounded-xl border border-foreground/15 bg-popover p-2 text-popover-foreground shadow-xl ring-1 ring-black/5 dark:border-white/15 dark:ring-white/10',
                 !menuPos && 'invisible',
               )}
               style={
@@ -585,15 +588,15 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
         createPortal(
           <div
             role="status"
-            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border bg-popover px-4 py-2 text-xs font-medium text-popover-foreground shadow-lg sm:bottom-6"
+            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background shadow-xl ring-1 ring-black/10 dark:ring-white/15 sm:bottom-6"
           >
             <span className="whitespace-nowrap">
-              Tap end verse (from <strong className="text-primary">{rangeAnchor.reference}</strong>)
+              Tap end verse (from <strong className="font-semibold">{rangeAnchor.reference}</strong>)
             </span>
             <button
               type="button"
               onClick={() => setRangeAnchor(null)}
-              className="text-muted-foreground underline underline-offset-2 hover:text-foreground cursor-pointer"
+              className="text-background/75 underline underline-offset-2 hover:text-background cursor-pointer"
             >
               Cancel
             </button>

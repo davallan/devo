@@ -1,3 +1,6 @@
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { db } from '@/lib/firebase'
+
 export interface EsvPassageResult {
   canonical: string
   passagesHtml: string[]
@@ -6,11 +9,14 @@ export interface EsvPassageResult {
 const CACHE_PREFIX = 'devo:esv:v1:'
 const USER_KEY_STORAGE = 'devo:esv_api_key'
 
+export function getLocalEsvApiKey(): string {
+  if (typeof window === 'undefined') return ''
+  return window.localStorage.getItem(USER_KEY_STORAGE)?.trim() ?? ''
+}
+
 export function getStoredEsvApiKey(): string {
-  if (typeof window !== 'undefined') {
-    const localKey = window.localStorage.getItem(USER_KEY_STORAGE)?.trim()
-    if (localKey) return localKey
-  }
+  const localKey = getLocalEsvApiKey()
+  if (localKey) return localKey
   return (import.meta.env.VITE_ESV_API_KEY as string | undefined)?.trim() ?? ''
 }
 
@@ -21,6 +27,24 @@ export function setStoredEsvApiKey(key: string): void {
     window.localStorage.setItem(USER_KEY_STORAGE, trimmed)
   } else {
     window.localStorage.removeItem(USER_KEY_STORAGE)
+  }
+}
+
+export async function persistEsvApiKey(key: string, userId?: string | null): Promise<void> {
+  const trimmed = key.trim()
+  setStoredEsvApiKey(trimmed)
+  if (!db || !userId) return
+  try {
+    await setDoc(
+      doc(db, 'users', userId, 'settings', 'preferences'),
+      {
+        esvApiKey: trimmed,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    )
+  } catch (err) {
+    console.error('Failed to persist ESV API key:', err)
   }
 }
 

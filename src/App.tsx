@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { BookOpen, HeartHandshake, Loader2, NotebookPen, Settings } from 'lucide-react'
 import { AuthScreen } from '@/components/AuthScreen'
 import { BibleReader } from '@/components/BibleReader'
@@ -13,6 +14,8 @@ import { formatDateKey } from '@/data/readingPlan'
 import { useDailyTimers, type TimerTab } from '@/hooks/useDailyTimers'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import { useReadingSettings } from '@/hooks/useReadingSettings'
+import { getLocalEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
+import { db } from '@/lib/firebase'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -58,6 +61,60 @@ function DevoShell() {
     media.addEventListener('change', applyTheme)
     return () => media.removeEventListener('change', applyTheme)
   }, [theme])
+
+  useEffect(() => {
+    if (!db || !user) return
+    const prefRef = doc(db, 'users', user.uid, 'settings', 'preferences')
+    const unsub = onSnapshot(
+      prefRef,
+      (snap) => {
+        if (!snap.exists()) return
+        const data = snap.data()
+        const remoteTheme = data.theme
+        if (remoteTheme === 'light' || remoteTheme === 'dark' || remoteTheme === 'system') {
+          setTheme(remoteTheme)
+        }
+        if (typeof data.esvApiKey === 'string' && data.esvApiKey.trim()) {
+          setStoredEsvApiKey(data.esvApiKey)
+        } else {
+          const localKey = getLocalEsvApiKey()
+          if (localKey) {
+            void setDoc(
+              prefRef,
+              { esvApiKey: localKey, updatedAt: serverTimestamp() },
+              { merge: true },
+            )
+          }
+        }
+      },
+      (err) => {
+        console.error('Failed to sync user preferences:', err)
+      },
+    )
+    return unsub
+  }, [user])
+
+  const handleChangeTheme = (nextTheme: ThemeMode) => {
+    setTheme(nextTheme)
+    if (db && user) {
+      void setDoc(
+        doc(db, 'users', user.uid, 'settings', 'preferences'),
+        { theme: nextTheme, updatedAt: serverTimestamp() },
+        { merge: true },
+      ).catch((err) => {
+        console.error('Failed to persist theme:', err)
+      })
+    }
+  }
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (readingSettings.colorTheme === 'parchment') {
+      delete root.dataset.colorTheme
+    } else {
+      root.dataset.colorTheme = readingSettings.colorTheme
+    }
+  }, [readingSettings.colorTheme])
 
   if (loading) {
     return (
@@ -189,7 +246,7 @@ function DevoShell() {
               planId={planId}
               onChangePlan={setPlanId}
               theme={theme}
-              onChangeTheme={setTheme}
+              onChangeTheme={handleChangeTheme}
               readingSettings={readingSettings}
               onChangeReadingSettings={updateReadingSettings}
               dailyTimers={dailyTimers}

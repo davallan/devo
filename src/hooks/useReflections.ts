@@ -48,7 +48,7 @@ function toMillis(val: Timestamp | number | null | undefined): number {
 
 export function useReflections(dateKey: string) {
   const { user } = useAuth()
-  const [entriesByDate, setEntriesByDate] = useState<Record<string, ReflectionEntry>>({})
+  const [entriesByDate, setEntriesByDate] = useState<Record<string, ReflectionEntry>>(loadLocalReflections)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -58,11 +58,37 @@ export function useReflections(dateKey: string) {
       return
     }
 
+    const firestore = db
+    const uid = user.uid
     setLoading(true)
-    const q = query(collection(db, 'users', user.uid, 'reflections'), orderBy('dateKey', 'desc'))
+    const q = query(collection(firestore, 'users', uid, 'reflections'), orderBy('dateKey', 'desc'))
     const unsub = onSnapshot(
       q,
       (snapshot) => {
+        if (snapshot.empty) {
+          const local = loadLocalReflections()
+          const localValues = Object.values(local).filter((e) => e.title.trim() || e.body.trim())
+          if (localValues.length > 0) {
+            setEntriesByDate(local)
+            setLoading(false)
+            for (const entry of localValues) {
+              void setDoc(
+                doc(firestore, 'users', uid, 'reflections', entry.dateKey),
+                {
+                  dateKey: entry.dateKey,
+                  title: entry.title.trim(),
+                  body: entry.body.trim(),
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true },
+              ).catch((err) => {
+                console.error('Failed to migrate local reflection:', err)
+              })
+            }
+            return
+          }
+        }
+
         const next: Record<string, ReflectionEntry> = {}
         for (const d of snapshot.docs) {
           const data = d.data()
@@ -75,9 +101,12 @@ export function useReflections(dateKey: string) {
           }
         }
         setEntriesByDate(next)
+        saveLocalReflections(next)
         setLoading(false)
       },
-      () => {
+      (err) => {
+        console.error('Failed to sync reflections:', err)
+        setEntriesByDate(loadLocalReflections())
         setLoading(false)
       },
     )
@@ -100,20 +129,19 @@ export function useReflections(dateKey: string) {
       return
     }
 
-    if (!db || !user) {
-      const next = {
-        ...entriesByDate,
-        [targetDateKey]: {
-          dateKey: targetDateKey,
-          title: cleanTitle,
-          body: cleanBody,
-          updatedAt: Date.now(),
-        },
-      }
-      setEntriesByDate(next)
-      saveLocalReflections(next)
-      return
+    const next = {
+      ...entriesByDate,
+      [targetDateKey]: {
+        dateKey: targetDateKey,
+        title: cleanTitle,
+        body: cleanBody,
+        updatedAt: Date.now(),
+      },
     }
+    setEntriesByDate(next)
+    saveLocalReflections(next)
+
+    if (!db || !user) return
 
     await setDoc(
       doc(db, 'users', user.uid, 'reflections', targetDateKey),
@@ -128,13 +156,12 @@ export function useReflections(dateKey: string) {
   }
 
   const deleteReflection = async (targetDateKey: string) => {
-    if (!db || !user) {
-      const next = { ...entriesByDate }
-      delete next[targetDateKey]
-      setEntriesByDate(next)
-      saveLocalReflections(next)
-      return
-    }
+    const next = { ...entriesByDate }
+    delete next[targetDateKey]
+    setEntriesByDate(next)
+    saveLocalReflections(next)
+
+    if (!db || !user) return
 
     await deleteDoc(doc(db, 'users', user.uid, 'reflections', targetDateKey))
   }

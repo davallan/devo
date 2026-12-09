@@ -73,6 +73,154 @@
   --ring: #D4A373;
 }
 
+/* Sepia theme */
+[data-color-theme="sepia"] {
+  --background: #F4ECD8;
+  --foreground: #2C2218;
+  --card: #FAF4E6;
+  --card-foreground: #2C2218;
+  --popover: #FAF4E6;
+  --popover-foreground: #2C2218;
+  --primary: #6B4423;
+  --primary-foreground: #FAF4E6;
+  --secondary: #EAE0C8;
+  --secondary-foreground: #3A2D20;
+  --muted: #EAE0C8;
+  --muted-foreground: #736250;
+  --accent: #E2D5B7;
+  --accent-foreground: #2C2218;
+  --border: #DFD3BA;
+  --input: #DFD3BA;
+  --ring: #6B4423;
+}
+
+.dark[data-color-theme="sepia"] {
+  --background: #1A1612;
+  --foreground: #EFE6D5;
+  --card: #241E18;
+  --card-foreground: #EFE6D5;
+  --popover: #241E18;
+  --popover-foreground: #EFE6D5;
+  --primary: #E09F67;
+  --primary-foreground: #1A1612;
+  --secondary: #2E261F;
+  --secondary-foreground: #E5DAC6;
+  --muted: #2E261F;
+  --muted-foreground: #A89A88;
+  --accent: #382F26;
+  --accent-foreground: #EFE6D5;
+  --border: #382F26;
+  --input: #382F26;
+  --ring: #E09F67;
+}
+
+/* Sage theme */
+[data-color-theme="sage"] {
+  --background: #F4F7F4;
+  --foreground: #1A241E;
+  --card: #FFFFFF;
+  --card-foreground: #1A241E;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A241E;
+  --primary: #3B6248;
+  --primary-foreground: #F4F7F4;
+  --secondary: #E7EEE8;
+  --secondary-foreground: #243329;
+  --muted: #E7EEE8;
+  --muted-foreground: #627368;
+  --accent: #DCE6DE;
+  --accent-foreground: #1A241E;
+  --border: #D8E2DA;
+  --input: #D8E2DA;
+  --ring: #3B6248;
+}
+
+.dark[data-color-theme="sage"] {
+  --background: #101512;
+  --foreground: #ECF2EE;
+  --card: #18201B;
+  --card-foreground: #ECF2EE;
+  --popover: #18201B;
+  --popover-foreground: #ECF2EE;
+  --primary: #7FB693;
+  --primary-foreground: #101512;
+  --secondary: #202B24;
+  --secondary-foreground: #DCE6DF;
+  --muted: #202B24;
+  --muted-foreground: #94A69A;
+  --accent: #28352D;
+  --accent-foreground: #ECF2EE;
+  --border: #28352D;
+  --input: #28352D;
+  --ring: #7FB693;
+}
+
+/* Slate theme */
+[data-color-theme="slate"] {
+  --background: #F5F7FA;
+  --foreground: #171E29;
+  --card: #FFFFFF;
+  --card-foreground: #171E29;
+  --popover: #FFFFFF;
+  --popover-foreground: #171E29;
+  --primary: #36537A;
+  --primary-foreground: #F5F7FA;
+  --secondary: #E9EEF5;
+  --secondary-foreground: #222B3A;
+  --muted: #E9EEF5;
+  --muted-foreground: #636E80;
+  --accent: #DFE6F0;
+  --accent-foreground: #171E29;
+  --border: #DCE2EC;
+  --input: #DCE2EC;
+  --ring: #36537A;
+}
+
+.dark[data-color-theme="slate"] {
+  --background: #0F141C;
+  --foreground: #EDF2F7;
+  --card: #171F2B;
+  --card-foreground: #EDF2F7;
+  --popover: #171F2B;
+  --popover-foreground: #EDF2F7;
+  --primary: #7FA6DC;
+  --primary-foreground: #0F141C;
+  --secondary: #1E2837;
+  --secondary-foreground: #DCE4EE;
+  --muted: #1E2837;
+  --muted-foreground: #94A1B3;
+  --accent: #263142;
+  --accent-foreground: #EDF2F7;
+  --border: #263142;
+  --input: #263142;
+  --ring: #7FA6DC;
+}
+
+/* Midnight theme (AMOLED true black) */
+[data-color-theme="midnight"],
+.dark[data-color-theme="midnight"] {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #F4F4F6;
+  --card: #08080A;
+  --card-foreground: #F4F4F6;
+  --popover: #0E0E12;
+  --popover-foreground: #F4F4F6;
+  --primary: #9BB5E0;
+  --primary-foreground: #000000;
+  --secondary: #141418;
+  --secondary-foreground: #E4E4E9;
+  --muted: #141418;
+  --muted-foreground: #8E8E98;
+  --accent: #1C1C22;
+  --accent-foreground: #F4F4F6;
+  --destructive: #EF4444;
+  --destructive-foreground: #FFFFFF;
+  --border: #1F1F26;
+  --input: #1F1F26;
+  --ring: #9BB5E0;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -96,10 +244,30 @@
 }
 
 /* ESV HTML Passage styling */
+.esv-passage {
+  --esv-reading-font: var(--font-serif);
+}
+
+.esv-font-serif {
+  --esv-reading-font: var(--font-serif);
+}
+
+.esv-font-modern-serif {
+  --esv-reading-font: "Literata", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+
+.esv-font-sans {
+  --esv-reading-font: var(--font-sans);
+}
+
+.esv-font-mono {
+  --esv-reading-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
 .esv-passage h2,
 .esv-passage h3,
 .esv-passage h4 {
-  font-family: var(--font-serif);
+  font-family: var(--esv-reading-font);
   font-weight: 600;
   color: var(--foreground);
   margin-top: 1.25rem;
@@ -117,7 +285,7 @@
 }
 
 .esv-passage p {
-  font-family: var(--font-serif);
+  font-family: var(--esv-reading-font);
   font-size: 1.0625rem;
   line-height: 1.75;
   margin-bottom: 0.875rem;

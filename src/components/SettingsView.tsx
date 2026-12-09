@@ -8,11 +8,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { READING_PLANS, type ReadingPlan } from '@/data/readingPlan'
 import { TIMER_GOAL_OPTIONS, type DailyTimers } from '@/hooks/useDailyTimers'
 import type {
+  ColorTheme,
+  ReadingFontFamily,
   ReadingFontSize,
   ReadingLineSpacing,
   ReadingSettings,
 } from '@/hooks/useReadingSettings'
-import { getStoredEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
+import { getStoredEsvApiKey, persistEsvApiKey } from '@/lib/esv'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -55,9 +57,9 @@ export function SettingsView({
   const [esvKey, setEsvKey] = useState(() => getStoredEsvApiKey())
   const [savedNotice, setSavedNotice] = useState(false)
 
-  const handleSaveKey = (e: React.FormEvent) => {
+  const handleSaveKey = async (e: React.FormEvent) => {
     e.preventDefault()
-    setStoredEsvApiKey(esvKey)
+    await persistEsvApiKey(esvKey, user?.uid)
     hapticSuccess()
     setSavedNotice(true)
     setTimeout(() => setSavedNotice(false), 2000)
@@ -122,35 +124,141 @@ export function SettingsView({
         </CardHeader>
         <CardContent className="space-y-5 divide-y divide-border">
           {/* Color Scheme */}
-          <div className="space-y-2 pb-5">
-            <span className="text-sm font-medium">Theme</span>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'light', label: 'Light', icon: Sun },
-                  { id: 'dark', label: 'Dark', icon: Moon },
-                  { id: 'system', label: 'System', icon: Monitor },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={theme === id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => {
-                    hapticTap()
-                    onChangeTheme(id)
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </Button>
-              ))}
+          <div className="space-y-4 pb-5">
+            <div className="space-y-2">
+              <span className="text-sm font-medium">Theme</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'light', label: 'Light', icon: Sun },
+                    { id: 'dark', label: 'Dark', icon: Moon },
+                    { id: 'system', label: 'System', icon: Monitor },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant={theme === id ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      onChangeTheme(id)
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-sm font-medium">Color Palette</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {(
+                  [
+                    { id: 'parchment', label: 'Parchment', bg: '#FAF8F5', accent: '#7C5338' },
+                    { id: 'sepia', label: 'Sepia', bg: '#F4ECD8', accent: '#6B4423' },
+                    { id: 'sage', label: 'Sage', bg: '#F4F7F4', accent: '#3B6248' },
+                    { id: 'slate', label: 'Slate', bg: '#F5F7FA', accent: '#36537A' },
+                    { id: 'midnight', label: 'Midnight', bg: '#000000', accent: '#9BB5E0' },
+                  ] as const
+                ).map(({ id, label, bg, accent }: { id: ColorTheme; label: string; bg: string; accent: string }) => {
+                  const selected = readingSettings.colorTheme === id
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        hapticTap()
+                        onChangeReadingSettings({ colorTheme: id })
+                      }}
+                      className={cn(
+                        'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                        selected
+                          ? 'border-primary bg-primary/10 text-foreground'
+                          : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <span
+                        className="flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/15"
+                        aria-hidden="true"
+                      >
+                        <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
+                        <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
+                      </span>
+                      <span>{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
 
           {/* Passage Typography & Display */}
           <div className="space-y-4 pt-5">
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">Reading Font</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(
+                  [
+                    {
+                      id: 'serif',
+                      label: 'Classic Serif',
+                      previewFont: '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
+                    },
+                    {
+                      id: 'modern-serif',
+                      label: 'Modern Serif',
+                      previewFont: '"Literata", "Charter", Cambria, Georgia, serif',
+                    },
+                    {
+                      id: 'sans',
+                      label: 'Clean Sans',
+                      previewFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                    },
+                    {
+                      id: 'mono',
+                      label: 'Monospace',
+                      previewFont: 'ui-monospace, "SF Mono", Menlo, monospace',
+                    },
+                  ] as const
+                ).map(
+                  ({
+                    id,
+                    label,
+                    previewFont,
+                  }: {
+                    id: ReadingFontFamily
+                    label: string
+                    previewFont: string
+                  }) => {
+                    const selected = readingSettings.fontFamily === id
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          hapticTap()
+                          onChangeReadingSettings({ fontFamily: id })
+                        }}
+                        className={cn(
+                          'flex flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-2 text-center transition-colors cursor-pointer',
+                          selected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'hover:bg-accent/50 text-foreground',
+                        )}
+                      >
+                        <span className="text-sm font-semibold leading-tight" style={{ fontFamily: previewFont }}>
+                          Aa
+                        </span>
+                        <span className="text-[11px] leading-tight opacity-90">{label}</span>
+                      </button>
+                    )
+                  },
+                )}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Font Size</span>
               <div className="grid grid-cols-4 gap-2">
