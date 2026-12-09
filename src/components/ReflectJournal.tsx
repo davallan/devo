@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDateKey } from '@/data/readingPlan'
 import { useReflections } from '@/hooks/useReflections'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 function parseDateKey(dateKey: string): Date {
@@ -42,6 +43,7 @@ export function ReflectJournal() {
   }, [dateKey, currentEntry?.updatedAt])
 
   const shiftDay = (delta: number) => {
+    hapticTap()
     setSelectedDate((prev) => {
       const next = new Date(prev)
       next.setDate(next.getDate() + delta)
@@ -64,6 +66,7 @@ export function ReflectJournal() {
     setSaving(true)
     try {
       await saveReflection(dateKey, '', body)
+      hapticSuccess()
       setIsEditing(false)
       setPreviewMode(false)
     } finally {
@@ -133,6 +136,7 @@ export function ReflectJournal() {
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => {
+                      hapticTap()
                       setIsEditing(true)
                       setPreviewMode(false)
                     }}
@@ -144,7 +148,7 @@ export function ReflectJournal() {
                 </div>
               </div>
 
-              <div className="text-sm text-foreground/90 prayer-markdown">
+              <div className="font-serif text-base text-foreground/90 prayer-markdown">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{existingBody}</ReactMarkdown>
               </div>
             </div>

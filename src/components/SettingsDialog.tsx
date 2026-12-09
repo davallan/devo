@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { LogOut, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -12,12 +12,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { READING_PLANS, type ReadingPlan } from '@/data/readingPlan'
+import type { DailyTimers } from '@/hooks/useDailyTimers'
 import type {
   ReadingFontSize,
   ReadingLineSpacing,
   ReadingSettings,
 } from '@/hooks/useReadingSettings'
 import { getStoredEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 interface SettingsDialogProps {
@@ -29,6 +31,17 @@ interface SettingsDialogProps {
   onChangeTheme: (theme: 'light' | 'dark' | 'system') => void
   readingSettings: ReadingSettings
   onChangeReadingSettings: (patch: Partial<ReadingSettings>) => void
+  dailyTimers: DailyTimers
+  timerGoalMinutes: number
+  onChangeTimerGoalMinutes: (minutes: number) => void
+  goalSeconds: number
+  onResetTimers: () => Promise<void> | void
+}
+
+function formatTimer(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  const secs = seconds % 60
+  return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
 export function SettingsDialog({
@@ -40,6 +53,11 @@ export function SettingsDialog({
   onChangeTheme,
   readingSettings,
   onChangeReadingSettings,
+  dailyTimers,
+  timerGoalMinutes,
+  onChangeTimerGoalMinutes,
+  goalSeconds,
+  onResetTimers,
 }: SettingsDialogProps) {
   const { user, isFirebaseConfigured, signOut } = useAuth()
   const [esvKey, setEsvKey] = useState(() => getStoredEsvApiKey())
@@ -69,7 +87,10 @@ export function SettingsDialog({
                 <button
                   key={plan.id}
                   type="button"
-                  onClick={() => onChangePlan(plan.id)}
+                  onClick={() => {
+                    hapticTap()
+                    onChangePlan(plan.id)
+                  }}
                   className={cn(
                     'w-full rounded-lg border p-3 text-left transition-colors cursor-pointer',
                     planId === plan.id
@@ -104,7 +125,10 @@ export function SettingsDialog({
                     type="button"
                     variant={readingSettings.fontSize === id ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => onChangeReadingSettings({ fontSize: id })}
+                    onClick={() => {
+                      hapticTap()
+                      onChangeReadingSettings({ fontSize: id })
+                    }}
                   >
                     {label}
                   </Button>
@@ -127,7 +151,10 @@ export function SettingsDialog({
                     type="button"
                     variant={readingSettings.lineSpacing === id ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => onChangeReadingSettings({ lineSpacing: id })}
+                    onClick={() => {
+                      hapticTap()
+                      onChangeReadingSettings({ lineSpacing: id })
+                    }}
                   >
                     {label}
                   </Button>
@@ -140,9 +167,10 @@ export function SettingsDialog({
                 <span className="text-sm">Show Verse Numbers</span>
                 <Checkbox
                   checked={readingSettings.showVerseNumbers}
-                  onCheckedChange={(checked) =>
+                  onCheckedChange={(checked) => {
+                    hapticTap()
                     onChangeReadingSettings({ showVerseNumbers: Boolean(checked) })
-                  }
+                  }}
                 />
               </label>
 
@@ -155,9 +183,10 @@ export function SettingsDialog({
                 </div>
                 <Checkbox
                   checked={readingSettings.redLetters}
-                  onCheckedChange={(checked) =>
+                  onCheckedChange={(checked) => {
+                    hapticTap()
                     onChangeReadingSettings({ redLetters: Boolean(checked) })
-                  }
+                  }}
                 />
               </label>
             </div>
@@ -179,7 +208,10 @@ export function SettingsDialog({
                   type="button"
                   variant={theme === id ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => onChangeTheme(id)}
+                  onClick={() => {
+                    hapticTap()
+                    onChangeTheme(id)
+                  }}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   {label}
@@ -218,6 +250,57 @@ export function SettingsDialog({
               .
             </p>
           </form>
+
+          {/* Daily Timers */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-sm font-medium">Daily Timers</label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  hapticSuccess()
+                  void onResetTimers()
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Today’s Timers
+              </Button>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Daily Goal Length</span>
+                <span className="font-medium tabular-nums">{timerGoalMinutes} min</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={20}
+                step={1}
+                value={timerGoalMinutes}
+                onChange={(e) => onChangeTimerGoalMinutes(Number(e.target.value))}
+                className="w-full accent-primary cursor-pointer"
+                aria-label="Daily timer goal in minutes"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {(
+                [
+                  { id: 'read', label: 'Read' },
+                  { id: 'pray', label: 'Pray' },
+                  { id: 'reflect', label: 'Reflect' },
+                ] as const
+              ).map(({ id, label }) => (
+                <div key={id} className="rounded-lg border px-2 py-2">
+                  <p className="text-[11px] text-muted-foreground">{label}</p>
+                  <p className="text-xs font-medium tabular-nums">
+                    {formatTimer(dailyTimers[id])} / {formatTimer(goalSeconds)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
 
           {/* Account / Sync */}
           <div className="border-t pt-4">

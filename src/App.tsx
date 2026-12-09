@@ -9,8 +9,10 @@ import { SettingsDialog } from '@/components/SettingsDialog'
 import { Button } from '@/components/ui/button'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { formatDateKey } from '@/data/readingPlan'
+import { useDailyTimers } from '@/hooks/useDailyTimers'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import { useReadingSettings } from '@/hooks/useReadingSettings'
+import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 type Tab = 'read' | 'pray' | 'reflect'
@@ -22,6 +24,13 @@ function DevoShell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const { planId, setPlanId } = useReadingProgress(formatDateKey(new Date()))
   const { settings: readingSettings, updateSettings: updateReadingSettings } = useReadingSettings()
+  const {
+    timers: dailyTimers,
+    timerGoalMinutes,
+    setTimerGoalMinutes,
+    goalSeconds,
+    resetTodayTimers,
+  } = useDailyTimers(activeTab, !loading && (!isFirebaseConfigured || Boolean(user)))
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window === 'undefined') return 'system'
     const saved = window.localStorage.getItem('devo:theme')
@@ -55,6 +64,13 @@ function DevoShell() {
     return <AuthScreen />
   }
 
+  const switchTab = (tab: Tab) => {
+    if (tab !== activeTab) {
+      hapticTap()
+      setActiveTab(tab)
+    }
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       {/* Top Header */}
@@ -69,7 +85,7 @@ function DevoShell() {
           <nav className="hidden items-center gap-1 rounded-lg bg-muted p-1 sm:flex">
             <button
               type="button"
-              onClick={() => setActiveTab('read')}
+              onClick={() => switchTab('read')}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
                 activeTab === 'read'
@@ -82,7 +98,7 @@ function DevoShell() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('pray')}
+              onClick={() => switchTab('pray')}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
                 activeTab === 'pray'
@@ -95,7 +111,7 @@ function DevoShell() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('reflect')}
+              onClick={() => switchTab('reflect')}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
                 activeTab === 'reflect'
@@ -111,23 +127,43 @@ function DevoShell() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => {
+              hapticTap()
+              setSettingsOpen(true)
+            }}
             aria-label="Open settings"
           >
             <Settings className="h-5 w-5" />
           </Button>
         </div>
+        {/* Subtle daily tab timer progress bar along header bottom border */}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
+          aria-hidden="true"
+        >
+          <div
+            className={cn(
+              'h-full transition-[width] duration-1000 ease-linear',
+              dailyTimers[activeTab] >= goalSeconds ? 'bg-primary' : 'bg-primary/60',
+            )}
+            style={{
+              width: `${Math.min(100, (dailyTimers[activeTab] / goalSeconds) * 100)}%`,
+            }}
+          />
+        </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 pb-24 sm:pb-10">
-        {activeTab === 'read' ? (
-          <BibleReader readingSettings={readingSettings} />
-        ) : activeTab === 'pray' ? (
-          <PrayerList />
-        ) : (
-          <ReflectJournal />
-        )}
+      <main className="mx-auto w-full max-w-2xl flex-1 px-3 pt-4 pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:py-5 sm:pb-10">
+        <div key={activeTab} className="animate-tab-enter">
+          {activeTab === 'read' ? (
+            <BibleReader readingSettings={readingSettings} />
+          ) : activeTab === 'pray' ? (
+            <PrayerList />
+          ) : (
+            <ReflectJournal />
+          )}
+        </div>
       </main>
 
       {/* Mobile Bottom Tab Bar (standalone PWA feel) */}
@@ -135,7 +171,7 @@ function DevoShell() {
         <div className="mx-auto grid h-14 max-w-md grid-cols-3">
           <button
             type="button"
-            onClick={() => setActiveTab('read')}
+            onClick={() => switchTab('read')}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
               activeTab === 'read' ? 'text-primary' : 'text-muted-foreground',
@@ -146,7 +182,7 @@ function DevoShell() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('pray')}
+            onClick={() => switchTab('pray')}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
               activeTab === 'pray' ? 'text-primary' : 'text-muted-foreground',
@@ -157,7 +193,7 @@ function DevoShell() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('reflect')}
+            onClick={() => switchTab('reflect')}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
               activeTab === 'reflect' ? 'text-primary' : 'text-muted-foreground',
@@ -178,6 +214,11 @@ function DevoShell() {
         onChangeTheme={setTheme}
         readingSettings={readingSettings}
         onChangeReadingSettings={updateReadingSettings}
+        dailyTimers={dailyTimers}
+        timerGoalMinutes={timerGoalMinutes}
+        onChangeTimerGoalMinutes={setTimerGoalMinutes}
+        goalSeconds={goalSeconds}
+        onResetTimers={resetTodayTimers}
       />
     </div>
   )

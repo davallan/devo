@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { usePrayers, type PrayerItem } from '@/hooks/usePrayers'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 function formatShortDate(ms: number) {
@@ -41,6 +42,7 @@ export function PrayerList() {
     setSaving(true)
     try {
       await addPrayer(title, body)
+      hapticSuccess()
       setTitle('')
       setBody('')
       setPreviewMode(false)
@@ -51,6 +53,7 @@ export function PrayerList() {
   }
 
   const startEdit = (item: PrayerItem) => {
+    hapticTap()
     setEditingId(item.id)
     setEditTitle(item.title)
     setEditBody(item.body)
@@ -60,6 +63,7 @@ export function PrayerList() {
   const handleSaveEdit = async (id: string) => {
     if (!editTitle.trim() && !editBody.trim()) return
     await updatePrayer(id, editTitle, editBody)
+    hapticSuccess()
     setEditingId(null)
   }
 
@@ -67,7 +71,13 @@ export function PrayerList() {
     <div className="space-y-4">
       {/* Header + Filter + Add Button */}
       <div className="flex items-center justify-between gap-2">
-        <Tabs value={filter} onValueChange={(v) => setFilter(v as 'active' | 'archived')}>
+        <Tabs
+          value={filter}
+          onValueChange={(v) => {
+            hapticTap()
+            setFilter(v as 'active' | 'archived')
+          }}
+        >
           <TabsList>
             <TabsTrigger value="active">Active ({activePrayers.length})</TabsTrigger>
             <TabsTrigger value="archived">Archived ({archivedPrayers.length})</TabsTrigger>
@@ -75,7 +85,13 @@ export function PrayerList() {
         </Tabs>
 
         {!composing && (
-          <Button size="sm" onClick={() => setComposing(true)}>
+          <Button
+            size="sm"
+            onClick={() => {
+              hapticTap()
+              setComposing(true)
+            }}
+          >
             <Plus className="h-4 w-4" />
             Add Prayer
           </Button>
@@ -293,9 +309,9 @@ export function PrayerList() {
                     </div>
                   ) : (
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1 font-serif">
                         {item.title && (
-                          <p className="text-sm font-medium leading-snug">{item.title}</p>
+                          <p className="text-sm font-bold leading-snug">{item.title}</p>
                         )}
                         {item.body && (
                           <div className="text-sm italic text-foreground/85 prayer-markdown">

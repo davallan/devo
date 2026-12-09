@@ -9,6 +9,7 @@ import { formatDateKey, getDailyReading, READING_PLANS } from '@/data/readingPla
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import type { ReadingSettings } from '@/hooks/useReadingSettings'
 import { fetchEsvPassage, getStoredEsvApiKey, setStoredEsvApiKey, type EsvPassageResult } from '@/lib/esv'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 interface BibleReaderProps {
@@ -65,6 +66,7 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   }, [currentPassage?.reference, reloadTick])
 
   const shiftDay = (delta: number) => {
+    hapticTap()
     setSelectedDate((prev) => {
       const next = new Date(prev)
       next.setDate(next.getDate() + delta)
@@ -90,12 +92,22 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   const completedCount = dailyReading.passages.filter((p) => completedIds.includes(p.id)).length
   const isCurrentDone = currentPassage ? completedIds.includes(currentPassage.id) : false
   const currentIndex = dailyReading.passages.findIndex((p) => p.id === currentPassage?.id)
-  const nextPassage =
-    currentIndex >= 0 && currentIndex < dailyReading.passages.length - 1
-      ? dailyReading.passages[currentIndex + 1]
-      : null
+  const isLastPassage = currentIndex === dailyReading.passages.length - 1
+  const nextSequential =
+    currentIndex >= 0 && !isLastPassage ? dailyReading.passages[currentIndex + 1] : null
+  const firstRemainingUnread =
+    dailyReading.passages.find(
+      (p) => p.id !== currentPassage?.id && !completedIds.includes(p.id),
+    ) ?? null
+  const isLastUnread = !isCurrentDone && firstRemainingUnread === null
+  const nextPassage = isLastUnread
+    ? null
+    : nextSequential && !completedIds.includes(nextSequential.id)
+      ? nextSequential
+      : firstRemainingUnread ?? nextSequential
 
   const handleGoToNextPassage = () => {
+    hapticSuccess()
     if (currentPassage && !isCurrentDone) {
       void togglePassage(currentPassage.id)
     }
@@ -144,7 +156,10 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
           return (
             <div
               key={p.id}
-              onClick={() => setActivePassageId(p.id)}
+              onClick={() => {
+                hapticTap()
+                setActivePassageId(p.id)
+              }}
               className={cn(
                 'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer',
                 isSelected
@@ -167,7 +182,10 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
               >
                 <Checkbox
                   checked={isDone}
-                  onCheckedChange={() => togglePassage(p.id)}
+                  onCheckedChange={() => {
+                    hapticTap()
+                    void togglePassage(p.id)
+                  }}
                   aria-label={`Mark ${p.reference} as read`}
                 />
               </div>
@@ -177,8 +195,8 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
       </div>
 
       {/* Scripture Passage Card */}
-      <Card>
-        <CardContent className="p-5 sm:p-7">
+      <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
+        <CardContent className="px-4 py-5 sm:p-7">
           {loadingPassage ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -268,10 +286,16 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
                 ) : (
                   <Button
                     variant={isCurrentDone ? 'outline' : 'default'}
-                    onClick={() => currentPassage && togglePassage(currentPassage.id)}
+                    disabled={isCurrentDone}
+                    onClick={() => {
+                      if (currentPassage && !isCurrentDone) {
+                        hapticSuccess()
+                        void togglePassage(currentPassage.id)
+                      }
+                    }}
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {isCurrentDone ? 'Finished Today’s Reading' : 'Finish Today’s Reading'}
+                    {isCurrentDone ? 'Today’s Reading Complete' : 'Complete Today’s Reading'}
                   </Button>
                 )}
               </div>
