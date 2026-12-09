@@ -111,19 +111,6 @@ function DevoShell() {
             </button>
             <button
               type="button"
-              onClick={() => switchTab('pray')}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
-                activeTab === 'pray' || activeTab === 'lords-prayer'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <HeartHandshake className="h-3.5 w-3.5" />
-              Pray
-            </button>
-            <button
-              type="button"
               onClick={() => switchTab('reflect')}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
@@ -134,6 +121,19 @@ function DevoShell() {
             >
               <NotebookPen className="h-3.5 w-3.5" />
               Reflect
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('pray')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
+                activeTab === 'pray' || activeTab === 'lords-prayer'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <HeartHandshake className="h-3.5 w-3.5" />
+              Pray
             </button>
           </nav>
 
@@ -218,17 +218,6 @@ function DevoShell() {
           </button>
           <button
             type="button"
-            onClick={() => switchTab('pray')}
-            className={cn(
-              'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
-              activeTab === 'pray' || activeTab === 'lords-prayer' ? 'text-primary' : 'text-muted-foreground',
-            )}
-          >
-            <HeartHandshake className="h-5 w-5" />
-            <span>Pray</span>
-          </button>
-          <button
-            type="button"
             onClick={() => switchTab('reflect')}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
@@ -237,6 +226,17 @@ function DevoShell() {
           >
             <NotebookPen className="h-5 w-5" />
             <span>Reflect</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab('pray')}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
+              activeTab === 'pray' || activeTab === 'lords-prayer' ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <HeartHandshake className="h-5 w-5" />
+            <span>Pray</span>
           </button>
         </div>
       </nav>

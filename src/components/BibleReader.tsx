@@ -1,5 +1,17 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  KeyRound,
+  Loader2,
+  NotebookPen,
+  RefreshCw,
+  TextSelect,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -8,7 +20,18 @@ import { Input } from '@/components/ui/input'
 import { formatDateKey, getDailyReading } from '@/data/readingPlan'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import type { ReadingSettings } from '@/hooks/useReadingSettings'
-import { fetchEsvPassage, getStoredEsvApiKey, setStoredEsvApiKey, type EsvPassageResult } from '@/lib/esv'
+import { useReflections } from '@/hooks/useReflections'
+import {
+  extractVerseAtPoint,
+  extractVerseRange,
+  fetchEsvPassage,
+  getStoredEsvApiKey,
+  highlightVerseNodes,
+  setHoveredVerseHighlight,
+  setStoredEsvApiKey,
+  type EsvPassageResult,
+  type ExtractedVerse,
+} from '@/lib/esv'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +42,9 @@ interface BibleReaderProps {
 export function BibleReader({ readingSettings }: BibleReaderProps) {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const dateKey = formatDateKey(selectedDate)
+  const todayKey = formatDateKey(new Date())
   const { completedIds, togglePassage, planId } = useReadingProgress(dateKey)
+  const { currentEntry: todayReflection, saveReflection } = useReflections(todayKey)
   const dailyReading = getDailyReading(selectedDate, planId)
 
   const [activePassageId, setActivePassageId] = useState<string>(dailyReading.passages[0]?.id ?? 'ot')
@@ -28,6 +53,14 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   const [errorCode, setErrorCode] = useState<string | null>(null)
   const [apiKeyInput, setApiKeyInput] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const passageContainerRef = useRef<HTMLDivElement | null>(null)
+  const verseMenuRef = useRef<HTMLDivElement | null>(null)
+  const hoveredRef = useRef<string | null>(null)
+  const [verseMenu, setVerseMenu] = useState<{ verse: ExtractedVerse; x: number; y: number } | null>(null)
+  const [rangeAnchor, setRangeAnchor] = useState<ExtractedVerse | null>(null)
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
+  const [savingQuote, setSavingQuote] = useState(false)
+  const [addedFeedback, setAddedFeedback] = useState<string | null>(null)
 
   const currentPassage =
     dailyReading.passages.find((p) => p.id === activePassageId) ?? dailyReading.passages[0]
@@ -63,6 +96,190 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
       cancelled = true
     }
   }, [currentPassage?.reference, reloadTick])
+
+  useEffect(() => {
+    setVerseMenu(null)
+    setRangeAnchor(null)
+    hoveredRef.current = null
+    setHoveredVerseHighlight(null)
+  }, [currentPassage?.reference])
+
+  useLayoutEffect(() => {
+    const highlightedVerse = verseMenu?.verse ?? rangeAnchor
+    if (!highlightedVerse) {
+      setMenuPos(null)
+      return
+    }
+    hoveredRef.current = null
+    setHoveredVerseHighlight(null)
+    const removeHighlight = highlightVerseNodes(highlightedVerse.nodes)
+
+    if (verseMenu && verseMenuRef.current) {
+      const menuRect = verseMenuRef.current.getBoundingClientRect()
+      const margin = 12
+      const gap = 8
+      const bottomReserved = window.innerWidth < 640 ? 72 : margin
+
+      const marks = passageContainerRef.current?.querySelectorAll('mark.esv-verse-highlight')
+      let anchorTop = verseMenu.y - 12
+      let anchorBottom = verseMenu.y + 12
+
+      if (marks && marks.length > 0) {
+        anchorTop = Infinity
+        anchorBottom = -Infinity
+        for (const mark of marks) {
+          const r = mark.getBoundingClientRect()
+          if (r.width === 0 && r.height === 0) continue
+          anchorTop = Math.min(anchorTop, r.top)
+          anchorBottom = Math.max(anchorBottom, r.bottom)
+        }
+        if (!Number.isFinite(anchorTop)) {
+          anchorTop = verseMenu.y - 12
+          anchorBottom = verseMenu.y + 12
+        }
+      }
+
+      const fitsBelow = anchorBottom + gap + menuRect.height <= window.innerHeight - bottomReserved
+      const top = fitsBelow
+        ? anchorBottom + gap
+        : Math.max(margin, anchorTop - gap - menuRect.height)
+
+      const left = Math.min(
+        Math.max(margin, verseMenu.x - menuRect.width / 2),
+        window.innerWidth - menuRect.width - margin,
+      )
+
+      setMenuPos({ left, top })
+    } else {
+      setMenuPos(null)
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setVerseMenu(null)
+        setRangeAnchor(null)
+      }
+    }
+    const onScroll = () => {
+      if (verseMenu) setVerseMenu(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      removeHighlight()
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [verseMenu, rangeAnchor])
+
+  const passageHtml = useMemo(
+    () =>
+      passageData
+        ? passageData.passagesHtml
+            .join('')
+            .replace(/\(\s*(<a[^>]*>ESV<\/a>)\s*\)/gi, 'Scripture · $1')
+        : '',
+    [passageData],
+  )
+
+  useEffect(() => {
+    if (!addedFeedback) return
+    const timer = window.setTimeout(() => setAddedFeedback(null), 2500)
+    return () => window.clearTimeout(timer)
+  }, [addedFeedback])
+
+  const clearHoverHighlight = () => {
+    if (hoveredRef.current !== null) {
+      hoveredRef.current = null
+      setHoveredVerseHighlight(null)
+    }
+  }
+
+  const handlePassageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (verseMenu || !passageContainerRef.current || !passageData) {
+      clearHoverHighlight()
+      return
+    }
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
+
+    const extracted = extractVerseAtPoint(
+      passageContainerRef.current,
+      passageData.canonical,
+      e.clientX,
+      e.clientY,
+      e.target,
+      { ignoreSelection: true },
+    )
+    if (!extracted) {
+      clearHoverHighlight()
+      return
+    }
+    if (hoveredRef.current !== extracted.reference) {
+      hoveredRef.current = extracted.reference
+      if (rangeAnchor) {
+        const range = extractVerseRange(
+          passageContainerRef.current,
+          passageData.canonical,
+          rangeAnchor,
+          extracted,
+        )
+        setHoveredVerseHighlight(range ? range.nodes : extracted.nodes)
+      } else {
+        setHoveredVerseHighlight(extracted.nodes)
+      }
+    }
+  }
+
+  const handlePassageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!passageContainerRef.current || !passageData) return
+    const extracted = extractVerseAtPoint(
+      passageContainerRef.current,
+      passageData.canonical,
+      e.clientX,
+      e.clientY,
+      e.target,
+    )
+    if (!extracted) return
+    hapticTap()
+
+    if (rangeAnchor) {
+      const range =
+        extractVerseRange(
+          passageContainerRef.current,
+          passageData.canonical,
+          rangeAnchor,
+          extracted,
+        ) ?? extracted
+      setRangeAnchor(null)
+      setVerseMenu({ verse: range, x: e.clientX, y: e.clientY })
+      return
+    }
+
+    setVerseMenu({ verse: extracted, x: e.clientX, y: e.clientY })
+  }
+
+  const handleStartRangeSelection = () => {
+    if (!verseMenu) return
+    hapticTap()
+    setRangeAnchor(verseMenu.verse)
+    setVerseMenu(null)
+  }
+
+  const handleAddVerseToReflection = async () => {
+    if (!verseMenu || savingQuote) return
+    setSavingQuote(true)
+    try {
+      const quote = `> ${verseMenu.verse.text}\n> — **${verseMenu.verse.reference}** (ESV)`
+      const existing = (todayReflection?.body || todayReflection?.title || '').trim()
+      const nextBody = existing ? `${existing}\n\n${quote}` : quote
+      await saveReflection(todayKey, todayReflection?.title ?? '', nextBody)
+      hapticSuccess()
+      setAddedFeedback(verseMenu.verse.reference)
+      setVerseMenu(null)
+    } finally {
+      setSavingQuote(false)
+    }
+  }
 
   const shiftDay = (delta: number) => {
     hapticTap()
@@ -262,6 +479,10 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
               </div>
 
               <div
+                ref={passageContainerRef}
+                onMouseMove={handlePassageMouseMove}
+                onMouseLeave={clearHoverHighlight}
+                onClick={handlePassageClick}
                 className={cn(
                   'esv-passage',
                   `esv-size-${readingSettings.fontSize}`,
@@ -270,9 +491,7 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
                   readingSettings.redLetters && 'esv-red-letter',
                 )}
                 dangerouslySetInnerHTML={{
-                  __html: passageData.passagesHtml
-                    .join('')
-                    .replace(/\(\s*(<a[^>]*>ESV<\/a>)\s*\)/gi, 'Scripture · $1'),
+                  __html: passageHtml,
                 }}
               />
 
@@ -302,6 +521,98 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
           ) : null}
         </CardContent>
       </Card>
+
+      {/* Verse Context Menu */}
+      {verseMenu &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setVerseMenu(null)}
+              aria-hidden="true"
+            />
+            <div
+              ref={verseMenuRef}
+              role="menu"
+              aria-label={`Actions for ${verseMenu.verse.reference}`}
+              className={cn(
+                'fixed z-50 w-72 rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg',
+                !menuPos && 'invisible',
+              )}
+              style={
+                menuPos
+                  ? { left: menuPos.left, top: menuPos.top }
+                  : { left: 12, top: 12 }
+              }
+            >
+              <div className="mb-1.5 border-b px-2 pb-1.5">
+                <p className="text-xs font-semibold text-primary">{verseMenu.verse.reference}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                  {verseMenu.verse.text}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={savingQuote}
+                onClick={() => void handleAddVerseToReflection()}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
+              >
+                {savingQuote ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                ) : (
+                  <NotebookPen className="h-4 w-4 shrink-0 text-primary" />
+                )}
+                <span>Add quote to today’s reflection</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={savingQuote}
+                onClick={handleStartRangeSelection}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
+              >
+                <TextSelect className="h-4 w-4 shrink-0" />
+                <span>Select verse range…</span>
+              </button>
+            </div>
+          </>,
+          document.body,
+        )}
+
+      {/* Range Selection Prompt */}
+      {rangeAnchor &&
+        createPortal(
+          <div
+            role="status"
+            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border bg-popover px-4 py-2 text-xs font-medium text-popover-foreground shadow-lg sm:bottom-6"
+          >
+            <span className="whitespace-nowrap">
+              Tap end verse (from <strong className="text-primary">{rangeAnchor.reference}</strong>)
+            </span>
+            <button
+              type="button"
+              onClick={() => setRangeAnchor(null)}
+              className="text-muted-foreground underline underline-offset-2 hover:text-foreground cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>,
+          document.body,
+        )}
+
+      {/* Confirmation Toast */}
+      {addedFeedback &&
+        createPortal(
+          <div
+            role="status"
+            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
+          >
+            <Check className="h-3.5 w-3.5 text-primary" />
+            <span>Added {addedFeedback} to today’s reflection</span>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

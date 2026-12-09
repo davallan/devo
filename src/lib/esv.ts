@@ -86,3 +86,298 @@ export async function fetchEsvPassage(reference: string, overrideKey?: string): 
 
   return result
 }
+
+export interface ExtractedVerse {
+  reference: string
+  text: string
+  nodes: Text[]
+  chapter: number
+  verse: number
+}
+
+function isIgnoredEsvNode(el: Element): boolean {
+  const tag = el.tagName
+  if (tag === 'H2' || tag === 'H3' || tag === 'H4') return true
+  if (tag === 'P') {
+    if (el.classList.contains('copyright')) return true
+    if (el.querySelector('a.copyright, a[href*="esv.org"]')) return true
+  }
+  return false
+}
+
+function parseCanonicalBookAndChapter(canonical: string): { book: string; chapter: number } {
+  const match = canonical.trim().match(/^(.+?)\s+(\d+)(?:[:\-–].*)?$/)
+  if (match) {
+    return { book: match[1].trim(), chapter: Number.parseInt(match[2], 10) || 1 }
+  }
+  return { book: canonical.trim(), chapter: 1 }
+}
+
+function parseMarkerIds(
+  el: Element,
+  currentChapter: number,
+  currentVerse: number,
+): { chapter: number; verse: number } {
+  const idMatch = el.id?.match(/^v\d{2}(\d{3})(\d{3})/)
+  if (idMatch) {
+    return {
+      chapter: Number.parseInt(idMatch[1], 10) || currentChapter,
+      verse: Number.parseInt(idMatch[2], 10) || currentVerse,
+    }
+  }
+  const num = Number.parseInt((el.textContent ?? '').replace(/\D+/g, ''), 10)
+  if (el.classList.contains('chapter-num')) {
+    return { chapter: num || currentChapter, verse: 1 }
+  }
+  return { chapter: currentChapter, verse: num || currentVerse }
+}
+
+function getTargetNodeFromPoint(clientX: number, clientY: number, fallback: Node): Node {
+  if (typeof document.caretRangeFromPoint === 'function') {
+    const range = document.caretRangeFromPoint(clientX, clientY)
+    if (range?.startContainer) return range.startContainer
+  } else if (
+    'caretPositionFromPoint' in document &&
+    typeof (document as unknown as { caretPositionFromPoint: (x: number, y: number) => { offsetNode: Node } | null })
+      .caretPositionFromPoint === 'function'
+  ) {
+    const pos = (
+      document as unknown as { caretPositionFromPoint: (x: number, y: number) => { offsetNode: Node } | null }
+    ).caretPositionFromPoint(clientX, clientY)
+    if (pos?.offsetNode) return pos.offsetNode
+  }
+  return fallback
+}
+
+interface ParsedVerseSegment {
+  chapter: number
+  verse: number
+  chunks: string[]
+  nodes: Text[]
+  matched: boolean
+}
+
+function collectVerseSegments(
+  container: HTMLElement,
+  canonical: string,
+  matchTarget?: { targetNode: Node; rawTarget: Node } | null,
+): { book: string; segments: ParsedVerseSegment[] } {
+  const { book, chapter: initialChapter } = parseCanonicalBookAndChapter(canonical)
+  const segments: ParsedVerseSegment[] = []
+  let currentChapter = initialChapter
+  let currentVerse = 1
+  let currentSegment: ParsedVerseSegment | null = null
+
+  const walk = (node: Node) => {
+    if (node instanceof Element) {
+      if (isIgnoredEsvNode(node)) return
+
+      if (node.classList.contains('verse-num') || node.classList.contains('chapter-num')) {
+        const parsed = parseMarkerIds(node, currentChapter, currentVerse)
+        currentChapter = parsed.chapter
+        currentVerse = parsed.verse
+        currentSegment = {
+          chapter: currentChapter,
+          verse: currentVerse,
+          chunks: [],
+          nodes: [],
+          matched: matchTarget
+            ? node.contains(matchTarget.targetNode) || node === matchTarget.rawTarget
+            : false,
+        }
+        segments.push(currentSegment)
+        return
+      }
+
+      if ((node.tagName === 'P' || node.tagName === 'BR') && currentSegment && currentSegment.chunks.length > 0) {
+        currentSegment.chunks.push(' ')
+      }
+
+      for (const child of node.childNodes) {
+        walk(child)
+      }
+      return
+    }
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      const textNode = node as Text
+      const text = textNode.textContent ?? ''
+      if (!currentSegment && text.trim()) {
+        currentSegment = {
+          chapter: currentChapter,
+          verse: currentVerse,
+          chunks: [],
+          nodes: [],
+          matched: false,
+        }
+        segments.push(currentSegment)
+      }
+      if (currentSegment) {
+        if (text) {
+          currentSegment.chunks.push(text)
+          currentSegment.nodes.push(textNode)
+        }
+        if (matchTarget && (node === matchTarget.targetNode || node === matchTarget.rawTarget)) {
+          currentSegment.matched = true
+        }
+      }
+    }
+  }
+
+  walk(container)
+  return { book, segments }
+}
+
+function formatVerseRangeReference(
+  book: string,
+  first: { chapter: number; verse: number },
+  last: { chapter: number; verse: number },
+): string {
+  if (first.chapter === last.chapter && first.verse === last.verse) {
+    return `${book} ${first.chapter}:${first.verse}`
+  }
+  if (first.chapter === last.chapter) {
+    return `${book} ${first.chapter}:${first.verse}–${last.verse}`
+  }
+  return `${book} ${first.chapter}:${first.verse}–${last.chapter}:${last.verse}`
+}
+
+/**
+ * Extracts the verse reference and clean text at the given viewport coordinates
+ * inside a rendered `.esv-passage` container.
+ */
+export function extractVerseAtPoint(
+  container: HTMLElement,
+  canonical: string,
+  clientX: number,
+  clientY: number,
+  eventTarget: EventTarget | null,
+  options?: { ignoreSelection?: boolean },
+): ExtractedVerse | null {
+  if (!options?.ignoreSelection) {
+    const selection = window.getSelection()?.toString().trim()
+    if (selection) return null
+  }
+
+  const rawTarget = eventTarget instanceof Node ? eventTarget : null
+  if (!rawTarget) return null
+
+  const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright')) return null
+  const parentP = targetEl.closest('p')
+  if (parentP && isIgnoredEsvNode(parentP)) return null
+
+  const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
+  const { book, segments } = collectVerseSegments(container, canonical, { targetNode, rawTarget })
+
+  const hit = segments.find((s) => s.matched)
+  if (!hit) return null
+
+  const cleanText = hit.chunks.join('').replace(/\s+/g, ' ').trim()
+  if (!cleanText) return null
+
+  return {
+    reference: formatVerseRangeReference(book, hit, hit),
+    text: cleanText,
+    nodes: hit.nodes,
+    chapter: hit.chapter,
+    verse: hit.verse,
+  }
+}
+
+/**
+ * Extracts a contiguous range of verses between `from` and `to` (inclusive)
+ * inside a rendered `.esv-passage` container.
+ */
+export function extractVerseRange(
+  container: HTMLElement,
+  canonical: string,
+  from: { chapter: number; verse: number },
+  to: { chapter: number; verse: number },
+): ExtractedVerse | null {
+  const { book, segments } = collectVerseSegments(container, canonical)
+  const fromIdx = segments.findIndex((s) => s.chapter === from.chapter && s.verse === from.verse)
+  const toIdx = segments.findIndex((s) => s.chapter === to.chapter && s.verse === to.verse)
+  if (fromIdx === -1 || toIdx === -1) return null
+
+  const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx]
+  const slice = segments.slice(lo, hi + 1)
+  if (slice.length === 0) return null
+
+  const first = slice[0]
+  const last = slice[slice.length - 1]
+  const cleanText = slice
+    .map((s) => s.chunks.join('').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' ')
+  if (!cleanText) return null
+
+  return {
+    reference: formatVerseRangeReference(book, first, last),
+    text: cleanText,
+    nodes: slice.flatMap((s) => s.nodes),
+    chapter: first.chapter,
+    verse: first.verse,
+  }
+}
+
+/**
+ * Temporarily wraps a verse's text nodes in `<mark class="esv-verse-highlight">`
+ * and returns a cleanup function that restores the original DOM.
+ */
+export function highlightVerseNodes(nodes: Text[]): () => void {
+  const marks: HTMLElement[] = []
+
+  for (const textNode of nodes) {
+    if (!textNode.isConnected || !textNode.textContent) continue
+    const mark = document.createElement('mark')
+    mark.className = 'esv-verse-highlight'
+    textNode.parentNode?.insertBefore(mark, textNode)
+    mark.appendChild(textNode)
+    marks.push(mark)
+  }
+
+  return () => {
+    for (const mark of marks) {
+      const parent = mark.parentNode
+      if (!parent) continue
+      mark.replaceWith(...mark.childNodes)
+      parent.normalize()
+    }
+  }
+}
+
+const HOVER_HIGHLIGHT_NAME = 'esv-verse-hover'
+
+type HighlightRegistry = Map<string, unknown>
+type HighlightCtor = new (...ranges: Range[]) => unknown
+
+/**
+ * Highlights a hovered verse using the CSS Custom Highlight API (no DOM mutation).
+ * Pass `null` to clear the hover highlight.
+ */
+export function setHoveredVerseHighlight(nodes: Text[] | null): void {
+  const cssObj = typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: HighlightRegistry }) : null
+  const HighlightClass = (globalThis as unknown as { Highlight?: HighlightCtor }).Highlight
+  if (!cssObj?.highlights || !HighlightClass) return
+
+  if (!nodes || nodes.length === 0) {
+    cssObj.highlights.delete(HOVER_HIGHLIGHT_NAME)
+    return
+  }
+
+  const ranges: Range[] = []
+  for (const textNode of nodes) {
+    if (!textNode.isConnected || !textNode.textContent) continue
+    const range = document.createRange()
+    range.selectNodeContents(textNode)
+    ranges.push(range)
+  }
+
+  if (ranges.length === 0) {
+    cssObj.highlights.delete(HOVER_HIGHLIGHT_NAME)
+    return
+  }
+
+  cssObj.highlights.set(HOVER_HIGHLIGHT_NAME, new HighlightClass(...ranges))
+}

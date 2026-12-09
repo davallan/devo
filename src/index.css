@@ -226,6 +226,25 @@
   margin-right: 0.35em;
 }
 
+.esv-passage mark.esv-verse-highlight {
+  background-color: color-mix(in oklch, var(--primary) 18%, transparent);
+  color: inherit;
+  border-radius: 0.2em;
+  padding-block: 0.08em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .esv-passage p:not(.copyright):not(:has(a.copyright)):not(:has(a[href*="esv.org"])) {
+    cursor: pointer;
+  }
+
+  ::highlight(esv-verse-hover) {
+    background-color: color-mix(in oklch, var(--primary) 10%, transparent);
+  }
+}
+
 /* Markdown prayer content styling */
 .prayer-markdown p {
   margin-bottom: 0.5rem;
