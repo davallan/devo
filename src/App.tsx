@@ -1,0 +1,190 @@
+import { useEffect, useState } from 'react'
+import { BookOpen, HeartHandshake, Loader2, NotebookPen, Settings } from 'lucide-react'
+import { AuthScreen } from '@/components/AuthScreen'
+import { BibleReader } from '@/components/BibleReader'
+import { DevoLogo } from '@/components/DevoLogo'
+import { PrayerList } from '@/components/PrayerList'
+import { ReflectJournal } from '@/components/ReflectJournal'
+import { SettingsDialog } from '@/components/SettingsDialog'
+import { Button } from '@/components/ui/button'
+import { AuthProvider, useAuth } from '@/contexts/AuthContext'
+import { formatDateKey } from '@/data/readingPlan'
+import { useReadingProgress } from '@/hooks/useReadingProgress'
+import { cn } from '@/lib/utils'
+
+type Tab = 'read' | 'pray' | 'reflect'
+type ThemeMode = 'light' | 'dark' | 'system'
+
+function DevoShell() {
+  const { user, loading, isFirebaseConfigured } = useAuth()
+  const [activeTab, setActiveTab] = useState<Tab>('read')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const { planId, setPlanId } = useReadingProgress(formatDateKey(new Date()))
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window === 'undefined') return 'system'
+    const saved = window.localStorage.getItem('devo:theme')
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  })
+
+  useEffect(() => {
+    window.localStorage.setItem('devo:theme', theme)
+    const root = document.documentElement
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+
+    const applyTheme = () => {
+      const isDark = theme === 'dark' || (theme === 'system' && media.matches)
+      root.classList.toggle('dark', isDark)
+    }
+
+    applyTheme()
+    media.addEventListener('change', applyTheme)
+    return () => media.removeEventListener('change', applyTheme)
+  }, [theme])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (isFirebaseConfigured && !user) {
+    return <AuthScreen />
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      {/* Top Header */}
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md pt-safe">
+        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <DevoLogo className="h-7 w-7 text-primary" />
+            <span className="font-serif text-lg font-semibold tracking-tight">Devo</span>
+          </div>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden items-center gap-1 rounded-lg bg-muted p-1 sm:flex">
+            <button
+              type="button"
+              onClick={() => setActiveTab('read')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
+                activeTab === 'read'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Read
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pray')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
+                activeTab === 'pray'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <HeartHandshake className="h-3.5 w-3.5" />
+              Pray
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('reflect')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors cursor-pointer',
+                activeTab === 'reflect'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <NotebookPen className="h-3.5 w-3.5" />
+              Reflect
+            </button>
+          </nav>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+          >
+            <Settings className="h-5 w-5" />
+          </Button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 pb-24 sm:pb-10">
+        {activeTab === 'read' ? (
+          <BibleReader />
+        ) : activeTab === 'pray' ? (
+          <PrayerList />
+        ) : (
+          <ReflectJournal />
+        )}
+      </main>
+
+      {/* Mobile Bottom Tab Bar (standalone PWA feel) */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-md pb-safe sm:hidden">
+        <div className="mx-auto grid h-14 max-w-md grid-cols-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('read')}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
+              activeTab === 'read' ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <BookOpen className="h-5 w-5" />
+            <span>Read</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('pray')}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
+              activeTab === 'pray' ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <HeartHandshake className="h-5 w-5" />
+            <span>Pray</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reflect')}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors cursor-pointer',
+              activeTab === 'reflect' ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <NotebookPen className="h-5 w-5" />
+            <span>Reflect</span>
+          </button>
+        </div>
+      </nav>
+
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        planId={planId}
+        onChangePlan={setPlanId}
+        theme={theme}
+        onChangeTheme={setTheme}
+      />
+    </div>
+  )
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <DevoShell />
+    </AuthProvider>
+  )
+}
+
+export default App

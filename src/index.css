@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #FAF8F5;
+  --foreground: #1C1917;
+  --card: #FFFFFF;
+  --card-foreground: #1C1917;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1917;
+  --primary: #7C5338;
+  --primary-foreground: #FAF8F5;
+  --secondary: #F2EDE6;
+  --secondary-foreground: #292524;
+  --muted: #F2EDE6;
+  --muted-foreground: #78716C;
+  --accent: #EDE5DA;
+  --accent-foreground: #1C1917;
+  --destructive: #B91C1C;
+  --destructive-foreground: #FFFFFF;
+  --border: #E7E0D6;
+  --input: #E7E0D6;
+  --ring: #7C5338;
+}
+
+.dark {
+  --background: #121110;
+  --foreground: #F5F2EC;
+  --card: #1C1A17;
+  --card-foreground: #F5F2EC;
+  --popover: #1C1A17;
+  --popover-foreground: #F5F2EC;
+  --primary: #D4A373;
+  --primary-foreground: #121110;
+  --secondary: #26231F;
+  --secondary-foreground: #E7E2DA;
+  --muted: #26231F;
+  --muted-foreground: #A8A29E;
+  --accent: #2E2A24;
+  --accent-foreground: #F5F2EC;
+  --destructive: #EF4444;
+  --destructive-foreground: #FFFFFF;
+  --border: #2E2A24;
+  --input: #2E2A24;
+  --ring: #D4A373;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+}
+
+/* Safe area utilities for standalone mobile PWA */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ESV HTML Passage styling */
+.esv-passage h2,
+.esv-passage h3,
+.esv-passage h4 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--foreground);
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.esv-passage h2 {
+  font-size: 1.375rem;
+}
+
+.esv-passage h3 {
+  font-size: 1.0625rem;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+
+.esv-passage p {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  margin-bottom: 0.875rem;
+}
+
+.esv-passage .verse-num,
+.esv-passage .chapter-num {
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  font-weight: 600;
+  color: var(--primary);
+  vertical-align: super;
+  margin-right: 0.2em;
+  user-select: none;
+}
+
+.esv-passage .chapter-num {
+  font-size: 1.15em;
+  vertical-align: baseline;
+  margin-right: 0.35em;
+}
+
+/* Markdown prayer content styling */
+.prayer-markdown p {
+  margin-bottom: 0.5rem;
+  line-height: 1.6;
+}
+.prayer-markdown p:last-child {
+  margin-bottom: 0;
+}
+.prayer-markdown ul,
+.prayer-markdown ol {
+  margin: 0.375rem 0 0.5rem 1.25rem;
+}
+.prayer-markdown ul {
+  list-style-type: disc;
+}
+.prayer-markdown ol {
+  list-style-type: decimal;
+}
+.prayer-markdown li {
+  margin-bottom: 0.2rem;
+}
+.prayer-markdown blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+  font-style: italic;
+  margin: 0.5rem 0;
+}
+.prayer-markdown code {
+  background: var(--muted);
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+}
+.prayer-markdown strong {
+  font-weight: 600;
+}
