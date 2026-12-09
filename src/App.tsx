@@ -166,7 +166,14 @@ function DevoShell() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-2xl flex-1 px-3 pt-4 pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:py-5 sm:pb-10">
+      <main
+        className={cn(
+          'mx-auto w-full max-w-2xl flex-1 px-3 pt-4 sm:px-4 sm:py-5 sm:pb-10',
+          activeTab === 'read'
+            ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]',
+        )}
+      >
         <div key={activeTab} className="animate-tab-enter">
           {activeTab === 'read' ? (
             <BibleReader readingSettings={readingSettings} />

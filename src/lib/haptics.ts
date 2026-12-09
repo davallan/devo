@@ -10,9 +10,9 @@ export function triggerHaptic(pattern: number | number[] = 8): void {
 }
 
 export function hapticTap(): void {
-  triggerHaptic(8)
+  triggerHaptic(20)
 }
 
 export function hapticSuccess(): void {
-  triggerHaptic([10, 35, 16])
+  triggerHaptic([20, 45, 30])
 }

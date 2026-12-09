@@ -42,9 +42,9 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
     e.preventDefault()
     if (!title.trim() && !body.trim()) return
     setSaving(true)
+    hapticSuccess()
     try {
       await addPrayer(title, body)
-      hapticSuccess()
       setTitle('')
       setBody('')
       setComposing(false)
@@ -62,8 +62,8 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
 
   const handleSaveEdit = async (id: string) => {
     if (!editTitle.trim() && !editBody.trim()) return
-    await updatePrayer(id, editTitle, editBody)
     hapticSuccess()
+    await updatePrayer(id, editTitle, editBody)
     setEditingId(null)
   }
 

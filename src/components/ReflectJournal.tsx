@@ -61,9 +61,9 @@ export function ReflectJournal() {
     e.preventDefault()
     if (!body.trim()) return
     setSaving(true)
+    hapticSuccess()
     try {
       await saveReflection(dateKey, '', body)
-      hapticSuccess()
       setIsEditing(false)
     } finally {
       setSaving(false)
