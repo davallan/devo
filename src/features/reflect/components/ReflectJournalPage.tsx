@@ -7,10 +7,9 @@ import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
-import { RecentEntriesList } from '@/features/reflect/components/RecentEntriesList'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { shiftDateKey } from '@/lib/date'
+import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 interface ReflectionEntryCardProps {
@@ -129,13 +128,33 @@ export function ReflectJournalPage() {
   const search = useSearch({ from: '/reflect' })
   const navigate = useNavigate({ from: '/reflect' })
   const todayKey = useTodayDateKey()
+  const yesterdayKey = shiftDateKey(todayKey, -1)
+  const tomorrowKey = shiftDateKey(todayKey, 1)
   const dateKey = search.date ?? todayKey
 
   const { currentEntry, recentEntries, loading, saveReflection, deleteReflection } =
     useReflections(dateKey)
 
   const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
-  const pastEntries = recentEntries.filter((entry) => entry.dateKey !== dateKey)
+
+  const dateHeading =
+    dateKey === yesterdayKey
+      ? "Yesterday's Reflection"
+      : dateKey === todayKey
+        ? "Today's Reflection"
+        : dateKey === tomorrowKey
+          ? "Tomorrow's Reflection"
+          : 'Reflection'
+
+  const prevTarget = recentEntries.find((entry) => entry.dateKey < dateKey)?.dateKey ?? null
+  const nextEntryKey =
+    [...recentEntries].reverse().find((entry) => entry.dateKey > dateKey)?.dateKey ?? null
+  const nextTarget =
+    nextEntryKey && nextEntryKey <= todayKey
+      ? nextEntryKey
+      : dateKey < todayKey
+        ? todayKey
+        : nextEntryKey
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     void navigate({
@@ -149,10 +168,14 @@ export function ReflectJournalPage() {
     <div className="space-y-4">
       <DateNavigator
         dateKey={dateKey}
-        isToday={dateKey === todayKey}
-        subtitle="Daily Reflection"
-        onShiftDay={(delta) => setDateSearch(shiftDateKey(dateKey, delta))}
-        onGoToToday={() => setDateSearch(undefined)}
+        title={dateHeading}
+        canGoPrev={prevTarget !== null}
+        canGoNext={nextTarget !== null}
+        subtitle={formatDisplayDate(parseDateKey(dateKey))}
+        onShiftDay={(delta) => {
+          const target = delta < 0 ? prevTarget : nextTarget
+          if (target) setDateSearch(target)
+        }}
       />
 
       <Card>
@@ -169,8 +192,6 @@ export function ReflectJournalPage() {
           )}
         </CardContent>
       </Card>
-
-      <RecentEntriesList entries={pastEntries} todayKey={todayKey} />
     </div>
   )
 }

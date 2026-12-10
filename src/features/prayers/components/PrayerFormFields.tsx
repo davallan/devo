@@ -21,7 +21,7 @@ export function PrayerFormFields({
   onTitleChange,
   onBodyChange,
   autoFocusTitle = false,
-  bodyPlaceholder = 'Write your prayer… (Markdown supported: **bold**, *italic*, - lists, > quotes)',
+  bodyPlaceholder = 'Write your prayer…',
   rows = 4,
   layout = 'autoGrow',
   titleSize = 'lg',
@@ -31,9 +31,10 @@ export function PrayerFormFields({
   return (
     <div className={cn(isFill && 'flex min-h-0 flex-1 flex-col')}>
       <Input
-        placeholder="Title (optional)"
+        placeholder="Title"
         value={title}
         onChange={(e) => onTitleChange(e.target.value)}
+        required
         className={cn(
           'relative h-auto rounded-b-none border-b-0 font-serif font-medium focus-visible:z-10',
           titleSize === 'xl' ? 'py-2.5 text-xl' : 'py-2 text-lg',

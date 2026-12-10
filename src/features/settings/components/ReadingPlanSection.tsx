@@ -9,7 +9,7 @@ export function ReadingPlanSection() {
 
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader className="pb-6">
         <CardTitle className="text-base">Reading Schedule</CardTitle>
         <CardDescription>Choose your daily Bible reading plan.</CardDescription>
       </CardHeader>
@@ -29,8 +29,10 @@ export function ReadingPlanSection() {
                 : 'hover:bg-accent/50',
             )}
           >
-            <div className="text-sm font-medium">{plan.name}</div>
-            <div className="text-xs text-muted-foreground">{plan.description}</div>
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">{plan.name}</div>
+              <div className="text-xs text-muted-foreground">{plan.description}</div>
+            </div>
           </button>
         ))}
       </CardContent>

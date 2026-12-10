@@ -17,7 +17,7 @@ export function PrayerComposer({ onSave, onCancel }: PrayerComposerProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() && !body.trim()) return
+    if (!title.trim()) return
     setSaving(true)
     hapticSuccess()
     try {
@@ -58,7 +58,7 @@ export function PrayerComposer({ onSave, onCancel }: PrayerComposerProps) {
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={saving || (!title.trim() && !body.trim())}>
+            <Button type="submit" size="sm" disabled={saving || !title.trim()}>
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save Prayer
             </Button>

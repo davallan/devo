@@ -12,14 +12,22 @@ import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { parseDateKey, shiftDateKey } from '@/lib/date'
+import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess } from '@/lib/haptics'
 
 export function BibleReaderPage() {
   const search = useSearch({ from: '/read' })
   const navigate = useNavigate({ from: '/read' })
   const todayKey = useTodayDateKey()
-  const dateKey = search.date ?? todayKey
+  const yesterdayKey = shiftDateKey(todayKey, -1)
+  const tomorrowKey = shiftDateKey(todayKey, 1)
+  const rawDateKey = search.date ?? todayKey
+  const dateKey =
+    rawDateKey < yesterdayKey
+      ? yesterdayKey
+      : rawDateKey > tomorrowKey
+        ? tomorrowKey
+        : rawDateKey
   const selectedDate = parseDateKey(dateKey)
 
   const { planId, readingSettings } = usePreferences()
@@ -92,7 +100,6 @@ export function BibleReaderPage() {
     })
   }
 
-  const completedCount = dailyReading.passages.filter((p) => completedIds.includes(p.id)).length
   const isCurrentDone = currentPassage ? completedIds.includes(currentPassage.id) : false
   const currentIndex = dailyReading.passages.findIndex((p) => p.id === currentPassage?.id)
   const isLastPassage = currentIndex === dailyReading.passages.length - 1
@@ -120,14 +127,22 @@ export function BibleReaderPage() {
     }
   }
 
+  const dateHeading =
+    dateKey === yesterdayKey
+      ? "Yesterday's Reading"
+      : dateKey === tomorrowKey
+        ? "Tomorrow's Reading"
+        : "Today's Reading"
+
   return (
     <div className="space-y-4">
       <DateNavigator
         dateKey={dateKey}
-        isToday={dateKey === todayKey}
-        subtitle={`Day ${dailyReading.dayOfYear} of 365 · ${completedCount}/${dailyReading.passages.length} read`}
+        title={dateHeading}
+        canGoPrev={dateKey > yesterdayKey}
+        canGoNext={dateKey < tomorrowKey}
+        subtitle={formatDisplayDate(selectedDate)}
         onShiftDay={(delta) => setDateSearch(shiftDateKey(dateKey, delta))}
-        onGoToToday={() => setDateSearch(undefined)}
       />
 
       <PassageSelector

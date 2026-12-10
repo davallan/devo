@@ -6,65 +6,61 @@ import { hapticTap } from '@/lib/haptics'
 
 interface DateNavigatorProps {
   dateKey: string
-  isToday: boolean
+  title?: React.ReactNode
   subtitle: React.ReactNode
+  canGoPrev?: boolean
+  canGoNext?: boolean
   onShiftDay: (delta: number) => void
-  onGoToToday: () => void
 }
 
 export function DateNavigator({
   dateKey,
-  isToday,
+  title,
   subtitle,
+  canGoPrev = true,
+  canGoNext = true,
   onShiftDay,
-  onGoToToday,
 }: DateNavigatorProps) {
-  const formattedDate = formatDisplayDate(parseDateKey(dateKey))
+  const heading = title ?? formatDisplayDate(parseDateKey(dateKey))
 
   return (
     <div className="flex items-center justify-between gap-2">
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => {
-          hapticTap()
-          onShiftDay(-1)
-        }}
-        aria-label="Previous day"
-      >
-        <ChevronLeft className="h-5 w-5" />
-      </Button>
+      {canGoPrev ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            hapticTap()
+            onShiftDay(-1)
+          }}
+          aria-label="Previous day"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </Button>
+      ) : (
+        <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+      )}
 
-      <div className="flex flex-col items-center text-center">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{formattedDate}</span>
-          {!isToday && (
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap()
-                onGoToToday()
-              }}
-              className="text-xs font-medium text-primary hover:underline cursor-pointer"
-            >
-              Back to Today
-            </button>
-          )}
-        </div>
+      <div className="flex flex-col items-center gap-0.5 text-center">
+        <h1 className="font-serif text-xl font-semibold leading-tight tracking-tight">{heading}</h1>
         <span className="text-xs text-muted-foreground">{subtitle}</span>
       </div>
 
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => {
-          hapticTap()
-          onShiftDay(1)
-        }}
-        aria-label="Next day"
-      >
-        <ChevronRight className="h-5 w-5" />
-      </Button>
+      {canGoNext ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            hapticTap()
+            onShiftDay(1)
+          }}
+          aria-label="Next day"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </Button>
+      ) : (
+        <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+      )}
     </div>
   )
 }

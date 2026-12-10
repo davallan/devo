@@ -85,8 +85,8 @@ export function EsvApiKeyForm({ variant, isInvalid = false, onSaved }: EsvApiKey
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2 pb-5">
-      <label className="text-sm font-medium" htmlFor="esv-key-input">
+    <form onSubmit={handleSubmit} className="space-y-2.5 pb-5">
+      <label className="block text-sm font-medium leading-none" htmlFor="esv-key-input">
         ESV API Token
       </label>
       <div className="flex gap-2">

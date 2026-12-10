@@ -25,7 +25,7 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
 
   const handleCreateFromPrompt = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newTitle.trim() && !newBody.trim()) return
+    if (!newTitle.trim()) return
     setSavingNew(true)
     hapticSuccess()
     try {
@@ -110,7 +110,7 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={savingNew || (!newTitle.trim() && !newBody.trim())}
+                  disabled={savingNew || !newTitle.trim()}
                 >
                   {savingNew ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

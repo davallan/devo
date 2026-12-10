@@ -35,8 +35,8 @@ export function PageHeader({
             <ArrowLeft className="h-5 w-5" />
           </Button>
         )}
-        <div>
-          <h1 className="font-serif text-xl font-semibold tracking-tight">{title}</h1>
+        <div className="space-y-0.5">
+          <h1 className="font-serif text-xl font-semibold leading-tight tracking-tight">{title}</h1>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
       </div>

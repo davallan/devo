@@ -10,17 +10,17 @@ export function AccountApiSection() {
 
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader className="pb-6">
         <CardTitle className="text-base">Account &amp; API</CardTitle>
         <CardDescription>Manage your ESV API token and cloud sync account.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5 divide-y divide-border">
+      <CardContent className="divide-y divide-border">
         <EsvApiKeyForm variant="settings" />
 
         <div className="pt-5">
           {isFirebaseConfigured && user ? (
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-0.5">
                 <p className="text-xs text-muted-foreground">Signed in as</p>
                 <p className="truncate text-sm font-medium">{user.email ?? 'User'}</p>
               </div>

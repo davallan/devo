@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -13,10 +13,10 @@ import {
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-const THEME_OPTIONS: ReadonlyArray<{ id: ThemeMode; label: string; icon: typeof Sun }> = [
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-  { id: 'system', label: 'System', icon: Monitor },
+const THEME_OPTIONS: ReadonlyArray<ButtonGroupOption<ThemeMode>> = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
 ]
 
 const COLOR_PALETTES: ReadonlyArray<{
@@ -59,17 +59,17 @@ const FONT_FAMILIES: ReadonlyArray<{
   },
 ]
 
-const FONT_SIZES: ReadonlyArray<{ id: ReadingFontSize; label: string }> = [
-  { id: 'sm', label: 'Small' },
-  { id: 'base', label: 'Medium' },
-  { id: 'lg', label: 'Large' },
-  { id: 'xl', label: 'XL' },
+const FONT_SIZES: ReadonlyArray<ButtonGroupOption<ReadingFontSize>> = [
+  { value: 'sm', label: 'Small' },
+  { value: 'base', label: 'Medium' },
+  { value: 'lg', label: 'Large' },
+  { value: 'xl', label: 'XL' },
 ]
 
-const LINE_SPACINGS: ReadonlyArray<{ id: ReadingLineSpacing; label: string }> = [
-  { id: 'compact', label: 'Compact' },
-  { id: 'normal', label: 'Normal' },
-  { id: 'relaxed', label: 'Relaxed' },
+const LINE_SPACINGS: ReadonlyArray<ButtonGroupOption<ReadingLineSpacing>> = [
+  { value: 'compact', label: 'Compact' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'relaxed', label: 'Relaxed' },
 ]
 
 function ToggleRow({
@@ -84,9 +84,9 @@ function ToggleRow({
   onCheckedChange: (checked: boolean) => void
 }) {
   return (
-    <label className="flex items-center justify-between rounded-lg border px-3 py-2.5 cursor-pointer">
-      <div>
-        <span className="text-sm">{label}</span>
+    <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer">
+      <div className="space-y-0.5">
+        <span className="block text-sm">{label}</span>
         {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
       </div>
       <Checkbox
@@ -105,36 +105,23 @@ export function AppearanceSection() {
 
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader className="pb-6">
         <CardTitle className="text-base">Appearance</CardTitle>
         <CardDescription>Color scheme and scripture passage typography.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5 divide-y divide-border">
+      <CardContent className="divide-y divide-border">
         {/* Color Scheme */}
-        <div className="space-y-4 pb-5">
-          <div className="space-y-2">
-            <span className="text-sm font-medium">Theme</span>
-            <div className="grid grid-cols-3 gap-2">
-              {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={theme === id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => {
-                    hapticTap()
-                    setTheme(id)
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
+        <div className="space-y-5 pb-5">
+          <ButtonGroup
+            label="Theme"
+            options={THEME_OPTIONS}
+            value={theme}
+            onChange={setTheme}
+            columns={3}
+          />
 
-          <div className="space-y-2">
-            <span className="text-sm font-medium">Color Palette</span>
+          <div className="space-y-2.5">
+            <span className="block text-sm font-medium leading-none">Color Palette</span>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               {COLOR_PALETTES.map(({ id, label, bg, accent }) => {
                 const selected = readingSettings.colorTheme === id
@@ -169,9 +156,9 @@ export function AppearanceSection() {
         </div>
 
         {/* Passage Typography & Display */}
-        <div className="space-y-4 pt-5">
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">Reading Font</span>
+        <div className="space-y-5 pt-5">
+          <div className="space-y-2.5">
+            <span className="block text-sm font-medium leading-none">Reading Font</span>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {FONT_FAMILIES.map(({ id, label, previewFont }) => {
                 const selected = readingSettings.fontFamily === id
@@ -200,45 +187,21 @@ export function AppearanceSection() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">Font Size</span>
-            <div className="grid grid-cols-4 gap-2">
-              {FONT_SIZES.map(({ id, label }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={readingSettings.fontSize === id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => {
-                    hapticTap()
-                    void updateReadingSettings({ fontSize: id })
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <ButtonGroup
+            label="Font Size"
+            options={FONT_SIZES}
+            value={readingSettings.fontSize}
+            onChange={(fontSize) => void updateReadingSettings({ fontSize })}
+            columns={4}
+          />
 
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">Line Spacing</span>
-            <div className="grid grid-cols-3 gap-2">
-              {LINE_SPACINGS.map(({ id, label }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={readingSettings.lineSpacing === id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => {
-                    hapticTap()
-                    void updateReadingSettings({ lineSpacing: id })
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <ButtonGroup
+            label="Line Spacing"
+            options={LINE_SPACINGS}
+            value={readingSettings.lineSpacing}
+            onChange={(lineSpacing) => void updateReadingSettings({ lineSpacing })}
+            columns={3}
+          />
 
           <div className="space-y-2 pt-1">
             <ToggleRow

@@ -92,11 +92,11 @@ export function PrayerListItem({
               <Button
                 size="sm"
                 onClick={() => {
-                  if (!editTitle.trim() && !editBody.trim()) return
+                  if (!editTitle.trim()) return
                   hapticSuccess()
                   void onSaveEdit(item.id, editTitle, editBody)
                 }}
-                disabled={!editTitle.trim() && !editBody.trim()}
+                disabled={!editTitle.trim()}
               >
                 Save
               </Button>

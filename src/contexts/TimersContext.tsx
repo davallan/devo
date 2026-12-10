@@ -120,10 +120,13 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       if (currentTodayKey !== dateKey) return
 
       const prevVal = timersRef.current[activeTimerTab]
-      const nextVal = prevVal + 1
       const targetSeconds = timerGoalMinutes * 60
+      if (prevVal >= targetSeconds) return
 
-      if (prevVal < targetSeconds && nextVal >= targetSeconds) {
+      const nextVal = Math.min(targetSeconds, prevVal + 1)
+      const reachedGoal = prevVal < targetSeconds && nextVal >= targetSeconds
+
+      if (reachedGoal) {
         try {
           play('chime', { volume: 0.4 })
         } catch {
@@ -140,7 +143,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       setTimerState({ scopeKey, values: nextTimers })
 
       ticksSinceSync += 1
-      if (ticksSinceSync >= 15) {
+      if (reachedGoal || ticksSinceSync >= 15) {
         ticksSinceSync = 0
         void syncToFirestore(dateKey, nextTimers)
       }
