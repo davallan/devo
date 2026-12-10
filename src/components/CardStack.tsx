@@ -243,7 +243,7 @@ export function CardStack<T>({
                 style={{
                   transform: topTransform,
                   zIndex: visibleLayers - offset,
-                  opacity: isTop && exitDirection !== null ? 0 : 1 - offset * 0.12,
+                  opacity: isTop && exitDirection !== null ? 0 : 1,
                   touchAction: isTop && canSwipeCurrent ? 'pan-y' : 'auto',
                 }}
                 className={cn(

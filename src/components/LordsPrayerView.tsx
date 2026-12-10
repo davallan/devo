@@ -126,12 +126,14 @@ export function LordsPrayerView({ onBack, viewMode, onChangeViewMode }: LordsPra
         </div>
       </div>
 
-      {/* Intro */}
-      <p className="px-1 text-sm leading-relaxed text-muted-foreground">
-        Jesus gave this prayer not as a script to repeat mechanically, but as a pattern to shape your
-        heart. Move slowly through each line, turning it into your own words of praise, surrender,
-        dependence, confession, and watchfulness.
-      </p>
+      {/* Intro (list mode only) */}
+      {viewMode === 'list' && (
+        <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+          Jesus gave this prayer not as a script to repeat mechanically, but as a pattern to shape
+          your heart. Move slowly through each line, turning it into your own words of praise,
+          surrender, dependence, confession, and watchfulness.
+        </p>
+      )}
 
       {/* Card Stack or List */}
       {viewMode === 'stack' ? (
