@@ -10,7 +10,7 @@ export function DevoLogo({ className }: DevoLogoProps) {
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 64 64"
       fill="none"
-      className={cn('h-6 w-6 text-[#36537A] dark:text-[#7FA6DC]', className)}
+      className={cn('h-6 w-6 text-primary', className)}
       aria-hidden="true"
     >
       <g
