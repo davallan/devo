@@ -1,10 +1,14 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Layers, List } from 'lucide-react'
+import { CardStack } from '@/components/CardStack'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import type { PrayerViewMode } from '@/hooks/useReadingSettings'
 import { hapticTap } from '@/lib/haptics'
 
 interface LordsPrayerViewProps {
   onBack: () => void
+  viewMode: PrayerViewMode
+  onChangeViewMode: (mode: PrayerViewMode) => void
 }
 
 interface PrayerSection {
@@ -64,28 +68,61 @@ const LORDS_PRAYER_SECTIONS: PrayerSection[] = [
   },
 ]
 
-export function LordsPrayerView({ onBack }: LordsPrayerViewProps) {
+export function LordsPrayerView({ onBack, viewMode, onChangeViewMode }: LordsPrayerViewProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={() => {
-            hapticTap()
-            onBack()
-          }}
-          aria-label="Back to prayers"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div>
-          <h1 className="font-serif text-xl font-semibold tracking-tight">The Lord’s Prayer</h1>
-          <p className="text-xs text-muted-foreground">
-            Matthew 6:9–13 (ESV) · A model for daily prayer
-          </p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              hapticTap()
+              onBack()
+            }}
+            aria-label="Back to prayers"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <h1 className="font-serif text-xl font-semibold tracking-tight">The Lord’s Prayer</h1>
+            <p className="text-xs text-muted-foreground">
+              Matthew 6:9–13 (ESV) · A model for daily prayer
+            </p>
+          </div>
+        </div>
+
+        <div className="inline-flex shrink-0 rounded-lg border bg-muted/50 p-0.5">
+          <Button
+            type="button"
+            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => {
+              hapticTap()
+              onChangeViewMode('list')
+            }}
+            aria-label="List view"
+            title="List view"
+          >
+            <List className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant={viewMode === 'stack' ? 'secondary' : 'ghost'}
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => {
+              hapticTap()
+              onChangeViewMode('stack')
+            }}
+            aria-label="Card stack view"
+            title="Card stack view"
+          >
+            <Layers className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 
@@ -96,38 +133,89 @@ export function LordsPrayerView({ onBack }: LordsPrayerViewProps) {
         dependence, confession, and watchfulness.
       </p>
 
-      {/* Sections */}
-      <Card className="overflow-hidden">
-        <div className="divide-y divide-border">
-          {LORDS_PRAYER_SECTIONS.map((section) => (
-            <div key={section.verse} className="space-y-2 px-4 py-4 sm:px-5">
-              <div className="space-y-0.5">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
-                  {section.theme}
-                </p>
-                <p className="font-serif text-lg font-medium leading-snug text-foreground">
-                  {section.verse}
-                </p>
-              </div>
-              <p className="text-sm leading-relaxed text-muted-foreground">{section.prompt}</p>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <div className="flex justify-end pt-1">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
+      {/* Card Stack or List */}
+      {viewMode === 'stack' ? (
+        <CardStack
+          items={LORDS_PRAYER_SECTIONS}
+          getKey={(section) => section.verse}
+          onComplete={() => {
             hapticTap()
             onBack()
           }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Prayer List
-        </Button>
-      </div>
+          renderEndAction={() => (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                hapticTap()
+                onBack()
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Done
+            </Button>
+          )}
+          renderCard={(section, index) => (
+            <>
+              <div className="flex min-h-0 flex-1 flex-col space-y-4">
+                <div className="space-y-1 border-b pb-3">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                    {section.theme}
+                  </p>
+                  <p className="font-serif text-xl font-medium leading-snug text-foreground">
+                    {section.verse}
+                  </p>
+                </div>
+                <p className="min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed text-muted-foreground">
+                  {section.prompt}
+                </p>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between pt-2 text-xs text-muted-foreground">
+                <span>Swipe card to continue</span>
+                <span>
+                  {index + 1} / {LORDS_PRAYER_SECTIONS.length}
+                </span>
+              </div>
+            </>
+          )}
+        />
+      ) : (
+        <>
+          <Card className="overflow-hidden">
+            <div className="divide-y divide-border">
+              {LORDS_PRAYER_SECTIONS.map((section) => (
+                <div key={section.verse} className="space-y-2 px-4 py-4 sm:px-5">
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                      {section.theme}
+                    </p>
+                    <p className="font-serif text-lg font-medium leading-snug text-foreground">
+                      {section.verse}
+                    </p>
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{section.prompt}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <div className="flex justify-end pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                hapticTap()
+                onBack()
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Prayer List
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

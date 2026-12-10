@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import {
   ArrowRight,
@@ -19,18 +20,17 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatDateKey, getDailyReading } from '@/data/readingPlan'
+import { rebuildDayReadingsCache, usePassageQuery } from '@/hooks/useDayReadings'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import type { ReadingSettings } from '@/hooks/useReadingSettings'
 import { useReflections } from '@/hooks/useReflections'
 import {
   extractVerseAtPoint,
   extractVerseRange,
-  fetchEsvPassage,
   getStoredEsvApiKey,
   highlightVerseNodes,
   persistEsvApiKey,
   setHoveredVerseHighlight,
-  type EsvPassageResult,
   type ExtractedVerse,
 } from '@/lib/esv'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
@@ -49,12 +49,9 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   const { currentEntry: todayReflection, saveReflection } = useReflections(todayKey)
   const dailyReading = getDailyReading(selectedDate, planId)
 
+  const queryClient = useQueryClient()
   const [activePassageId, setActivePassageId] = useState<string>(dailyReading.passages[0]?.id ?? 'ot')
-  const [passageData, setPassageData] = useState<EsvPassageResult | null>(null)
-  const [loadingPassage, setLoadingPassage] = useState(false)
-  const [errorCode, setErrorCode] = useState<string | null>(null)
   const [apiKeyInput, setApiKeyInput] = useState('')
-  const [reloadTick, setReloadTick] = useState(0)
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
   const verseMenuRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
@@ -67,6 +64,19 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   const currentPassage =
     dailyReading.passages.find((p) => p.id === activePassageId) ?? dailyReading.passages[0]
 
+  const {
+    data: passageData = null,
+    isPending: loadingPassage,
+    error: passageError,
+    refetch: refetchPassage,
+  } = usePassageQuery(dateKey, currentPassage?.reference)
+
+  const errorCode = passageError
+    ? passageError instanceof Error
+      ? passageError.message
+      : 'UNKNOWN_ERROR'
+    : null
+
   useEffect(() => {
     if (!dailyReading.passages.some((p) => p.id === activePassageId)) {
       setActivePassageId(dailyReading.passages[0]?.id ?? 'ot')
@@ -74,30 +84,8 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
   }, [planId, activePassageId, dailyReading.passages])
 
   useEffect(() => {
-    if (!currentPassage) return
-    let cancelled = false
-    setLoadingPassage(true)
-    setErrorCode(null)
-
-    fetchEsvPassage(currentPassage.reference)
-      .then((res) => {
-        if (!cancelled) {
-          setPassageData(res)
-          setLoadingPassage(false)
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setPassageData(null)
-          setErrorCode(err instanceof Error ? err.message : 'UNKNOWN_ERROR')
-          setLoadingPassage(false)
-        }
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [currentPassage?.reference, reloadTick])
+    rebuildDayReadingsCache(queryClient, selectedDate, planId)
+  }, [queryClient, selectedDate, planId])
 
   useEffect(() => {
     setVerseMenu(null)
@@ -304,7 +292,8 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
     if (!apiKeyInput.trim()) return
     await persistEsvApiKey(apiKeyInput.trim(), user?.uid)
     setApiKeyInput('')
-    setReloadTick((t) => t + 1)
+    await queryClient.invalidateQueries({ queryKey: ['esv-passage', dateKey] })
+    rebuildDayReadingsCache(queryClient, selectedDate, planId)
   }
 
   const completedCount = dailyReading.passages.filter((p) => completedIds.includes(p.id)).length
@@ -459,7 +448,10 @@ export function BibleReader({ readingSettings }: BibleReaderProps) {
                 variant="outline"
                 size="sm"
                 className="mt-3"
-                onClick={() => setReloadTick((t) => t + 1)}
+                onClick={() => {
+                  void refetchPassage()
+                  rebuildDayReadingsCache(queryClient, selectedDate, planId)
+                }}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Retry

@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore'
 import { useAuth } from '@/contexts/AuthContext'
@@ -18,10 +19,19 @@ export interface PrayerItem {
   id: string
   title: string
   body: string
-  archived: boolean
-  archivedAt: number | null
+  sortOrder?: number
   createdAt: number
   updatedAt: number
+}
+
+function sortPrayers(items: PrayerItem[]): PrayerItem[] {
+  return [...items].sort((a, b) => {
+    const aHas = typeof a.sortOrder === 'number'
+    const bHas = typeof b.sortOrder === 'number'
+    if (aHas && bHas) return a.sortOrder! - b.sortOrder!
+    if (aHas !== bHas) return aHas ? 1 : -1
+    return b.createdAt - a.createdAt
+  })
 }
 
 const LOCAL_KEY = 'devo:local_prayers'
@@ -30,16 +40,17 @@ function loadLocalPrayers(): PrayerItem[] {
   try {
     const raw = window.localStorage.getItem(LOCAL_KEY)
     if (!raw) return []
-    const parsed = JSON.parse(raw) as Array<Partial<PrayerItem> & { answered?: boolean; answeredAt?: number | null }>
-    return parsed.map((p) => ({
-      id: String(p.id ?? ''),
-      title: String(p.title ?? ''),
-      body: String(p.body ?? ''),
-      archived: Boolean(p.archived ?? p.answered),
-      archivedAt: p.archivedAt ?? p.answeredAt ?? null,
-      createdAt: p.createdAt ?? Date.now(),
-      updatedAt: p.updatedAt ?? Date.now(),
-    }))
+    const parsed = JSON.parse(raw) as Array<Partial<PrayerItem>>
+    return sortPrayers(
+      parsed.map((p) => ({
+        id: String(p.id ?? ''),
+        title: String(p.title ?? ''),
+        body: String(p.body ?? ''),
+        sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
+        createdAt: p.createdAt ?? Date.now(),
+        updatedAt: p.updatedAt ?? Date.now(),
+      })),
+    )
   } catch {
     return []
   }
@@ -82,17 +93,12 @@ export function usePrayers() {
             id: d.id,
             title: String(data.title ?? ''),
             body: String(data.body ?? ''),
-            archived: Boolean(data.archived ?? data.answered),
-            archivedAt: data.archivedAt
-              ? toMillis(data.archivedAt)
-              : data.answeredAt
-                ? toMillis(data.answeredAt)
-                : null,
+            sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : undefined,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt),
           }
         })
-        setPrayers(items)
+        setPrayers(sortPrayers(items))
         setLoading(false)
       },
       () => {
@@ -108,14 +114,19 @@ export function usePrayers() {
     const cleanBody = body.trim()
     if (!cleanTitle && !cleanBody) return
 
+    const minSortOrder = prayers.reduce(
+      (min, p) => (typeof p.sortOrder === 'number' ? Math.min(min, p.sortOrder) : min),
+      0,
+    )
+    const nextSortOrder = minSortOrder - 1
+
     if (!db || !user) {
       const now = Date.now()
       const next: PrayerItem = {
         id: crypto.randomUUID(),
         title: cleanTitle,
         body: cleanBody,
-        archived: false,
-        archivedAt: null,
+        sortOrder: nextSortOrder,
         createdAt: now,
         updatedAt: now,
       }
@@ -128,8 +139,7 @@ export function usePrayers() {
     await addDoc(collection(db, 'users', user.uid, 'prayers'), {
       title: cleanTitle,
       body: cleanBody,
-      archived: false,
-      archivedAt: null,
+      sortOrder: nextSortOrder,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
@@ -155,32 +165,6 @@ export function usePrayers() {
     })
   }
 
-  const toggleArchived = async (id: string, current: boolean) => {
-    const nextArchived = !current
-    if (!db || !user) {
-      const now = Date.now()
-      const updated = prayers.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              archived: nextArchived,
-              archivedAt: nextArchived ? now : null,
-              updatedAt: now,
-            }
-          : p,
-      )
-      setPrayers(updated)
-      saveLocalPrayers(updated)
-      return
-    }
-
-    await updateDoc(doc(db, 'users', user.uid, 'prayers', id), {
-      archived: nextArchived,
-      archivedAt: nextArchived ? serverTimestamp() : null,
-      updatedAt: serverTimestamp(),
-    })
-  }
-
   const deletePrayer = async (id: string) => {
     if (!db || !user) {
       const updated = prayers.filter((p) => p.id !== id)
@@ -192,12 +176,33 @@ export function usePrayers() {
     await deleteDoc(doc(db, 'users', user.uid, 'prayers', id))
   }
 
+  const reorderPrayers = async (orderedIds: string[]) => {
+    const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
+    const updated = sortPrayers(
+      prayers.map((p) =>
+        orderMap.has(p.id) ? { ...p, sortOrder: orderMap.get(p.id)! } : p,
+      ),
+    )
+    setPrayers(updated)
+
+    if (!db || !user) {
+      saveLocalPrayers(updated)
+      return
+    }
+
+    const batch = writeBatch(db)
+    for (const [id, sortOrder] of orderMap) {
+      batch.update(doc(db, 'users', user.uid, 'prayers', id), { sortOrder })
+    }
+    await batch.commit()
+  }
+
   return {
     prayers,
     loading,
     addPrayer,
     updatePrayer,
-    toggleArchived,
     deletePrayer,
+    reorderPrayers,
   }
 }

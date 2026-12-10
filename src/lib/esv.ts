@@ -6,8 +6,88 @@ export interface EsvPassageResult {
   passagesHtml: string[]
 }
 
-const CACHE_PREFIX = 'devo:esv:v1:'
+const LEGACY_CACHE_PREFIX = 'devo:esv:v1:'
+const DAY_CACHE_KEY = 'devo:esv:day_cache:v1'
 const USER_KEY_STORAGE = 'devo:esv_api_key'
+
+interface DayPassageCache {
+  dateKey: string
+  passages: Record<string, EsvPassageResult>
+}
+
+function clearLegacyEsvCache(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i)
+      if (key?.startsWith(LEGACY_CACHE_PREFIX)) {
+        keysToRemove.push(key)
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key)
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function readDayCache(): DayPassageCache | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(DAY_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<DayPassageCache>
+    if (typeof parsed.dateKey !== 'string' || !parsed.passages || typeof parsed.passages !== 'object') {
+      window.localStorage.removeItem(DAY_CACHE_KEY)
+      return null
+    }
+    return {
+      dateKey: parsed.dateKey,
+      passages: parsed.passages,
+    }
+  } catch {
+    window.localStorage.removeItem(DAY_CACHE_KEY)
+    return null
+  }
+}
+
+function writeDayCache(cache: DayPassageCache): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(DAY_CACHE_KEY, JSON.stringify(cache))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Ensures the persistent ESV cache only retains passages for the active dateKey
+ * so we stay within ESV.org caching limits when the day selection changes.
+ */
+export function ensureDayCache(dateKey: string): void {
+  clearLegacyEsvCache()
+  const existing = readDayCache()
+  if (existing && existing.dateKey !== dateKey) {
+    writeDayCache({ dateKey, passages: {} })
+  }
+}
+
+function getDayCachedPassage(dateKey: string, reference: string): EsvPassageResult | null {
+  const cache = readDayCache()
+  if (!cache || cache.dateKey !== dateKey) return null
+  return cache.passages[reference] ?? null
+}
+
+function setDayCachedPassage(dateKey: string, reference: string, result: EsvPassageResult): void {
+  const existing = readDayCache()
+  const next: DayPassageCache =
+    existing && existing.dateKey === dateKey
+      ? { dateKey, passages: { ...existing.passages, [reference]: result } }
+      : { dateKey, passages: { [reference]: result } }
+  writeDayCache(next)
+}
 
 export function getLocalEsvApiKey(): string {
   if (typeof window === 'undefined') return ''
@@ -48,21 +128,20 @@ export async function persistEsvApiKey(key: string, userId?: string | null): Pro
   }
 }
 
-export async function fetchEsvPassage(reference: string, overrideKey?: string): Promise<EsvPassageResult> {
+export async function fetchEsvPassage(
+  reference: string,
+  dateKey?: string,
+  overrideKey?: string,
+): Promise<EsvPassageResult> {
   const apiKey = overrideKey?.trim() || getStoredEsvApiKey()
   if (!apiKey) {
     throw new Error('ESV_API_KEY_MISSING')
   }
 
-  const cacheKey = `${CACHE_PREFIX}${reference}`
-  if (typeof window !== 'undefined') {
-    const cached = window.localStorage.getItem(cacheKey)
+  if (dateKey) {
+    const cached = getDayCachedPassage(dateKey, reference)
     if (cached) {
-      try {
-        return JSON.parse(cached) as EsvPassageResult
-      } catch {
-        window.localStorage.removeItem(cacheKey)
-      }
+      return cached
     }
   }
 
@@ -100,12 +179,8 @@ export async function fetchEsvPassage(reference: string, overrideKey?: string): 
     passagesHtml: data.passages || [],
   }
 
-  if (typeof window !== 'undefined' && result.passagesHtml.length > 0) {
-    try {
-      window.localStorage.setItem(cacheKey, JSON.stringify(result))
-    } catch {
-      // Ignore storage quota errors
-    }
+  if (dateKey && result.passagesHtml.length > 0) {
+    setDayCachedPassage(dateKey, reference, result)
   }
 
   return result

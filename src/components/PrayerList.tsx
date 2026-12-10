@@ -1,13 +1,14 @@
-import { useState } from 'react'
-import { Archive, ArchiveRestore, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ChevronRight, GripVertical, Layers, List, Loader2, Plus, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { PrayerCardStack } from '@/components/PrayerCardStack'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { usePrayers, type PrayerItem } from '@/hooks/usePrayers'
+import type { PrayerViewMode } from '@/hooks/useReadingSettings'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -20,11 +21,12 @@ function formatShortDate(ms: number) {
 
 interface PrayerListProps {
   onOpenLordsPrayer: () => void
+  viewMode: PrayerViewMode
+  onChangeViewMode: (mode: PrayerViewMode) => void
 }
 
-export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
-  const { prayers, loading, addPrayer, updatePrayer, toggleArchived, deletePrayer } = usePrayers()
-  const [filter, setFilter] = useState<'active' | 'archived'>('active')
+export function PrayerList({ onOpenLordsPrayer, viewMode, onChangeViewMode }: PrayerListProps) {
+  const { prayers, loading, addPrayer, updatePrayer, deletePrayer, reorderPrayers } = usePrayers()
   const [composing, setComposing] = useState(false)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -34,9 +36,80 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
   const [editTitle, setEditTitle] = useState('')
   const [editBody, setEditBody] = useState('')
 
-  const activePrayers = prayers.filter((p) => !p.archived)
-  const archivedPrayers = prayers.filter((p) => p.archived)
-  const displayed = filter === 'active' ? activePrayers : archivedPrayers
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [draftOrder, setDraftOrder] = useState<string[] | null>(null)
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const dragStateRef = useRef<{ id: string; pointerId: number } | null>(null)
+
+  const displayed = draftOrder
+    ? draftOrder
+        .map((id) => prayers.find((p) => p.id === id))
+        .filter((p): p is PrayerItem => Boolean(p))
+    : prayers
+
+  const handleDragHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string) => {
+    e.stopPropagation()
+    e.preventDefault()
+    hapticTap()
+    dragStateRef.current = { id, pointerId: e.pointerId }
+    setDraggingId(id)
+    setDraftOrder(prayers.map((p) => p.id))
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const handleDragHandlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const state = dragStateRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+
+    setDraftOrder((prevOrder) => {
+      if (!prevOrder) return prevOrder
+      const currentIndex = prevOrder.indexOf(state.id)
+      if (currentIndex === -1) return prevOrder
+
+      let targetIndex = currentIndex
+      for (let i = 0; i < prevOrder.length; i++) {
+        if (i === currentIndex) continue
+        const el = rowRefs.current.get(prevOrder[i])
+        if (!el) continue
+        const rect = el.getBoundingClientRect()
+        const midpoint = rect.top + rect.height / 2
+        if (i < currentIndex && e.clientY < midpoint) {
+          targetIndex = i
+          break
+        }
+        if (i > currentIndex && e.clientY > midpoint) {
+          targetIndex = i
+        }
+      }
+
+      if (targetIndex === currentIndex) return prevOrder
+      const next = [...prevOrder]
+      const [moved] = next.splice(currentIndex, 1)
+      next.splice(targetIndex, 0, moved)
+      return next
+    })
+  }
+
+  const handleDragHandlePointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const state = dragStateRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+    dragStateRef.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+
+    const finalOrder = draftOrder
+    setDraggingId(null)
+    setDraftOrder(null)
+
+    if (
+      finalOrder &&
+      finalOrder.some((id, idx) => prayers[idx]?.id !== id)
+    ) {
+      hapticTap()
+      void reorderPrayers(finalOrder)
+    }
+  }
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -69,33 +142,56 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header + Filter + Add Button */}
+      {/* Header + View Toggle + Add Button */}
       <div className="flex items-center justify-between gap-2">
-        <Tabs
-          value={filter}
-          onValueChange={(v) => {
-            hapticTap()
-            setFilter(v as 'active' | 'archived')
-          }}
-        >
-          <TabsList>
-            <TabsTrigger value="active">Active ({activePrayers.length})</TabsTrigger>
-            <TabsTrigger value="archived">Archived ({archivedPrayers.length})</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <h1 className="font-serif text-xl font-semibold tracking-tight">Prayers</h1>
 
-        {!composing && (
-          <Button
-            size="sm"
-            onClick={() => {
-              hapticTap()
-              setComposing(true)
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Prayer
-          </Button>
-        )}
+        <div className="flex items-center gap-1.5">
+          <div className="inline-flex rounded-lg border bg-muted/50 p-0.5">
+            <Button
+              type="button"
+              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => {
+                hapticTap()
+                onChangeViewMode('list')
+              }}
+              aria-label="List view"
+              title="List view"
+            >
+              <List className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === 'stack' ? 'secondary' : 'ghost'}
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => {
+                hapticTap()
+                onChangeViewMode('stack')
+                setComposing(false)
+              }}
+              aria-label="Card stack view"
+              title="Card stack view"
+            >
+              <Layers className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          {!composing && viewMode === 'list' && (
+            <Button
+              size="sm"
+              onClick={() => {
+                hapticTap()
+                setComposing(true)
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Prayer
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* New Prayer Composer */}
@@ -110,7 +206,7 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
                   placeholder="Title (optional)"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="relative rounded-b-none border-b-0 focus-visible:z-10"
+                  className="relative rounded-b-none border-b-0 font-reading focus-visible:z-10"
                   autoFocus
                 />
 
@@ -119,7 +215,7 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={4}
-                  className="relative rounded-t-none focus-visible:z-10"
+                  className="relative rounded-t-none font-reading focus-visible:z-10"
                 />
               </div>
 
@@ -166,18 +262,21 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>
 
-      {/* Prayer List */}
+      {/* Prayer List or Card Stack */}
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
+      ) : viewMode === 'stack' ? (
+        <PrayerCardStack
+          prayers={displayed}
+          onAddPrayer={addPrayer}
+        />
       ) : displayed.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-sm text-muted-foreground">
-              {filter === 'active'
-                ? 'Your prayer list is empty. Tap "Add Prayer" to write one.'
-                : 'No archived prayers yet.'}
+              Your prayer list is empty. Tap &ldquo;Add Prayer&rdquo; to write one.
             </p>
           </CardContent>
         </Card>
@@ -186,10 +285,18 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
           <div className="divide-y divide-border">
             {displayed.map((item) => {
               const isEditing = editingId === item.id
+              const isDragging = draggingId === item.id
               return (
                 <div
                   key={item.id}
-                  className={cn('px-4 py-3', item.archived && 'opacity-80')}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(item.id, el)
+                    else rowRefs.current.delete(item.id)
+                  }}
+                  className={cn(
+                    'px-4 py-3 transition-colors',
+                    isDragging && 'relative z-20 bg-accent/60 shadow-sm ring-1 ring-primary/40',
+                  )}
                 >
                   {isEditing ? (
                     <div className="space-y-2.5 py-1">
@@ -199,54 +306,31 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
                           placeholder="Title (optional)"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="relative rounded-b-none border-b-0 focus-visible:z-10"
+                          className="relative rounded-b-none border-b-0 font-reading focus-visible:z-10"
                           autoFocus
                         />
                         <Textarea
                           value={editBody}
                           onChange={(e) => setEditBody(e.target.value)}
                           rows={3}
-                          className="relative rounded-t-none focus-visible:z-10"
+                          className="relative rounded-t-none font-reading focus-visible:z-10"
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              void toggleArchived(item.id, item.archived)
-                              setEditingId(null)
-                            }}
-                          >
-                            {item.archived ? (
-                              <>
-                                <ArchiveRestore className="h-3.5 w-3.5" />
-                                Restore
-                              </>
-                            ) : (
-                              <>
-                                <Archive className="h-3.5 w-3.5" />
-                                Archive
-                              </>
-                            )}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => {
-                              void deletePrayer(item.id)
-                              setEditingId(null)
-                            }}
-                            title="Delete"
-                            aria-label="Delete prayer"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => {
+                            void deletePrayer(item.id)
+                            setEditingId(null)
+                          }}
+                          title="Delete"
+                          aria-label="Delete prayer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
 
                         <div className="flex items-center gap-2">
                           <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>
@@ -263,27 +347,46 @@ export function PrayerList({ onOpenLordsPrayer }: PrayerListProps) {
                       </div>
                     </div>
                   ) : (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => startEdit(item)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          startEdit(item)
-                        }
-                      }}
-                      className="-mx-4 -my-3 px-4 py-3 transition-colors hover:bg-accent/40 cursor-pointer"
-                    >
-                      <div className="min-w-0 space-y-1 font-serif">
-                        <p className="text-sm font-bold leading-snug">
-                          {item.title || formatShortDate(item.createdAt)}
-                        </p>
-                        {item.body && (
-                          <div className="text-sm italic text-foreground/85 prayer-markdown">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.body}</ReactMarkdown>
-                          </div>
+                    <div className="-mx-4 -my-3 flex items-stretch">
+                      {displayed.length > 1 && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => handleDragHandlePointerDown(e, item.id)}
+                          onPointerMove={handleDragHandlePointerMove}
+                          onPointerUp={handleDragHandlePointerEnd}
+                          onPointerCancel={handleDragHandlePointerEnd}
+                          className="flex touch-none items-center pl-2.5 pr-1 text-muted-foreground/60 hover:text-muted-foreground cursor-grab active:cursor-grabbing"
+                          aria-label="Drag to reorder prayer"
+                          title="Drag to reorder"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                      )}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => startEdit(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            startEdit(item)
+                          }
+                        }}
+                        className={cn(
+                          'min-w-0 flex-1 py-3 pr-4 transition-colors hover:bg-accent/40 cursor-pointer',
+                          displayed.length > 1 ? 'pl-2' : 'px-4',
                         )}
+                      >
+                        <div className="min-w-0 space-y-1 font-serif">
+                          <p className="text-sm font-bold leading-snug">
+                            {item.title || formatShortDate(item.createdAt)}
+                          </p>
+                          {item.body && (
+                            <div className="text-sm text-foreground/85 prayer-markdown">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.body}</ReactMarkdown>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}

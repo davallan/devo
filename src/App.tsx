@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { BookOpen, HeartHandshake, Loader2, NotebookPen, Settings } from 'lucide-react'
 import { AuthScreen } from '@/components/AuthScreen'
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { formatDateKey } from '@/data/readingPlan'
 import { useDailyTimers, type TimerTab } from '@/hooks/useDailyTimers'
+import { rebuildDayReadingsCache } from '@/hooks/useDayReadings'
 import { useReadingProgress } from '@/hooks/useReadingProgress'
 import { useReadingSettings } from '@/hooks/useReadingSettings'
 import { getLocalEsvApiKey, setStoredEsvApiKey } from '@/lib/esv'
@@ -21,6 +23,8 @@ import { cn } from '@/lib/utils'
 
 type Tab = 'read' | 'pray' | 'reflect' | 'settings' | 'lords-prayer'
 type ThemeMode = 'light' | 'dark' | 'system'
+
+const queryClient = new QueryClient()
 
 function DevoShell() {
   const { user, loading, isFirebaseConfigured } = useAuth()
@@ -76,6 +80,7 @@ function DevoShell() {
         }
         if (typeof data.esvApiKey === 'string' && data.esvApiKey.trim()) {
           setStoredEsvApiKey(data.esvApiKey)
+          void queryClient.invalidateQueries({ queryKey: ['esv-passage'] })
         } else {
           const localKey = getLocalEsvApiKey()
           if (localKey) {
@@ -116,6 +121,15 @@ function DevoShell() {
     }
   }, [readingSettings.colorTheme])
 
+  useEffect(() => {
+    document.documentElement.dataset.readingFont = readingSettings.fontFamily
+  }, [readingSettings.fontFamily])
+
+  useEffect(() => {
+    if (loading || (isFirebaseConfigured && !user)) return
+    rebuildDayReadingsCache(queryClient, new Date(), planId)
+  }, [loading, isFirebaseConfigured, user, planId])
+
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
@@ -142,7 +156,7 @@ function DevoShell() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md pt-safe">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
@@ -235,9 +249,17 @@ function DevoShell() {
           {activeTab === 'read' ? (
             <BibleReader readingSettings={readingSettings} />
           ) : activeTab === 'pray' ? (
-            <PrayerList onOpenLordsPrayer={() => switchTab('lords-prayer')} />
+            <PrayerList
+              onOpenLordsPrayer={() => switchTab('lords-prayer')}
+              viewMode={readingSettings.prayerViewMode}
+              onChangeViewMode={(prayerViewMode) => void updateReadingSettings({ prayerViewMode })}
+            />
           ) : activeTab === 'lords-prayer' ? (
-            <LordsPrayerView onBack={() => switchTab('pray')} />
+            <LordsPrayerView
+              onBack={() => switchTab('pray')}
+              viewMode={readingSettings.prayerViewMode}
+              onChangeViewMode={(prayerViewMode) => void updateReadingSettings({ prayerViewMode })}
+            />
           ) : activeTab === 'reflect' ? (
             <ReflectJournal />
           ) : (
@@ -303,9 +325,11 @@ function DevoShell() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <DevoShell />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <DevoShell />
+      </AuthProvider>
+    </QueryClientProvider>
   )
 }
 

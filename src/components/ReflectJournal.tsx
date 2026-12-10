@@ -151,7 +151,7 @@ export function ReflectJournal() {
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={8}
-                className="min-h-[180px]"
+                className="min-h-[180px] font-reading"
               />
 
               <div className="flex items-center justify-between gap-2 pt-1">
@@ -209,9 +209,16 @@ export function ReflectJournal() {
                   {formatEntryDate(entry.dateKey)}
                 </span>
                 {(entry.body || entry.title) && (
-                  <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                    {entry.body || entry.title}
-                  </p>
+                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground prayer-markdown prayer-markdown-compact">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        a: ({ children }) => <span className="underline">{children}</span>,
+                      }}
+                    >
+                      {entry.body || entry.title}
+                    </ReactMarkdown>
+                  </div>
                 )}
               </button>
             ))}

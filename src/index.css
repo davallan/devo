@@ -243,25 +243,31 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* ESV HTML Passage styling */
-.esv-passage {
-  --esv-reading-font: var(--font-serif);
-}
-
+/* ESV HTML Passage & Reading font */
+:root,
+[data-reading-font="serif"],
+.esv-passage,
 .esv-font-serif {
   --esv-reading-font: var(--font-serif);
 }
 
+[data-reading-font="modern-serif"],
 .esv-font-modern-serif {
   --esv-reading-font: "Literata", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
 }
 
+[data-reading-font="sans"],
 .esv-font-sans {
   --esv-reading-font: var(--font-sans);
 }
 
+[data-reading-font="mono"],
 .esv-font-mono {
   --esv-reading-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.font-reading {
+  font-family: var(--esv-reading-font);
 }
 
 .esv-passage h2,
@@ -449,4 +455,16 @@
 }
 .prayer-markdown strong {
   font-weight: 600;
+}
+
+.prayer-markdown-compact p,
+.prayer-markdown-compact ul,
+.prayer-markdown-compact ol,
+.prayer-markdown-compact blockquote {
+  margin-top: 0;
+  margin-bottom: 0.25rem;
+  line-height: 1.5;
+}
+.prayer-markdown-compact > *:last-child {
+  margin-bottom: 0;
 }

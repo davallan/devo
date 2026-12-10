@@ -7,6 +7,7 @@ export type ReadingFontSize = 'sm' | 'base' | 'lg' | 'xl'
 export type ReadingLineSpacing = 'compact' | 'normal' | 'relaxed'
 export type ReadingFontFamily = 'serif' | 'modern-serif' | 'sans' | 'mono'
 export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
+export type PrayerViewMode = 'list' | 'stack'
 
 export interface ReadingSettings {
   colorTheme: ColorTheme
@@ -15,6 +16,7 @@ export interface ReadingSettings {
   lineSpacing: ReadingLineSpacing
   redLetters: boolean
   showVerseNumbers: boolean
+  prayerViewMode: PrayerViewMode
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -24,6 +26,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   lineSpacing: 'normal',
   redLetters: false,
   showVerseNumbers: true,
+  prayerViewMode: 'list',
 }
 
 const SETTINGS_STORAGE_KEY = 'devo:reading_settings'
@@ -50,6 +53,10 @@ function isReadingLineSpacing(val: unknown): val is ReadingLineSpacing {
   return val === 'compact' || val === 'normal' || val === 'relaxed'
 }
 
+function isPrayerViewMode(val: unknown): val is PrayerViewMode {
+  return val === 'list' || val === 'stack'
+}
+
 function loadLocalSettings(): ReadingSettings {
   if (typeof window === 'undefined') return DEFAULT_READING_SETTINGS
   try {
@@ -74,6 +81,9 @@ function loadLocalSettings(): ReadingSettings {
         typeof parsed.showVerseNumbers === 'boolean'
           ? parsed.showVerseNumbers
           : DEFAULT_READING_SETTINGS.showVerseNumbers,
+      prayerViewMode: isPrayerViewMode(parsed.prayerViewMode)
+        ? parsed.prayerViewMode
+        : DEFAULT_READING_SETTINGS.prayerViewMode,
     }
   } catch {
     return DEFAULT_READING_SETTINGS
@@ -117,6 +127,9 @@ export function useReadingSettings() {
               typeof remote.showVerseNumbers === 'boolean'
                 ? remote.showVerseNumbers
                 : prev.showVerseNumbers,
+            prayerViewMode: isPrayerViewMode(remote.prayerViewMode)
+              ? remote.prayerViewMode
+              : prev.prayerViewMode,
           }
           try {
             window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged))
