@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,8 +15,19 @@ interface CardStackProps<T> {
   onComplete?: () => void
 }
 
-const SWIPE_THRESHOLD = 90
+const SWIPE_THRESHOLD = 75
+const FLICK_MIN_DISTANCE = 35
+const FLICK_VELOCITY = 0.35
+const DRAG_LOCK_DISTANCE = 5
 const EXIT_OFFSET_X = 440
+
+type PointerDragState = {
+  id: number
+  x: number
+  y: number
+  time: number
+  lock: 'horizontal' | 'vertical' | null
+}
 
 /**
  * Swipeable 3-layer card stack supporting touch/mouse drag and button navigation.
@@ -35,8 +46,47 @@ export function CardStack<T>({
   const [isDragging, setIsDragging] = useState(false)
   const [exitDirection, setExitDirection] = useState<1 | -1 | null>(null)
 
-  const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null)
+  const stackContainerRef = useRef<HTMLDivElement | null>(null)
+  const pointerStartRef = useRef<PointerDragState | null>(null)
   const exitTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const el = stackContainerRef.current
+    if (!el) return
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const start = pointerStartRef.current
+      if (!start) return
+      if (e.touches.length !== 1) {
+        start.lock = 'vertical'
+        return
+      }
+
+      const touch = e.touches[0]
+      const dx = touch.clientX - start.x
+      const dy = touch.clientY - start.y
+
+      if (start.lock === null) {
+        if (Math.hypot(dx, dy) < DRAG_LOCK_DISTANCE) return
+        start.lock = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical'
+      }
+
+      if (start.lock === 'horizontal' && e.cancelable) {
+        e.preventDefault()
+      }
+    }
+
+    el.addEventListener('touchmove', handleTouchMove, { passive: false })
+    return () => {
+      el.removeEventListener('touchmove', handleTouchMove)
+    }
+  }, [])
 
   const totalCards = items.length
   const currentIndex = Math.min(rawIndex, Math.max(0, totalCards - 1))
@@ -80,18 +130,47 @@ export function CardStack<T>({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (exitDirection !== null || !canSwipeCurrent) return
+    if (!e.isPrimary) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as HTMLElement
     if (target.closest('button, input, textarea, a')) return
 
-    pointerStartRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
-    setIsDragging(true)
-    e.currentTarget.setPointerCapture(e.pointerId)
+    pointerStartRef.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      lock: null,
+    }
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current
     if (!start || start.id !== e.pointerId) return
-    setDragOffset({ x: e.clientX - start.x, y: e.clientY - start.y })
+
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+
+    if (start.lock === null) {
+      if (Math.hypot(dx, dy) < DRAG_LOCK_DISTANCE) return
+      start.lock = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical'
+      if (start.lock === 'horizontal') {
+        setIsDragging(true)
+        if (e.pointerType !== 'touch') {
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }
+      }
+    }
+
+    if (start.lock !== 'horizontal') return
+    setIsDragging(true)
+    setDragOffset({ x: dx, y: dy })
+  }
+
+  const releaseCaptureIfNeeded = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
   }
 
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -99,16 +178,34 @@ export function CardStack<T>({
     if (!start || start.id !== e.pointerId) return
     pointerStartRef.current = null
     setIsDragging(false)
+    releaseCaptureIfNeeded(e)
 
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
+    if (start.lock !== 'horizontal') {
+      setDragOffset({ x: 0, y: 0 })
+      return
     }
 
-    if (Math.abs(dragOffset.x) >= SWIPE_THRESHOLD) {
-      advanceCard(dragOffset.x >= 0 ? 1 : -1)
+    const dx = e.clientX - start.x
+    const elapsed = Math.max(1, performance.now() - start.time)
+    const velocity = Math.abs(dx) / elapsed
+    const shouldAdvance =
+      Math.abs(dx) >= SWIPE_THRESHOLD ||
+      (Math.abs(dx) >= FLICK_MIN_DISTANCE && velocity >= FLICK_VELOCITY)
+
+    if (shouldAdvance) {
+      advanceCard(dx >= 0 ? 1 : -1)
     } else {
       setDragOffset({ x: 0, y: 0 })
     }
+  }
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current
+    if (!start || start.id !== e.pointerId) return
+    pointerStartRef.current = null
+    setIsDragging(false)
+    releaseCaptureIfNeeded(e)
+    setDragOffset({ x: 0, y: 0 })
   }
 
   const dragProgress = Math.min(1, Math.abs(dragOffset.x) / SWIPE_THRESHOLD)
@@ -116,7 +213,7 @@ export function CardStack<T>({
 
   return (
     <div className="space-y-4">
-      <div className="relative mx-auto w-full pb-6 select-none">
+      <div ref={stackContainerRef} className="relative mx-auto w-full pb-6 select-none">
         {Array.from({ length: visibleLayers })
           .map((_, offset) => offset)
           .reverse()
@@ -142,7 +239,7 @@ export function CardStack<T>({
                 onPointerDown={isTop ? handlePointerDown : undefined}
                 onPointerMove={isTop ? handlePointerMove : undefined}
                 onPointerUp={isTop ? handlePointerEnd : undefined}
-                onPointerCancel={isTop ? handlePointerEnd : undefined}
+                onPointerCancel={isTop ? handlePointerCancel : undefined}
                 style={{
                   transform: topTransform,
                   zIndex: visibleLayers - offset,
@@ -164,8 +261,8 @@ export function CardStack<T>({
           })}
       </div>
 
-      {/* Stack Navigation Controls */}
-      <div className="flex items-center justify-between gap-2 px-1">
+      {/* Stack Navigation Controls (desktop) */}
+      <div className="hidden sm:flex items-center justify-between gap-2 px-1">
         <Button
           type="button"
           variant="outline"
