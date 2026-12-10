@@ -46,7 +46,7 @@ export function AuthScreen() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 pt-safe pb-safe">
       <div className="mb-6 flex flex-col items-center text-center">
-        <DevoLogo className="mb-2 h-14 w-14 text-primary" />
+        <DevoLogo className="mb-2 h-14 w-14" />
         <h1 className="font-serif text-3xl font-semibold tracking-tight">Devo</h1>
         <p className="mt-1 text-sm text-muted-foreground">Daily Word &amp; Prayer</p>
       </div>

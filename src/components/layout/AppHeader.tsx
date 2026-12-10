@@ -38,7 +38,7 @@ export function AppHeader() {
           onClick={() => hapticTap()}
           className="flex items-center gap-2"
         >
-          <DevoLogo className="h-7 w-7 text-primary" />
+          <DevoLogo className="h-7 w-7" />
           <span className="font-serif text-lg font-semibold tracking-tight">Devo</span>
         </Link>
 
