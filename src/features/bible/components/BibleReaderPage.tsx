@@ -125,7 +125,11 @@ export function BibleReaderPage() {
       <DateNavigator
         dateKey={dateKey}
         isToday={dateKey === todayKey}
-        subtitle={`Day ${dailyReading.dayOfYear} of 365 · ${completedCount}/${dailyReading.passages.length} read`}
+        subtitle={
+          dailyReading.subtitle
+            ? `${dailyReading.subtitle} · ${completedCount}/${dailyReading.passages.length} read`
+            : `Day ${dailyReading.dayOfYear} of 365 · ${completedCount}/${dailyReading.passages.length} read`
+        }
         onShiftDay={(delta) => setDateSearch(shiftDateKey(dateKey, delta))}
         onGoToToday={() => setDateSearch(undefined)}
       />

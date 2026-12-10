@@ -67,10 +67,14 @@ function loadLocalTheme(): ThemeMode {
   return saved === 'light' || saved === 'dark' ? saved : 'system'
 }
 
+function isReadingPlanId(val: unknown): val is ReadingPlan['id'] {
+  return val === 'bible-year' || val === 'nt-psalms' || val === 'bcp-daily-office'
+}
+
 function loadLocalPlanId(): ReadingPlan['id'] {
   if (typeof window === 'undefined') return 'bible-year'
   const saved = window.localStorage.getItem(PLAN_STORAGE_KEY)
-  return saved === 'nt-psalms' ? 'nt-psalms' : 'bible-year'
+  return isReadingPlanId(saved) ? saved : 'bible-year'
 }
 
 function loadLocalGoalMinutes(): number {
@@ -191,7 +195,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           window.localStorage.setItem(THEME_STORAGE_KEY, data.theme)
         }
 
-        if (data.planId === 'bible-year' || data.planId === 'nt-psalms') {
+        if (isReadingPlanId(data.planId)) {
           setPlanIdState(data.planId)
           window.localStorage.setItem(PLAN_STORAGE_KEY, data.planId)
         }

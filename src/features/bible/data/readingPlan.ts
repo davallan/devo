@@ -1,5 +1,7 @@
+import { getBcpDailyReadings } from '@/features/bible/data/bcpLectionary'
+
 export interface ReadingPlan {
-  id: 'bible-year' | 'nt-psalms'
+  id: 'bible-year' | 'nt-psalms' | 'bcp-daily-office'
   name: string
   description: string
 }
@@ -14,6 +16,11 @@ export const READING_PLANS: ReadingPlan[] = [
     id: 'nt-psalms',
     name: 'New Testament & Psalms',
     description: 'A lighter daily pace through the New Testament and Psalms (365 days)',
+  },
+  {
+    id: 'bcp-daily-office',
+    name: 'Book of Common Prayer (1979)',
+    description: 'Daily Office Psalms and Lessons aligned with Advent, Easter, and Holy Days',
   },
 ]
 
@@ -164,6 +171,7 @@ const ntStream = distributeOverYear(expandBooks(NT_BOOKS), 365)
 
 export interface DailyReading {
   dayOfYear: number
+  subtitle?: string
   passages: {
     id: string
     label: string
@@ -184,6 +192,18 @@ export function getDayOfYear(date: Date): number {
 export function getDailyReading(date: Date, planId: ReadingPlan['id'] = 'bible-year'): DailyReading {
   const day = getDayOfYear(date)
   const idx = day - 1
+
+  if (planId === 'bcp-daily-office') {
+    const bcp = getBcpDailyReadings(date)
+    const subtitle =
+      bcp.title ||
+      (bcp.info.week ? `${bcp.info.season} · ${bcp.info.week}` : bcp.info.season)
+    return {
+      dayOfYear: day,
+      subtitle,
+      passages: bcp.passages,
+    }
+  }
 
   if (planId === 'nt-psalms') {
     return {
