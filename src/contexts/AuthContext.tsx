@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -7,29 +7,15 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth'
+import { AuthContext } from '@/contexts/auth-context'
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase'
-
-interface AuthContextValue {
-  user: User | null
-  loading: boolean
-  isFirebaseConfigured: boolean
-  signInWithEmail: (email: string, password: string) => Promise<void>
-  signUpWithEmail: (email: string, password: string) => Promise<void>
-  signInWithGoogle: () => Promise<void>
-  signOut: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured)
 
   useEffect(() => {
-    if (!auth) {
-      setLoading(false)
-      return
-    }
+    if (!auth) return
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser)
       setLoading(false)
@@ -72,10 +58,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   )
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within an AuthProvider')
-  return ctx
 }
