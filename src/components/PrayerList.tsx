@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, GripVertical, Layers, List, Loader2, Plus, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -17,6 +17,32 @@ function formatShortDate(ms: number) {
     month: 'short',
     day: 'numeric',
   })
+}
+
+/** Textarea that automatically grows and shrinks to fit its text content. */
+function AutoGrowTextarea({
+  value,
+  className,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement | null>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    const borderOffset = el.offsetHeight - el.clientHeight
+    el.style.height = `${el.scrollHeight + borderOffset}px`
+  }, [value])
+
+  return (
+    <Textarea
+      ref={ref}
+      value={value}
+      className={cn('resize-none overflow-hidden', className)}
+      {...props}
+    />
+  )
 }
 
 interface PrayerListProps {
@@ -206,16 +232,16 @@ export function PrayerList({ onOpenLordsPrayer, viewMode, onChangeViewMode }: Pr
                   placeholder="Title (optional)"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="relative rounded-b-none border-b-0 font-reading focus-visible:z-10"
+                  className="relative h-auto rounded-b-none border-b-0 py-2 font-serif text-lg font-medium focus-visible:z-10"
                   autoFocus
                 />
 
-                <Textarea
+                <AutoGrowTextarea
                   placeholder="Write your prayer… (Markdown supported: **bold**, *italic*, - lists, > quotes)"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={4}
-                  className="relative rounded-t-none font-reading focus-visible:z-10"
+                  className="relative rounded-t-none text-sm leading-relaxed focus-visible:z-10"
                 />
               </div>
 
@@ -286,6 +312,7 @@ export function PrayerList({ onOpenLordsPrayer, viewMode, onChangeViewMode }: Pr
             {displayed.map((item) => {
               const isEditing = editingId === item.id
               const isDragging = draggingId === item.id
+              const formattedDate = formatShortDate(item.createdAt)
               return (
                 <div
                   key={item.id}
@@ -306,14 +333,14 @@ export function PrayerList({ onOpenLordsPrayer, viewMode, onChangeViewMode }: Pr
                           placeholder="Title (optional)"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="relative rounded-b-none border-b-0 font-reading focus-visible:z-10"
+                          className="relative h-auto rounded-b-none border-b-0 py-2 font-serif text-lg font-medium focus-visible:z-10"
                           autoFocus
                         />
-                        <Textarea
+                        <AutoGrowTextarea
                           value={editBody}
                           onChange={(e) => setEditBody(e.target.value)}
                           rows={3}
-                          className="relative rounded-t-none font-reading focus-visible:z-10"
+                          className="relative rounded-t-none text-sm leading-relaxed focus-visible:z-10"
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -373,16 +400,21 @@ export function PrayerList({ onOpenLordsPrayer, viewMode, onChangeViewMode }: Pr
                           }
                         }}
                         className={cn(
-                          'min-w-0 flex-1 py-3 pr-4 transition-colors hover:bg-accent/40 cursor-pointer',
-                          displayed.length > 1 ? 'pl-2' : 'px-4',
+                          'min-w-0 flex-1 py-4 pr-4 sm:pr-5 transition-colors hover:bg-accent/40 cursor-pointer',
+                          displayed.length > 1 ? 'pl-2' : 'px-4 sm:px-5',
                         )}
                       >
-                        <div className="min-w-0 space-y-1 font-serif">
-                          <p className="text-sm font-bold leading-snug">
-                            {item.title || formatShortDate(item.createdAt)}
-                          </p>
+                        <div className="min-w-0 space-y-2">
+                          <div className="space-y-0.5">
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                              {item.title ? formattedDate : 'Prayer'}
+                            </p>
+                            <p className="font-serif text-lg font-medium leading-snug text-foreground">
+                              {item.title || formattedDate}
+                            </p>
+                          </div>
                           {item.body && (
-                            <div className="text-sm text-foreground/85 prayer-markdown">
+                            <div className="text-sm leading-relaxed text-muted-foreground prayer-markdown">
                               <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.body}</ReactMarkdown>
                             </div>
                           )}

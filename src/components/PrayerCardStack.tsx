@@ -74,7 +74,7 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
           return (
             <form
               onSubmit={handleCreateFromPrompt}
-              className="flex flex-1 flex-col justify-between space-y-4"
+              className="flex min-h-0 flex-1 flex-col space-y-4"
             >
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
@@ -104,19 +104,18 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
                 </p>
               </div>
 
-              <div>
+              <div className="flex min-h-0 flex-1 flex-col">
                 <Input
                   placeholder="Title (optional)"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="relative rounded-b-none border-b-0 font-reading focus-visible:z-10"
+                  className="relative h-auto rounded-b-none border-b-0 py-2.5 font-serif text-xl font-medium focus-visible:z-10"
                 />
                 <Textarea
                   placeholder="Write your prayer… (Markdown supported: **bold**, *italic*, - lists, > quotes)"
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  rows={4}
-                  className="relative rounded-t-none font-reading focus-visible:z-10"
+                  className="relative min-h-0 flex-1 resize-none rounded-t-none text-sm leading-relaxed focus-visible:z-10"
                 />
               </div>
 
@@ -139,21 +138,25 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
         }
 
         const { prayer } = entry
+        const formattedDate = formatShortDate(prayer.createdAt)
         return (
           <>
-            <div className="flex min-h-0 flex-1 flex-col space-y-3">
-              <div className="border-b pb-3 font-serif">
-                <h3 className="text-base font-bold leading-snug text-foreground">
-                  {prayer.title || formatShortDate(prayer.createdAt)}
+            <div className="flex min-h-0 flex-1 flex-col space-y-4">
+              <div className="space-y-1 border-b pb-3">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                  {prayer.title ? formattedDate : 'Prayer'}
+                </p>
+                <h3 className="font-serif text-xl font-medium leading-snug text-foreground">
+                  {prayer.title || formattedDate}
                 </h3>
               </div>
 
               {prayer.body ? (
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1 font-serif text-base text-foreground/90 prayer-markdown">
+                <div className="min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed text-muted-foreground prayer-markdown">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{prayer.body}</ReactMarkdown>
                 </div>
               ) : (
-                <p className="font-serif text-sm text-muted-foreground">
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   No additional notes.
                 </p>
               )}
