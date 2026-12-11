@@ -9,7 +9,7 @@ interface ViewportRect {
   top: number
   left: number
   width: number
-  height: number
+  height: number | null
 }
 
 function readVisualViewport(): ViewportRect {
@@ -19,14 +19,17 @@ function readVisualViewport(): ViewportRect {
       top: 0,
       left: 0,
       width: window.innerWidth,
-      height: window.innerHeight,
+      height: null,
     }
   }
+  // When visualViewport is noticeably shorter than innerHeight (iOS Safari or resizes-visual),
+  // use its exact pixel height. Otherwise let CSS 100dvh / keyboard-inset-height size it natively.
+  const isVisualShrunk = vv.height < window.innerHeight - 20
   return {
     top: vv.offsetTop,
     left: vv.offsetLeft,
     width: vv.width,
-    height: Math.min(vv.height, window.innerHeight || vv.height),
+    height: isVisualShrunk ? vv.height : null,
   }
 }
 
@@ -56,7 +59,7 @@ export function AdaptiveForm({
   const isMobile = useIsMobile()
   const [viewport, setViewport] = useState<ViewportRect>(() =>
     typeof window === 'undefined'
-      ? { top: 0, left: 0, width: 375, height: 667 }
+      ? { top: 0, left: 0, width: 375, height: null }
       : readVisualViewport(),
   )
 
@@ -82,7 +85,9 @@ export function AdaptiveForm({
     }
 
     setViewport((prev) => {
-      if (next.height > prev.height + 50) {
+      const prevH = prev.height ?? window.innerHeight
+      const nextH = next.height ?? window.innerHeight
+      if (nextH > prevH + 50) {
         expandTimerRef.current = window.setTimeout(() => {
           expandTimerRef.current = null
           setViewport(readVisualViewport())
@@ -181,7 +186,10 @@ export function AdaptiveForm({
           top: `${viewport.top}px`,
           left: `${viewport.left}px`,
           width: `${viewport.width}px`,
-          height: `${viewport.height}px`,
+          height:
+            viewport.height !== null
+              ? `${viewport.height}px`
+              : 'calc(100dvh - env(keyboard-inset-height, 0px))',
         }}
         className="fixed z-40 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3"
       >
