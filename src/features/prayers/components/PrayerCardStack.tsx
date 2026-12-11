@@ -45,25 +45,11 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
       renderCard={(entry, index, { resetToStart }) => {
         if (entry.type === 'prompt') {
           return (
-            <div className="flex min-h-0 flex-1 flex-col justify-between">
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
               <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-primary">
-                    Add Prayer
-                  </span>
-                  {prayers.length > 0 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs text-muted-foreground"
-                      onClick={resetToStart}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Start over
-                    </Button>
-                  )}
-                </div>
+                <span className="block text-xs font-medium uppercase tracking-wider text-primary">
+                  Add Prayer
+                </span>
                 <h3 className="font-serif text-lg font-semibold text-foreground">
                   {prayers.length === 0
                     ? 'Lift up your first prayer'
@@ -74,7 +60,7 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
                 </p>
               </div>
 
-              <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+              <div className="flex flex-1 items-center justify-center rounded-xl border border-border/70 bg-secondary/60 p-6 text-center">
                 <Button asChild onClick={() => hapticTap()}>
                   <Link to="/pray/new">
                     <Plus className="h-4 w-4" />
@@ -82,6 +68,21 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
                   </Link>
                 </Button>
               </div>
+
+              {prayers.length > 0 && (
+                <div className="flex justify-center sm:hidden">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    onClick={resetToStart}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Start Over
+                  </Button>
+                </div>
+              )}
             </div>
           )
         }
