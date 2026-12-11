@@ -120,6 +120,23 @@ function saveLocalReadingSettings(settings: ReadingSettings): void {
   }
 }
 
+const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> = {
+  parchment: { light: '#FAF8F5', dark: '#121110' },
+  sepia: { light: '#F4ECD8', dark: '#1A1612' },
+  sage: { light: '#F4F7F4', dark: '#101512' },
+  slate: { light: '#F5F7FA', dark: '#0F141C' },
+  midnight: { light: '#000000', dark: '#000000' },
+}
+
+function syncThemeColorMeta(colorTheme: ColorTheme, isDark: boolean): void {
+  if (typeof document === 'undefined') return
+  const hex = THEME_BACKGROUND_HEX[colorTheme][isDark ? 'dark' : 'light']
+  const metas = document.querySelectorAll('meta[name="theme-color"]')
+  metas.forEach((meta) => {
+    meta.setAttribute('content', hex)
+  })
+}
+
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading, isFirebaseConfigured } = useAuth()
   const queryClient = useQueryClient()
@@ -130,31 +147,28 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [readingSettings, setReadingSettingsState] = useState<ReadingSettings>(loadLocalReadingSettings)
   const [timerGoalMinutes, setTimerGoalMinutesState] = useState<number>(loadLocalGoalMinutes)
 
-  // Apply light/dark/system theme class
+  // Apply light/dark/system theme class, color palette, and dynamic <meta name="theme-color">
   useEffect(() => {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme)
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
 
-    const applyTheme = () => {
-      const isDark = theme === 'dark' || (theme === 'system' && media.matches)
-      root.classList.toggle('dark', isDark)
-    }
-
-    applyTheme()
-    media.addEventListener('change', applyTheme)
-    return () => media.removeEventListener('change', applyTheme)
-  }, [theme])
-
-  // Apply color palette dataset attribute
-  useEffect(() => {
-    const root = document.documentElement
     if (readingSettings.colorTheme === 'parchment') {
       delete root.dataset.colorTheme
     } else {
       root.dataset.colorTheme = readingSettings.colorTheme
     }
-  }, [readingSettings.colorTheme])
+
+    const applyTheme = () => {
+      const isDark = theme === 'dark' || (theme === 'system' && media.matches)
+      root.classList.toggle('dark', isDark)
+      syncThemeColorMeta(readingSettings.colorTheme, isDark)
+    }
+
+    applyTheme()
+    media.addEventListener('change', applyTheme)
+    return () => media.removeEventListener('change', applyTheme)
+  }, [theme, readingSettings.colorTheme])
 
   // Apply reading font dataset attribute
   useEffect(() => {

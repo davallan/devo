@@ -229,6 +229,8 @@
   html,
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+    margin: 0;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
