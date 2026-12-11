@@ -1,6 +1,9 @@
-import { Outlet, useRouterState } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { usePreferences } from '@/contexts/preferences-context'
 import { cn } from '@/lib/utils'
 
 function isStandaloneFormRoute(pathname: string): boolean {
@@ -12,9 +15,23 @@ function isStandaloneFormRoute(pathname: string): boolean {
 }
 
 export function AppShell() {
+  const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
+  const needsOnboardingRedirect =
+    preferencesLoaded && !onboardingCompleted && !isOnboardingRoute && pathname !== '/copyright'
+
+  useEffect(() => {
+    if (needsOnboardingRedirect) {
+      void navigate({ to: '/onboarding/welcome', replace: true })
+    }
+  }, [needsOnboardingRedirect, navigate])
+
+  if (!preferencesLoaded || needsOnboardingRedirect) {
+    return <LoadingSpinner fullScreen />
+  }
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">

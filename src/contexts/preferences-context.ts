@@ -43,6 +43,9 @@ export interface PreferencesContextValue {
   timerGoalMinutes: number
   setTimerGoalMinutes: (minutes: number) => Promise<void>
   goalSeconds: number
+  onboardingCompleted: boolean
+  setOnboardingCompleted: (completed: boolean) => Promise<void>
+  preferencesLoaded: boolean
 }
 
 export const PreferencesContext = createContext<PreferencesContextValue | undefined>(undefined)

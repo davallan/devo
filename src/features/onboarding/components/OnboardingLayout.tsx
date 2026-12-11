@@ -1,5 +1,6 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
+import { usePreferences } from '@/contexts/preferences-context'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -12,6 +13,7 @@ const ONBOARDING_STEPS = [
 
 export function OnboardingLayout() {
   const navigate = useNavigate()
+  const { setOnboardingCompleted } = usePreferences()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const currentIndex = Math.max(
     0,
@@ -43,7 +45,8 @@ export function OnboardingLayout() {
           className="text-muted-foreground"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/read' })
+            void setOnboardingCompleted(true)
+            void navigate({ to: '/read', replace: true })
           }}
         >
           Skip

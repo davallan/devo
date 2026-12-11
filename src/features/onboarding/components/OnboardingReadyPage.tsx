@@ -9,7 +9,7 @@ import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
-  const { planId, readingSettings, timerGoalMinutes } = usePreferences()
+  const { planId, readingSettings, timerGoalMinutes, setOnboardingCompleted } = usePreferences()
 
   const selectedPlan = READING_PLANS.find((plan) => plan.id === planId) ?? READING_PLANS[0]
 
@@ -75,7 +75,8 @@ export function OnboardingReadyPage() {
           className="flex-1 sm:flex-initial"
           onClick={() => {
             hapticSuccess()
-            void navigate({ to: '/read' })
+            void setOnboardingCompleted(true)
+            void navigate({ to: '/read', replace: true })
           }}
         >
           Start Reading

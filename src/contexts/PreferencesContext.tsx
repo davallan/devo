@@ -27,6 +27,7 @@ const THEME_STORAGE_KEY = 'devo:theme'
 const PLAN_STORAGE_KEY = 'devo:reading_plan'
 const SETTINGS_STORAGE_KEY = 'devo:reading_settings'
 const GOAL_MINUTES_STORAGE_KEY = 'devo:timer_goal_minutes'
+const ONBOARDING_STORAGE_KEY = 'devo:onboarding_completed'
 
 function isColorTheme(val: unknown): val is ColorTheme {
   return (
@@ -85,6 +86,24 @@ function loadLocalGoalMinutes(): number {
     return raw ? clampGoalMinutes(Number(raw)) : DEFAULT_TIMER_GOAL_MINUTES
   } catch {
     return DEFAULT_TIMER_GOAL_MINUTES
+  }
+}
+
+function loadLocalOnboardingCompleted(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function saveLocalOnboardingCompleted(completed: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(ONBOARDING_STORAGE_KEY, String(completed))
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -165,6 +184,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [planId, setPlanIdState] = useState<ReadingPlan['id']>(loadLocalPlanId)
   const [readingSettings, setReadingSettingsState] = useState<ReadingSettings>(loadLocalReadingSettings)
   const [timerGoalMinutes, setTimerGoalMinutesState] = useState<number>(loadLocalGoalMinutes)
+  const [onboardingCompleted, setOnboardingCompletedState] = useState<boolean>(
+    loadLocalOnboardingCompleted,
+  )
+  const [loadedUid, setLoadedUid] = useState<string | null>(null)
+  const preferencesLoaded = !db || !user || loadedUid === user.uid
 
   // Apply light/dark/system theme class, color palette, and dynamic <meta name="theme-color">
   useEffect(() => {
@@ -205,8 +229,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       prefRef,
       (snap) => {
         if (!snap.exists()) {
+          setOnboardingCompletedState(false)
+          saveLocalOnboardingCompleted(false)
+          setLoadedUid(user.uid)
           const seedPayload: Record<string, unknown> = {
             readingSettings: loadLocalReadingSettings(),
+            onboardingCompleted: false,
             updatedAt: serverTimestamp(),
           }
           const localKey = getLocalEsvApiKey()
@@ -220,6 +248,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         }
 
         const data = snap.data()
+
+        const remoteOnboardingCompleted = data.onboardingCompleted === true
+        setOnboardingCompletedState(remoteOnboardingCompleted)
+        saveLocalOnboardingCompleted(remoteOnboardingCompleted)
+        setLoadedUid(user.uid)
 
         if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') {
           setThemeState(data.theme)
@@ -279,6 +312,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       },
       (err) => {
         console.error('Failed to sync user preferences:', err)
+        setLoadedUid(user.uid)
       },
     )
 
@@ -352,6 +386,22 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     }
   }
 
+  const setOnboardingCompleted = async (completed: boolean) => {
+    setOnboardingCompletedState(completed)
+    saveLocalOnboardingCompleted(completed)
+    if (db && user) {
+      try {
+        await setDoc(
+          userPreferencesDoc(db, user.uid),
+          { onboardingCompleted: completed, updatedAt: serverTimestamp() },
+          { merge: true },
+        )
+      } catch (err) {
+        console.error('Failed to persist onboarding status:', err)
+      }
+    }
+  }
+
   return (
     <PreferencesContext.Provider
       value={{
@@ -364,6 +414,9 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         timerGoalMinutes,
         setTimerGoalMinutes,
         goalSeconds: Math.round((timerGoalMinutes * 60) / 3),
+        onboardingCompleted,
+        setOnboardingCompleted,
+        preferencesLoaded,
       }}
     >
       {children}
