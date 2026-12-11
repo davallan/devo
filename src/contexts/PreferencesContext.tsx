@@ -131,10 +131,20 @@ const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> 
 function syncThemeColorMeta(colorTheme: ColorTheme, isDark: boolean): void {
   if (typeof document === 'undefined') return
   const hex = THEME_BACKGROUND_HEX[colorTheme][isDark ? 'dark' : 'light']
-  const metas = document.querySelectorAll('meta[name="theme-color"]')
-  metas.forEach((meta) => {
-    meta.setAttribute('content', hex)
-  })
+  const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'))
+  if (metas.length === 0) {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = hex
+    document.head.appendChild(meta)
+    return
+  }
+  const [primary, ...rest] = metas
+  primary.removeAttribute('media')
+  primary.setAttribute('content', hex)
+  for (const extra of rest) {
+    extra.remove()
+  }
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -161,8 +171,10 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
     const applyTheme = () => {
       const isDark = theme === 'dark' || (theme === 'system' && media.matches)
+      const effectiveDark = isDark || readingSettings.colorTheme === 'midnight'
       root.classList.toggle('dark', isDark)
-      syncThemeColorMeta(readingSettings.colorTheme, isDark)
+      root.style.colorScheme = effectiveDark ? 'dark' : 'light'
+      syncThemeColorMeta(readingSettings.colorTheme, effectiveDark)
     }
 
     applyTheme()

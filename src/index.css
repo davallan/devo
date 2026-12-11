@@ -29,6 +29,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.75rem;
   --background: #FAF8F5;
   --foreground: #1C1917;
@@ -52,6 +53,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #121110;
   --foreground: #F5F2EC;
   --card: #1C1A17;
@@ -231,6 +233,7 @@
     @apply bg-background text-foreground font-sans antialiased;
     min-height: 100dvh;
     margin: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
