@@ -38,14 +38,12 @@ export function PrayerListPage() {
                 void updateReadingSettings({ prayerViewMode })
               }}
             />
-            {viewMode === 'list' && (
-              <Button size="sm" asChild onClick={() => hapticTap()}>
-                <Link to="/pray/new">
-                  <Plus className="h-4 w-4" />
-                  Add Prayer
-                </Link>
-              </Button>
-            )}
+            <Button size="sm" asChild onClick={() => hapticTap()}>
+              <Link to="/pray/new">
+                <Plus className="h-4 w-4" />
+                Add Prayer
+              </Link>
+            </Button>
           </>
         }
       />
