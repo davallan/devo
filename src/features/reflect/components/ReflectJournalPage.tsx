@@ -80,8 +80,10 @@ export function ReflectJournalPage() {
             >
               <MarkdownContent
                 className={cn(
-                  'font-serif text-foreground/90',
+                  'font-reading text-foreground/90',
+                  `esv-font-${readingSettings.fontFamily}`,
                   `esv-size-${readingSettings.fontSize}`,
+                  `esv-spacing-${readingSettings.lineSpacing}`,
                 )}
               >
                 {existingBody}

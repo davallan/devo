@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { GripVertical } from 'lucide-react'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
+import { usePreferences } from '@/contexts/preferences-context'
 import type { PrayerItem } from '@/features/prayers/hooks/usePrayers'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -27,7 +28,14 @@ export function PrayerListItem({
   onDragPointerMove,
   onDragPointerEnd,
 }: PrayerListItemProps) {
+  const { readingSettings } = usePreferences()
   const formattedDate = formatShortDate(item.createdAt)
+  const readingTextClass = cn(
+    'font-reading text-muted-foreground',
+    `esv-font-${readingSettings.fontFamily}`,
+    `esv-size-${readingSettings.fontSize}`,
+    `esv-spacing-${readingSettings.lineSpacing}`,
+  )
 
   return (
     <div
@@ -66,12 +74,12 @@ export function PrayerListItem({
               <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
                 {item.title ? formattedDate : 'Prayer'}
               </p>
-              <p className="font-serif text-lg font-medium leading-snug text-foreground">
+              <p className="font-reading text-lg font-medium leading-snug text-foreground">
                 {item.title || formattedDate}
               </p>
             </div>
             {!hideBody && item.body && (
-              <MarkdownContent className="text-sm leading-relaxed text-muted-foreground">
+              <MarkdownContent className={readingTextClass}>
                 {item.body}
               </MarkdownContent>
             )}

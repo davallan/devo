@@ -9,11 +9,18 @@ import { Card } from '@/components/ui/card'
 import { usePreferences } from '@/contexts/preferences-context'
 import { LORDS_PRAYER_SECTIONS } from '@/features/prayers/data/lordsPrayer'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 export function LordsPrayerPage() {
   const navigate = useNavigate()
   const { readingSettings, updateReadingSettings } = usePreferences()
   const viewMode = readingSettings.prayerViewMode
+  const readingTextClass = cn(
+    'font-reading text-muted-foreground',
+    `esv-font-${readingSettings.fontFamily}`,
+    `esv-size-${readingSettings.fontSize}`,
+    `esv-spacing-${readingSettings.lineSpacing}`,
+  )
 
   const goBackToPrayers = () => {
     void navigate({ to: '/pray' })
@@ -71,7 +78,7 @@ export function LordsPrayerPage() {
               index={index}
               total={LORDS_PRAYER_SECTIONS.length}
             >
-              <p className="text-sm leading-relaxed text-muted-foreground">{section.prompt}</p>
+              <p className={readingTextClass}>{section.prompt}</p>
             </StackCardLayout>
           )}
         />
@@ -85,11 +92,11 @@ export function LordsPrayerPage() {
                     <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
                       {section.theme}
                     </p>
-                    <p className="font-serif text-lg font-medium leading-snug text-foreground">
+                    <p className="font-reading text-lg font-medium leading-snug text-foreground">
                       {section.verse}
                     </p>
                   </div>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{section.prompt}</p>
+                  <p className={readingTextClass}>{section.prompt}</p>
                 </div>
               ))}
             </div>
