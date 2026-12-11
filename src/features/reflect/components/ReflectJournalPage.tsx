@@ -23,6 +23,7 @@ interface ReflectionEntryCardProps {
 function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntryCardProps) {
   const [body, setBody] = useState(existingBody)
   const [isEditing, setIsEditing] = useState(!existingBody)
+  const [shouldAutoFocus, setShouldAutoFocus] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const hasChanges = body.trim() !== existingBody.trim()
@@ -35,6 +36,7 @@ function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntry
     try {
       await onSave(body)
       setIsEditing(false)
+      setShouldAutoFocus(false)
     } finally {
       setSaving(false)
     }
@@ -43,12 +45,14 @@ function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntry
   const handleCancelEdit = () => {
     setBody(existingBody)
     setIsEditing(false)
+    setShouldAutoFocus(false)
   }
 
   const handleDelete = async () => {
     await onDelete()
     setBody('')
     setIsEditing(true)
+    setShouldAutoFocus(false)
   }
 
   if (!isEditing && existingBody) {
@@ -58,12 +62,14 @@ function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntry
         tabIndex={0}
         onClick={() => {
           hapticTap()
+          setShouldAutoFocus(true)
           setIsEditing(true)
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             hapticTap()
+            setShouldAutoFocus(true)
             setIsEditing(true)
           }
         }}
@@ -79,6 +85,7 @@ function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntry
   return (
     <AdaptiveForm
       title={existingBody ? 'Editing Reflection' : 'New Reflection'}
+      defaultPortalOpen={shouldAutoFocus}
       onPortalClose={() => {
         if (existingBody) handleCancelEdit()
       }}
@@ -97,6 +104,7 @@ function ReflectionEntryCard({ existingBody, onSave, onDelete }: ReflectionEntry
             placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you? (Markdown supported)"
             value={body}
             onChange={(e) => setBody(e.target.value)}
+            autoFocus={shouldAutoFocus}
             rows={8}
             className={cn(
               'font-reading',
