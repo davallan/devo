@@ -98,6 +98,10 @@ function mergeReadingSettings(
     prayerViewMode: isPrayerViewMode(patch.prayerViewMode)
       ? patch.prayerViewMode
       : base.prayerViewMode,
+    showSpurgeonDevotional:
+      typeof patch.showSpurgeonDevotional === 'boolean'
+        ? patch.showSpurgeonDevotional
+        : base.showSpurgeonDevotional,
   }
 }
 

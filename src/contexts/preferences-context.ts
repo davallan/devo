@@ -16,6 +16,7 @@ export interface ReadingSettings {
   redLetters: boolean
   showVerseNumbers: boolean
   prayerViewMode: PrayerViewMode
+  showSpurgeonDevotional: boolean
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   redLetters: false,
   showVerseNumbers: true,
   prayerViewMode: 'list',
+  showSpurgeonDevotional: false,
 }
 
 export const DEFAULT_TIMER_GOAL_MINUTES = 5
