@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/auth-context'
 
 export function AuthScreen() {
+  const navigate = useNavigate()
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
@@ -24,6 +26,7 @@ export function AuthScreen() {
       } else {
         await signUpWithEmail(email, password)
       }
+      void navigate({ to: '/read', replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed')
     } finally {
@@ -36,6 +39,7 @@ export function AuthScreen() {
     setSubmitting(true)
     try {
       await signInWithGoogle()
+      void navigate({ to: '/read', replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed')
     } finally {
