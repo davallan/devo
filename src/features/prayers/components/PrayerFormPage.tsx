@@ -48,70 +48,66 @@ function PrayerFormContent({
   }
 
   return (
-    <Card>
-      <CardContent className="p-4 sm:p-5">
-        <AdaptiveForm
-          title={pageTitle}
-          defaultPortalOpen
-          onPortalClose={onCancel}
-          onSubmit={handleSubmit}
-          className="space-y-3"
-        >
-          {({ isPortal }) => (
-            <>
-              <PrayerFormFields
-                title={title}
-                body={body}
-                onTitleChange={setTitle}
-                onBodyChange={setBody}
-                autoFocusTitle
-                layout={isPortal ? 'fillHeight' : 'autoGrow'}
-                rows={5}
-              />
+    <AdaptiveForm
+      title={pageTitle}
+      onBack={onCancel}
+      backLabel="Back to prayers"
+      onSubmit={handleSubmit}
+      className="space-y-3"
+    >
+      {({ isMobileLayout }) => (
+        <>
+          <PrayerFormFields
+            title={title}
+            body={body}
+            onTitleChange={setTitle}
+            onBodyChange={setBody}
+            autoFocusTitle
+            layout={isMobileLayout ? 'fillHeight' : 'autoGrow'}
+            rows={5}
+          />
 
-              <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
-                <div>
-                  {isEdit && onDelete && (
-                    <HoldToDeleteButton
-                      disabled={saving}
-                      ariaLabel="Hold for 3 seconds to delete prayer"
-                      onConfirm={async () => {
-                        await onDelete()
-                        onCancel()
-                      }}
-                    />
-                  )}
-                </div>
+          <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
+            <div>
+              {isEdit && onDelete && (
+                <HoldToDeleteButton
+                  disabled={saving}
+                  ariaLabel="Hold for 3 seconds to delete prayer"
+                  onConfirm={async () => {
+                    await onDelete()
+                    onCancel()
+                  }}
+                />
+              )}
+            </div>
 
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      hapticTap()
-                      onCancel()
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" disabled={saving || !title.trim()}>
-                    {saving ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : isEdit ? (
-                      <Save className="h-3.5 w-3.5" />
-                    ) : (
-                      <Plus className="h-3.5 w-3.5" />
-                    )}
-                    {isEdit ? 'Save' : 'Save Prayer'}
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-        </AdaptiveForm>
-      </CardContent>
-    </Card>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  hapticTap()
+                  onCancel()
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={saving || !title.trim()}>
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : isEdit ? (
+                  <Save className="h-3.5 w-3.5" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                {isEdit ? 'Save' : 'Save Prayer'}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </AdaptiveForm>
   )
 }
 
@@ -130,17 +126,19 @@ export function PrayerFormPage() {
 
   const existingPrayer = isEdit ? prayers.find((p) => p.id === prayerId) : undefined
 
-  return (
-    <div className="space-y-4">
-      <PageHeader
-        title={isEdit ? 'Edit Prayer' : 'New Prayer'}
-        onBack={goBack}
-        backLabel="Back to prayers"
-      />
-
-      {isEdit && loading ? (
+  if (isEdit && loading) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />
         <LoadingSpinner />
-      ) : isEdit && !existingPrayer ? (
+      </div>
+    )
+  }
+
+  if (isEdit && !existingPrayer) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
             <p className="text-sm text-muted-foreground">This prayer could not be found.</p>
@@ -149,25 +147,27 @@ export function PrayerFormPage() {
             </Button>
           </CardContent>
         </Card>
-      ) : (
-        <PrayerFormContent
-          key={existingPrayer?.id ?? 'new'}
-          isEdit={isEdit}
-          initialTitle={existingPrayer?.title ?? ''}
-          initialBody={existingPrayer?.body ?? ''}
-          onSave={async (title, body) => {
-            if (isEdit && existingPrayer) {
-              await updatePrayer(existingPrayer.id, title, body)
-            } else {
-              await addPrayer(title, body)
-            }
-          }}
-          onDelete={
-            isEdit && existingPrayer ? () => deletePrayer(existingPrayer.id) : undefined
-          }
-          onCancel={goBack}
-        />
-      )}
-    </div>
+      </div>
+    )
+  }
+
+  return (
+    <PrayerFormContent
+      key={existingPrayer?.id ?? 'new'}
+      isEdit={isEdit}
+      initialTitle={existingPrayer?.title ?? ''}
+      initialBody={existingPrayer?.body ?? ''}
+      onSave={async (title, body) => {
+        if (isEdit && existingPrayer) {
+          await updatePrayer(existingPrayer.id, title, body)
+        } else {
+          await addPrayer(title, body)
+        }
+      }}
+      onDelete={
+        isEdit && existingPrayer ? () => deletePrayer(existingPrayer.id) : undefined
+      }
+      onCancel={goBack}
+    />
   )
 }

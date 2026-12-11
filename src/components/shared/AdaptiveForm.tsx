@@ -1,7 +1,7 @@
 import type React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { Card, CardContent } from '@/components/ui/card'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 
@@ -30,55 +30,38 @@ function readVisualViewport(): ViewportRect {
   }
 }
 
-interface PendingFocus {
-  index: number
-  selectionStart: number | null
-  selectionEnd: number | null
-}
-
 interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElement>, 'title' | 'children'> {
-  /** Heading displayed at the top of the mobile portal */
-  title?: string
-  /** Optional subtitle displayed beneath the mobile portal heading */
+  title: string
   subtitle?: string
-  /** Open in portal immediately on mobile (e.g. when triggered by an Add/Edit button) */
-  defaultPortalOpen?: boolean
-  /** Called when the mobile portal is dismissed via close button or Escape */
-  onPortalClose?: () => void
-  children:
-    | React.ReactNode
-    | ((ctx: { isPortal: boolean; closePortal: () => void }) => React.ReactNode)
+  onBack: () => void
+  backLabel?: string
+  children: React.ReactNode | ((ctx: { isMobileLayout: boolean }) => React.ReactNode)
 }
 
 /**
- * Form that renders inline on desktop and expands into a `visualViewport`-sized
- * React portal on mobile when interacted with so it fills the screen above the keyboard.
+ * Form page layout that renders inside a Card on desktop and as a
+ * `visualViewport`-sized full-screen flex container on mobile so inputs
+ * and actions stay above the soft keyboard without using a React portal.
  */
 export function AdaptiveForm({
   title,
   subtitle,
-  defaultPortalOpen = false,
-  onPortalClose,
+  onBack,
+  backLabel = 'Back',
   children,
   className,
-  onSubmit,
   onFocusCapture,
   ...props
 }: AdaptiveFormProps) {
   const isMobile = useIsMobile()
-  const [portalOpen, setPortalOpen] = useState(defaultPortalOpen)
   const [viewport, setViewport] = useState<ViewportRect>(() =>
     typeof window === 'undefined'
       ? { top: 0, left: 0, width: 375, height: 667 }
       : readVisualViewport(),
   )
 
-  const formRef = useRef<HTMLFormElement | null>(null)
-  const pendingFocusRef = useRef<PendingFocus | null>(null)
   const expandTimerRef = useRef<number | null>(null)
   const settleTimersRef = useRef<number[]>([])
-
-  const isPortal = isMobile && portalOpen
 
   const clearTimers = useCallback(() => {
     if (expandTimerRef.current !== null) {
@@ -99,8 +82,6 @@ export function AdaptiveForm({
     }
 
     setViewport((prev) => {
-      // Defer expanding downward when the keyboard closes so bottom buttons
-      // don't shift away from the user's finger before the click event fires.
       if (next.height > prev.height + 50) {
         expandTimerRef.current = window.setTimeout(() => {
           expandTimerRef.current = null
@@ -130,9 +111,8 @@ export function AdaptiveForm({
     )
   }, [updateViewport])
 
-  // Track visualViewport dimensions while portal is open (adapts to soft keyboard height)
   useEffect(() => {
-    if (!isPortal) return
+    if (!isMobile) return
 
     const rafId = window.requestAnimationFrame(() => {
       if (window.scrollY !== 0) {
@@ -154,8 +134,7 @@ export function AdaptiveForm({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPortalOpen(false)
-        onPortalClose?.()
+        onBack()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -172,129 +151,66 @@ export function AdaptiveForm({
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = prevOverflow
     }
-  }, [isPortal, onPortalClose, clearTimers, scheduleViewportSync, updateViewport])
+  }, [isMobile, onBack, clearTimers, scheduleViewportSync, updateViewport])
 
-  // Restore focus & selection synchronously when transitioning inline -> portal
-  useLayoutEffect(() => {
-    if (!isPortal || !pendingFocusRef.current || !formRef.current) return
-    const pending = pendingFocusRef.current
-    pendingFocusRef.current = null
-
-    const fields = formRef.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      'input, textarea',
-    )
-    const target = fields[pending.index]
-    if (!target) return
-
-    target.focus({ preventScroll: true })
-    if (
-      pending.selectionStart !== null &&
-      pending.selectionEnd !== null &&
-      typeof target.setSelectionRange === 'function'
-    ) {
-      try {
-        target.setSelectionRange(pending.selectionStart, pending.selectionEnd)
-      } catch {
-        // Ignore input types that do not support selection ranges
-      }
-    }
-  }, [isPortal])
-
-  const handleFocusCapture = (e: React.FocusEvent<HTMLFormElement>) => {
-    onFocusCapture?.(e)
-    if (!isMobile) return
-
-    if (portalOpen) {
-      scheduleViewportSync()
-      return
-    }
-
-    const target = e.target
-    if (
-      (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
-      formRef.current
-    ) {
-      const fields = Array.from(
-        formRef.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
-      )
-      const index = fields.indexOf(target)
-      if (index !== -1) {
-        pendingFocusRef.current = {
-          index,
-          selectionStart: target.selectionStart,
-          selectionEnd: target.selectionEnd,
-        }
-      }
-    }
-
-    setViewport(readVisualViewport())
-    setPortalOpen(true)
-  }
-
-  const handleSubmit: React.ComponentProps<'form'>['onSubmit'] = (e) => {
-    onSubmit?.(e)
-    if (isPortal && !e.defaultPrevented) {
-      setPortalOpen(false)
-    }
-  }
-
-  const closePortal = () => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
-    setPortalOpen(false)
-    onPortalClose?.()
-  }
-
-  const content = typeof children === 'function' ? children({ isPortal, closePortal }) : children
+  const content =
+    typeof children === 'function' ? children({ isMobileLayout: isMobile }) : children
 
   const formElement = (
     <form
-      ref={formRef}
-      onFocusCapture={handleFocusCapture}
-      onSubmit={handleSubmit}
-      className={cn(
-        isPortal ? 'flex min-h-0 flex-1 flex-col gap-3' : className,
-      )}
+      onFocusCapture={(e) => {
+        onFocusCapture?.(e)
+        if (isMobile) scheduleViewportSync()
+      }}
+      className={cn(isMobile ? 'flex min-h-0 flex-1 flex-col gap-3' : className)}
       {...props}
     >
       {content}
     </form>
   )
 
-  if (!isPortal) {
-    return formElement
+  if (isMobile) {
+    return (
+      <div
+        onMouseDownCapture={(e) => {
+          if (e.target instanceof HTMLElement && e.target.closest('button')) {
+            e.preventDefault()
+          }
+        }}
+        style={{
+          top: `${viewport.top}px`,
+          left: `${viewport.left}px`,
+          width: `${viewport.width}px`,
+          height: `${viewport.height}px`,
+        }}
+        className="fixed z-40 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3"
+      >
+        <div className="shrink-0 pt-4">
+          <PageHeader
+            title={title}
+            subtitle={subtitle}
+            onBack={onBack}
+            backLabel={backLabel}
+          />
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col pt-4">{formElement}</div>
+      </div>
+    )
   }
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title ?? 'Form'}
-      onMouseDownCapture={(e) => {
-        if (e.target instanceof HTMLElement && e.target.closest('button')) {
-          e.preventDefault()
-        }
-      }}
-      style={{
-        top: `${viewport.top}px`,
-        left: `${viewport.left}px`,
-        width: `${viewport.width}px`,
-        height: `${viewport.height}px`,
-      }}
-      className="fixed z-50 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3"
-    >
-      <div className="shrink-0 pt-4">
-        <PageHeader
-          title={title ?? 'Edit'}
-          subtitle={subtitle}
-          onBack={closePortal}
-          backLabel="Back"
-        />
-      </div>
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        onBack={onBack}
+        backLabel={backLabel}
+      />
 
-      <div className="flex min-h-0 flex-1 flex-col pt-4">{formElement}</div>
-    </div>,
-    document.body,
+      <Card>
+        <CardContent className="p-4 sm:p-5">{formElement}</CardContent>
+      </Card>
+    </div>
   )
 }
