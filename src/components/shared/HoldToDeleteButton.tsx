@@ -106,8 +106,12 @@ export function HoldToDeleteButton({
         size="sm"
         disabled={disabled || deleting}
         aria-label={ariaLabel}
+        onTouchStart={(e) => {
+          e.preventDefault()
+        }}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return
+          e.preventDefault()
           e.currentTarget.setPointerCapture(e.pointerId)
           startHold()
         }}
