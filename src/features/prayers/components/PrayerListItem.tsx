@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { GripVertical, Trash2 } from 'lucide-react'
+import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { Button } from '@/components/ui/button'
 import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
@@ -58,51 +59,63 @@ export function PrayerListItem({
       )}
     >
       {isEditing ? (
-        <div className="space-y-2.5 py-1">
-          <span className="block text-xs font-medium text-muted-foreground">Editing Prayer</span>
-          <PrayerFormFields
-            title={editTitle}
-            body={editBody}
-            onTitleChange={setEditTitle}
-            onBodyChange={setEditBody}
-            autoFocusTitle
-            bodyPlaceholder=""
-            rows={3}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-              onClick={() => {
-                void onDelete(item.id)
-                onCancelEdit()
-              }}
-              title="Delete"
-              aria-label="Delete prayer"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+        <AdaptiveForm
+          title="Editing Prayer"
+          defaultPortalOpen
+          onPortalClose={onCancelEdit}
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!editTitle.trim()) return
+            hapticSuccess()
+            void onSaveEdit(item.id, editTitle, editBody)
+          }}
+          className="space-y-2.5 py-1"
+        >
+          {({ isPortal }) => (
+            <>
+              {!isPortal && (
+                <span className="block text-xs font-medium text-muted-foreground">
+                  Editing Prayer
+                </span>
+              )}
+              <PrayerFormFields
+                title={editTitle}
+                body={editBody}
+                onTitleChange={setEditTitle}
+                onBodyChange={setEditBody}
+                autoFocusTitle
+                bodyPlaceholder=""
+                layout={isPortal ? 'fillHeight' : 'autoGrow'}
+                rows={3}
+              />
+              <div className="flex shrink-0 items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                  onClick={() => {
+                    void onDelete(item.id)
+                    onCancelEdit()
+                  }}
+                  title="Delete"
+                  aria-label="Delete prayer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
 
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={onCancelEdit}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (!editTitle.trim()) return
-                  hapticSuccess()
-                  void onSaveEdit(item.id, editTitle, editBody)
-                }}
-                disabled={!editTitle.trim()}
-              >
-                Save
-              </Button>
-            </div>
-          </div>
-        </div>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={onCancelEdit}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={!editTitle.trim()}>
+                    Save
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </AdaptiveForm>
       ) : (
         <div className="-mx-4 -my-3 flex items-stretch">
           {showDragHandle && (
