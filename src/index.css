@@ -297,22 +297,22 @@
 
 .esv-passage p {
   font-family: var(--esv-reading-font);
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   line-height: 1.75;
   margin-bottom: 0.875rem;
 }
 
+.esv-size-sm,
 .esv-size-sm p {
+  font-size: 0.8125rem;
+}
+.esv-size-base,
+.esv-size-base p {
   font-size: 0.9375rem;
 }
-.esv-size-base p {
-  font-size: 1.0625rem;
-}
+.esv-size-lg,
 .esv-size-lg p {
-  font-size: 1.2rem;
-}
-.esv-size-xl p {
-  font-size: 1.35rem;
+  font-size: 1.0625rem;
 }
 
 .esv-spacing-compact p {

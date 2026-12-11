@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ReadingPlan } from '@/features/bible/data/readingPlan'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
-export type ReadingFontSize = 'sm' | 'base' | 'lg' | 'xl'
+export type ReadingFontSize = 'sm' | 'base' | 'lg'
 export type ReadingLineSpacing = 'compact' | 'normal' | 'relaxed'
 export type ReadingFontFamily = 'serif' | 'modern-serif' | 'sans' | 'mono'
 export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'

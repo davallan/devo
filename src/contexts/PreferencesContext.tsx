@@ -43,7 +43,12 @@ function isReadingFontFamily(val: unknown): val is ReadingFontFamily {
 }
 
 function isReadingFontSize(val: unknown): val is ReadingFontSize {
-  return val === 'sm' || val === 'base' || val === 'lg' || val === 'xl'
+  return val === 'sm' || val === 'base' || val === 'lg'
+}
+
+function normalizeReadingFontSize(val: unknown, fallback: ReadingFontSize): ReadingFontSize {
+  if (val === 'xl') return 'lg'
+  return isReadingFontSize(val) ? val : fallback
 }
 
 function isReadingLineSpacing(val: unknown): val is ReadingLineSpacing {
@@ -90,7 +95,7 @@ function mergeReadingSettings(
   return {
     colorTheme: isColorTheme(patch.colorTheme) ? patch.colorTheme : base.colorTheme,
     fontFamily: isReadingFontFamily(patch.fontFamily) ? patch.fontFamily : base.fontFamily,
-    fontSize: isReadingFontSize(patch.fontSize) ? patch.fontSize : base.fontSize,
+    fontSize: normalizeReadingFontSize(patch.fontSize, base.fontSize),
     lineSpacing: isReadingLineSpacing(patch.lineSpacing) ? patch.lineSpacing : base.lineSpacing,
     redLetters: typeof patch.redLetters === 'boolean' ? patch.redLetters : base.redLetters,
     showVerseNumbers:

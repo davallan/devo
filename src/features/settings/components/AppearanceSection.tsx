@@ -42,7 +42,6 @@ const FONT_SIZES: ReadonlyArray<SegmentedControlOption<ReadingFontSize>> = [
   { value: 'sm', label: 'Small' },
   { value: 'base', label: 'Medium' },
   { value: 'lg', label: 'Large' },
-  { value: 'xl', label: 'XL' },
 ]
 
 const LINE_SPACINGS: ReadonlyArray<SegmentedControlOption<ReadingLineSpacing>> = [

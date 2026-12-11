@@ -5,10 +5,12 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { usePreferences } from '@/contexts/preferences-context'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 export function ReflectJournalPage() {
   const search = useSearch({ from: '/reflect/' })
@@ -18,6 +20,7 @@ export function ReflectJournalPage() {
   const tomorrowKey = shiftDateKey(todayKey, 1)
   const dateKey = search.date ?? todayKey
 
+  const { readingSettings } = usePreferences()
   const { currentEntry, recentEntries, loading } = useReflections(dateKey)
   const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
 
@@ -75,7 +78,12 @@ export function ReflectJournalPage() {
               onClick={() => hapticTap()}
               className="block -m-2 rounded-lg p-2 transition-colors hover:bg-accent/30"
             >
-              <MarkdownContent className="font-serif text-base text-foreground/90">
+              <MarkdownContent
+                className={cn(
+                  'font-serif text-foreground/90',
+                  `esv-size-${readingSettings.fontSize}`,
+                )}
+              >
                 {existingBody}
               </MarkdownContent>
             </Link>
