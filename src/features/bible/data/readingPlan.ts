@@ -13,7 +13,7 @@ export const READING_PLANS: ReadingPlan[] = [
   {
     id: 'nt-psalms',
     name: 'New Testament & Psalms',
-    description: 'A lighter daily pace through the New Testament and Psalms (365 days)',
+    description: 'A lighter daily pace through the New Testament, Psalms, and Proverbs (365 days)',
   },
 ]
 
@@ -141,19 +141,19 @@ function formatRange(refs: ChapterRef[]): string {
 }
 
 function distributeOverYear(chapters: ChapterRef[], totalDays = 365): string[] {
+  if (chapters.length < totalDays) {
+    return Array.from({ length: totalDays }, (_, index) =>
+      formatRange([chapters[index % chapters.length]]),
+    )
+  }
+
   const schedule: string[] = []
   let prevEnd = 0
   for (let day = 1; day <= totalDays; day++) {
     const nextEnd = Math.round((day * chapters.length) / totalDays)
     const slice = chapters.slice(prevEnd, nextEnd)
     prevEnd = nextEnd
-    if (slice.length > 0) {
-      schedule.push(formatRange(slice))
-    } else {
-      // Fallback for streams with fewer than 365 chapters (e.g. NT has 260, Wisdom has 181)
-      const wrappedIndex = (day - 1) % chapters.length
-      schedule.push(formatRange([chapters[wrappedIndex]]))
-    }
+    schedule.push(formatRange(slice))
   }
   return schedule
 }

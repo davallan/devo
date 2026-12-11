@@ -1,6 +1,6 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { AppHeader } from '@/components/layout/AppHeader'
-import { MobileNavBar } from '@/components/layout/MobileNavBar'
+import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { cn } from '@/lib/utils'
 
 function isStandaloneFormRoute(pathname: string): boolean {
@@ -13,7 +13,6 @@ function isStandaloneFormRoute(pathname: string): boolean {
 
 export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isReadRoute = pathname === '/read' || pathname.startsWith('/read/')
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
 
@@ -30,9 +29,7 @@ export function AppShell() {
           'mx-auto w-full max-w-2xl flex-1 px-3 pt-4 sm:px-4 sm:py-5 sm:pb-10',
           isOnboardingRoute
             ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
-            : isReadRoute
-              ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'
-              : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]',
+            : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]',
         )}
       >
         <div key={pathname} className={cn(!isFormRoute && !isOnboardingRoute && 'animate-tab-enter')}>
@@ -40,7 +37,7 @@ export function AppShell() {
         </div>
       </main>
 
-      {!isFormRoute && !isOnboardingRoute && <MobileNavBar />}
+      {!isFormRoute && !isOnboardingRoute && <PrimaryNavTabs variant="floating" />}
     </div>
   )
 }

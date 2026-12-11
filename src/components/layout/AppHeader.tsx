@@ -1,6 +1,6 @@
 import { Link, useCanGoBack, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Settings } from 'lucide-react'
-import { PRIMARY_NAV_ITEMS } from '@/components/layout/navItems'
+import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { useTimers } from '@/contexts/timers-context'
@@ -42,22 +42,7 @@ export function AppHeader() {
           <span className="font-serif text-lg font-semibold tracking-tight">Devo</span>
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden items-center gap-1 rounded-lg bg-muted p-1 sm:flex">
-          {PRIMARY_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              onClick={() => hapticTap()}
-              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors"
-              activeProps={{ className: 'bg-background text-foreground shadow-xs' }}
-              inactiveProps={{ className: 'text-muted-foreground hover:text-foreground' }}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </Link>
-          ))}
-        </nav>
+        <PrimaryNavTabs variant="header" />
 
         <Button
           variant={isSettings ? 'secondary' : 'ghost'}

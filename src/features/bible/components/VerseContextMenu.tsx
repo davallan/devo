@@ -82,7 +82,7 @@ export function VerseContextMenu({
         createPortal(
           <div
             role="status"
-            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background shadow-xl ring-1 ring-black/10 dark:ring-white/15 sm:bottom-6"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background shadow-xl ring-1 ring-black/10 dark:ring-white/15 sm:bottom-6"
           >
             <span className="whitespace-nowrap">
               Tap end verse (from <strong className="font-semibold">{rangeAnchor.reference}</strong>)
@@ -102,7 +102,7 @@ export function VerseContextMenu({
         createPortal(
           <div
             role="status"
-            className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
           >
             <Check className="h-3.5 w-3.5 text-primary" />
             <span>Added {addedFeedback} to today’s reflection</span>
