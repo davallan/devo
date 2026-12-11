@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ArrowRight, CheckCircle2, Moon, Sun } from 'lucide-react'
+import { CheckCircle2, Moon, Sun } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent } from '@/components/ui/card'
 import type { ReadingSettings } from '@/contexts/preferences-context'
+import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
 import type { SpurgeonDayDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { cn } from '@/lib/utils'
@@ -91,23 +91,12 @@ export function DevotionalCard({
               ))}
             </div>
 
-            <div className="mt-6 flex justify-end border-t pt-4">
-              {nextPassage ? (
-                <Button onClick={onNextPassage}>
-                  <span>Next: {nextPassage.reference}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  variant={isCurrentDone ? 'outline' : 'default'}
-                  disabled={isCurrentDone}
-                  onClick={onCompleteToday}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {isCurrentDone ? 'Today’s Reading Complete' : 'Complete Today’s Reading'}
-                </Button>
-              )}
-            </div>
+            <PassageFooterAction
+              nextPassage={nextPassage}
+              isCurrentDone={isCurrentDone}
+              onNextPassage={onNextPassage}
+              onCompleteToday={onCompleteToday}
+            />
           </div>
         )}
       </CardContent>

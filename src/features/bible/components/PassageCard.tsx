@@ -1,12 +1,13 @@
 import type React from 'react'
 import { useMemo } from 'react'
-import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
+import { CheckCircle2, RefreshCw } from 'lucide-react'
 import { EsvApiKeyForm } from '@/components/shared/EsvApiKeyForm'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { ReadingSettings } from '@/contexts/preferences-context'
+import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
 import type { EsvPassageResult } from '@/features/bible/lib/esvApi'
 import { cn } from '@/lib/utils'
@@ -111,23 +112,12 @@ export function PassageCard({
               }}
             />
 
-            <div className="mt-6 flex justify-end border-t pt-4">
-              {nextPassage ? (
-                <Button onClick={onNextPassage}>
-                  <span>Next: {nextPassage.reference}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  variant={isCurrentDone ? 'outline' : 'default'}
-                  disabled={isCurrentDone}
-                  onClick={onCompleteToday}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {isCurrentDone ? 'Today’s Reading Complete' : 'Complete Today’s Reading'}
-                </Button>
-              )}
-            </div>
+            <PassageFooterAction
+              nextPassage={nextPassage}
+              isCurrentDone={isCurrentDone}
+              onNextPassage={onNextPassage}
+              onCompleteToday={onCompleteToday}
+            />
           </div>
         ) : null}
       </CardContent>

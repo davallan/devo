@@ -34,7 +34,7 @@ export function OnboardingReadyPage() {
               <span className="font-medium">{selectedPlan.name}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Daily Devotional</span>
+              <span className="text-muted-foreground">Devotional</span>
               <span className="font-medium">
                 {readingSettings.showSpurgeonDevotional ? 'Morning & Evening' : 'Off'}
               </span>
