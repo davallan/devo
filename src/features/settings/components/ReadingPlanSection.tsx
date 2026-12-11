@@ -40,7 +40,7 @@ export function ReadingPlanSection() {
         </div>
 
         <div className="space-y-2.5 pt-5">
-          <span className="block text-sm font-medium leading-none">Daily Bonus Reading</span>
+          <span className="block text-sm font-medium leading-none">Daily Devotional</span>
           <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer">
             <div className="space-y-0.5">
               <span className="block text-sm font-medium">Spurgeon’s Morning &amp; Evening</span>
