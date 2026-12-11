@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -26,7 +26,7 @@ function readVisualViewport(): ViewportRect {
     top: vv.offsetTop,
     left: vv.offsetLeft,
     width: vv.width,
-    height: vv.height,
+    height: Math.min(vv.height, window.innerHeight || vv.height),
   }
 }
 
@@ -75,46 +75,71 @@ export function AdaptiveForm({
 
   const formRef = useRef<HTMLFormElement | null>(null)
   const pendingFocusRef = useRef<PendingFocus | null>(null)
+  const expandTimerRef = useRef<number | null>(null)
+  const settleTimersRef = useRef<number[]>([])
 
   const isPortal = isMobile && portalOpen
+
+  const clearTimers = useCallback(() => {
+    if (expandTimerRef.current !== null) {
+      window.clearTimeout(expandTimerRef.current)
+      expandTimerRef.current = null
+    }
+    for (const id of settleTimersRef.current) {
+      window.clearTimeout(id)
+    }
+    settleTimersRef.current = []
+  }, [])
+
+  const updateViewport = useCallback(() => {
+    const next = readVisualViewport()
+    if (expandTimerRef.current !== null) {
+      window.clearTimeout(expandTimerRef.current)
+      expandTimerRef.current = null
+    }
+
+    setViewport((prev) => {
+      // Defer expanding downward when the keyboard closes so bottom buttons
+      // don't shift away from the user's finger before the click event fires.
+      if (next.height > prev.height + 50) {
+        expandTimerRef.current = window.setTimeout(() => {
+          expandTimerRef.current = null
+          setViewport(readVisualViewport())
+        }, 120)
+        return prev
+      }
+      if (
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.width === next.width &&
+        prev.height === next.height
+      ) {
+        return prev
+      }
+      return next
+    })
+  }, [])
+
+  const scheduleViewportSync = useCallback(() => {
+    updateViewport()
+    for (const id of settleTimersRef.current) {
+      window.clearTimeout(id)
+    }
+    settleTimersRef.current = [50, 150, 350, 600].map((delay) =>
+      window.setTimeout(updateViewport, delay),
+    )
+  }, [updateViewport])
 
   // Track visualViewport dimensions while portal is open (adapts to soft keyboard height)
   useEffect(() => {
     if (!isPortal) return
 
-    let expandTimer: number | null = null
-    let settleTimer: number | null = null
-
-    const updateViewport = () => {
-      const next = readVisualViewport()
-      if (expandTimer !== null) {
-        window.clearTimeout(expandTimer)
-        expandTimer = null
+    const rafId = window.requestAnimationFrame(() => {
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0)
       }
-
-      setViewport((prev) => {
-        // Defer expanding downward when the keyboard closes so bottom buttons
-        // don't shift away from the user's finger before the click event fires.
-        if (next.height > prev.height + 50) {
-          expandTimer = window.setTimeout(() => {
-            expandTimer = null
-            setViewport(readVisualViewport())
-          }, 120)
-          return prev
-        }
-        return next
-      })
-    }
-
-    const scheduleViewportSync = () => {
-      updateViewport()
-      if (settleTimer !== null) window.clearTimeout(settleTimer)
-      // Some mobile browsers animate the soft keyboard without firing a final resize tick
-      settleTimer = window.setTimeout(() => {
-        settleTimer = null
-        updateViewport()
-      }, 250)
-    }
+      scheduleViewportSync()
+    })
 
     const vv = window.visualViewport
     vv?.addEventListener('resize', updateViewport)
@@ -122,6 +147,7 @@ export function AdaptiveForm({
     window.addEventListener('resize', updateViewport)
     window.addEventListener('orientationchange', scheduleViewportSync)
     document.addEventListener('focusin', scheduleViewportSync)
+    document.addEventListener('focusout', scheduleViewportSync)
 
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -135,17 +161,18 @@ export function AdaptiveForm({
     window.addEventListener('keydown', onKeyDown)
 
     return () => {
-      if (expandTimer !== null) window.clearTimeout(expandTimer)
-      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      window.cancelAnimationFrame(rafId)
+      clearTimers()
       vv?.removeEventListener('resize', updateViewport)
       vv?.removeEventListener('scroll', updateViewport)
       window.removeEventListener('resize', updateViewport)
       window.removeEventListener('orientationchange', scheduleViewportSync)
       document.removeEventListener('focusin', scheduleViewportSync)
+      document.removeEventListener('focusout', scheduleViewportSync)
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = prevOverflow
     }
-  }, [isPortal, onPortalClose])
+  }, [isPortal, onPortalClose, clearTimers, scheduleViewportSync, updateViewport])
 
   // Restore focus & selection synchronously when transitioning inline -> portal
   useLayoutEffect(() => {
@@ -175,7 +202,12 @@ export function AdaptiveForm({
 
   const handleFocusCapture = (e: React.FocusEvent<HTMLFormElement>) => {
     onFocusCapture?.(e)
-    if (!isMobile || portalOpen) return
+    if (!isMobile) return
+
+    if (portalOpen) {
+      scheduleViewportSync()
+      return
+    }
 
     const target = e.target
     if (
@@ -250,7 +282,7 @@ export function AdaptiveForm({
         width: `${viewport.width}px`,
         height: `${viewport.height}px`,
       }}
-      className="fixed z-50 flex flex-col bg-background px-3 pt-safe pb-3"
+      className="fixed z-50 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3"
     >
       <div className="shrink-0 pt-4">
         <PageHeader
