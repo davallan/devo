@@ -103,7 +103,13 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
           activeProps={{ className: 'text-foreground' }}
           inactiveProps={{ className: 'text-muted-foreground hover:text-foreground' }}
         >
-          <Icon className={cn('shrink-0', isFloating ? 'h-4 w-4' : 'h-3.5 w-3.5')} />
+          <Icon
+            className={cn(
+              'shrink-0 transition-colors',
+              isFloating ? 'h-4 w-4' : 'h-3.5 w-3.5',
+              index === activeIndex && 'text-primary',
+            )}
+          />
           <span>{label}</span>
         </Link>
       ))}

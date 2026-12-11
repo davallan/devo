@@ -47,10 +47,16 @@ export function AppHeader() {
         <Button
           variant={isSettings ? 'secondary' : 'ghost'}
           size="icon"
+          className="group"
           onClick={handleSettingsToggle}
           aria-label={isSettings ? 'Close settings' : 'Open settings'}
         >
-          <Settings className="h-5 w-5" />
+          <Settings
+            className={cn(
+              'h-5 w-5 transition-opacity',
+              isSettings ? 'opacity-100' : 'opacity-65 group-hover:opacity-100',
+            )}
+          />
         </Button>
       </div>
 
