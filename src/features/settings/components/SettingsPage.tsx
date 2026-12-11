@@ -1,5 +1,5 @@
-import { useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { Sparkles } from 'lucide-react'
+import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
+import { ChevronRight, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -55,6 +55,16 @@ export function SettingsPage() {
           </Button>
         </CardContent>
       </Card>
+
+      <div className="flex justify-center pt-1">
+        <Link
+          to="/copyright"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <span>Copyright &amp; Scripture Attribution</span>
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
     </div>
   )
 }

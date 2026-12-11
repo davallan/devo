@@ -18,6 +18,7 @@ import { PrayerFormPage } from '@/features/prayers/components/PrayerFormPage'
 import { PrayerListPage } from '@/features/prayers/components/PrayerListPage'
 import { ReflectFormPage } from '@/features/reflect/components/ReflectFormPage'
 import { ReflectJournalPage } from '@/features/reflect/components/ReflectJournalPage'
+import { CopyrightPage } from '@/features/settings/components/CopyrightPage'
 import { SettingsPage } from '@/features/settings/components/SettingsPage'
 import { isValidDateKey } from '@/lib/date'
 import { queryClient } from '@/lib/queryClient'
@@ -104,6 +105,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 })
 
+const copyrightRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/copyright',
+  component: CopyrightPage,
+})
+
 const onboardingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/onboarding',
@@ -156,6 +163,7 @@ const routeTree = rootRoute.addChildren([
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,
+  copyrightRoute,
   onboardingRoute.addChildren([
     onboardingIndexRoute,
     onboardingWelcomeRoute,
