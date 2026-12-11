@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
@@ -8,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { usePreferences } from '@/contexts/preferences-context'
 import { PrayerCardStack } from '@/features/prayers/components/PrayerCardStack'
-import { PrayerComposer } from '@/features/prayers/components/PrayerComposer'
 import { PrayerListItem } from '@/features/prayers/components/PrayerListItem'
 import { usePrayerReorder } from '@/features/prayers/hooks/usePrayerReorder'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
@@ -17,9 +15,7 @@ import { hapticTap } from '@/lib/haptics'
 export function PrayerListPage() {
   const { readingSettings, updateReadingSettings } = usePreferences()
   const viewMode = readingSettings.prayerViewMode
-  const { prayers, loading, addPrayer, updatePrayer, deletePrayer, reorderPrayers } = usePrayers()
-  const [composing, setComposing] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const { prayers, loading, reorderPrayers } = usePrayers()
 
   const {
     draggingId,
@@ -39,32 +35,20 @@ export function PrayerListPage() {
             <ViewModeToggle
               value={viewMode}
               onChange={(prayerViewMode) => {
-                if (prayerViewMode === 'stack') setComposing(false)
                 void updateReadingSettings({ prayerViewMode })
               }}
             />
-            {!composing && viewMode === 'list' && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  hapticTap()
-                  setComposing(true)
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Add Prayer
+            {viewMode === 'list' && (
+              <Button size="sm" asChild onClick={() => hapticTap()}>
+                <Link to="/pray/new">
+                  <Plus className="h-4 w-4" />
+                  Add Prayer
+                </Link>
               </Button>
             )}
           </>
         }
       />
-
-      {composing && (
-        <PrayerComposer
-          onSave={addPrayer}
-          onCancel={() => setComposing(false)}
-        />
-      )}
 
       <Link
         to="/pray/lords-prayer"
@@ -85,7 +69,7 @@ export function PrayerListPage() {
       {loading ? (
         <LoadingSpinner />
       ) : viewMode === 'stack' ? (
-        <PrayerCardStack prayers={displayed} onAddPrayer={addPrayer} />
+        <PrayerCardStack prayers={displayed} />
       ) : displayed.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -103,15 +87,8 @@ export function PrayerListPage() {
                 item={item}
                 showDragHandle={displayed.length > 1}
                 isDragging={draggingId === item.id}
-                isEditing={editingId === item.id}
+                hideBody={draggingId !== null}
                 setRowRef={(el) => setRowRef(item.id, el)}
-                onStartEdit={() => setEditingId(item.id)}
-                onCancelEdit={() => setEditingId(null)}
-                onSaveEdit={async (id, nextTitle, nextBody) => {
-                  await updatePrayer(id, nextTitle, nextBody)
-                  setEditingId(null)
-                }}
-                onDelete={deletePrayer}
                 onDragPointerDown={(e) => handleDragHandlePointerDown(e, item.id)}
                 onDragPointerMove={handleDragHandlePointerMove}
                 onDragPointerEnd={handleDragHandlePointerEnd}

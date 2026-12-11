@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 
@@ -38,6 +39,8 @@ interface PendingFocus {
 interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElement>, 'title' | 'children'> {
   /** Heading displayed at the top of the mobile portal */
   title?: string
+  /** Optional subtitle displayed beneath the mobile portal heading */
+  subtitle?: string
   /** Open in portal immediately on mobile (e.g. when triggered by an Add/Edit button) */
   defaultPortalOpen?: boolean
   /** Called when the mobile portal is dismissed via close button or Escape */
@@ -53,6 +56,7 @@ interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElemen
  */
 export function AdaptiveForm({
   title,
+  subtitle,
   defaultPortalOpen = false,
   onPortalClose,
   children,
@@ -230,15 +234,18 @@ export function AdaptiveForm({
         width: `${viewport.width}px`,
         height: `${viewport.height}px`,
       }}
-      className="fixed z-50 flex flex-col bg-background px-4 pt-safe pb-3"
+      className="fixed z-50 flex flex-col bg-background px-3 pt-safe pb-3"
     >
-      <div className="flex h-11 shrink-0 items-center border-b pb-2 pt-2">
-        <span className="font-serif text-base font-semibold tracking-tight">
-          {title ?? 'Edit'}
-        </span>
+      <div className="shrink-0 pt-4">
+        <PageHeader
+          title={title ?? 'Edit'}
+          subtitle={subtitle}
+          onBack={closePortal}
+          backLabel="Back"
+        />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col pt-3">{formElement}</div>
+      <div className="flex min-h-0 flex-1 flex-col pt-4">{formElement}</div>
     </div>,
     document.body,
   )

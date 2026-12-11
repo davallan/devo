@@ -9,7 +9,9 @@ import {
 import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
 import { LordsPrayerPage } from '@/features/prayers/components/LordsPrayerPage'
+import { PrayerFormPage } from '@/features/prayers/components/PrayerFormPage'
 import { PrayerListPage } from '@/features/prayers/components/PrayerListPage'
+import { ReflectFormPage } from '@/features/reflect/components/ReflectFormPage'
 import { ReflectJournalPage } from '@/features/reflect/components/ReflectJournalPage'
 import { SettingsPage } from '@/features/settings/components/SettingsPage'
 import { isValidDateKey } from '@/lib/date'
@@ -37,13 +39,28 @@ const readRoute = createRoute({
   component: BibleReaderPage,
 })
 
+const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
+  date: isValidDateKey(search.date) ? search.date : undefined,
+})
+
 const reflectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reflect',
-  validateSearch: (search: Record<string, unknown>): { date?: string } => ({
-    date: isValidDateKey(search.date) ? search.date : undefined,
-  }),
+  component: Outlet,
+})
+
+const reflectIndexRoute = createRoute({
+  getParentRoute: () => reflectRoute,
+  path: '/',
+  validateSearch: validateReflectSearch,
   component: ReflectJournalPage,
+})
+
+const reflectEditRoute = createRoute({
+  getParentRoute: () => reflectRoute,
+  path: 'edit',
+  validateSearch: validateReflectSearch,
+  component: ReflectFormPage,
 })
 
 const prayRoute = createRoute({
@@ -56,6 +73,18 @@ const prayIndexRoute = createRoute({
   getParentRoute: () => prayRoute,
   path: '/',
   component: PrayerListPage,
+})
+
+const prayNewRoute = createRoute({
+  getParentRoute: () => prayRoute,
+  path: 'new',
+  component: PrayerFormPage,
+})
+
+const prayEditRoute = createRoute({
+  getParentRoute: () => prayRoute,
+  path: '$prayerId/edit',
+  component: PrayerFormPage,
 })
 
 const lordsPrayerRoute = createRoute({
@@ -81,8 +110,8 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
-  reflectRoute,
-  prayRoute.addChildren([prayIndexRoute, lordsPrayerRoute]),
+  reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
+  prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,
   catchAllRoute,
 ])

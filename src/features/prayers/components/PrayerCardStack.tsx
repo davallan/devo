@@ -1,45 +1,22 @@
-import { useRef, useState } from 'react'
-import { Loader2, Plus, RotateCcw } from 'lucide-react'
-import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
+import { Link } from '@tanstack/react-router'
+import { Plus, RotateCcw } from 'lucide-react'
 import { CardStack } from '@/components/shared/CardStack'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { StackCardLayout } from '@/components/shared/StackCardLayout'
 import { Button } from '@/components/ui/button'
-import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
 import type { PrayerItem } from '@/features/prayers/hooks/usePrayers'
 import { formatShortDate } from '@/lib/date'
-import { hapticSuccess } from '@/lib/haptics'
+import { hapticTap } from '@/lib/haptics'
 
 interface PrayerCardStackProps {
   prayers: PrayerItem[]
-  onAddPrayer: (title: string, body: string) => Promise<void>
 }
 
 type StackEntry =
   | { type: 'prayer'; prayer: PrayerItem }
   | { type: 'prompt' }
 
-export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) {
-  const [newTitle, setNewTitle] = useState('')
-  const [newBody, setNewBody] = useState('')
-  const [savingNew, setSavingNew] = useState(false)
-  const closePortalRef = useRef<(() => void) | null>(null)
-
-  const handleCreateFromPrompt = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newTitle.trim()) return
-    setSavingNew(true)
-    hapticSuccess()
-    try {
-      await onAddPrayer(newTitle, newBody)
-      setNewTitle('')
-      setNewBody('')
-      closePortalRef.current?.()
-    } finally {
-      setSavingNew(false)
-    }
-  }
-
+export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
   const items: StackEntry[] = [
     ...prayers.map((prayer): StackEntry => ({ type: 'prayer', prayer })),
     { type: 'prompt' },
@@ -68,77 +45,44 @@ export function PrayerCardStack({ prayers, onAddPrayer }: PrayerCardStackProps) 
       renderCard={(entry, index, { resetToStart }) => {
         if (entry.type === 'prompt') {
           return (
-            <AdaptiveForm
-              title="New Prayer Request"
-              onSubmit={handleCreateFromPrompt}
-              className="flex min-h-0 flex-1 flex-col space-y-4"
-            >
-              {({ isPortal, closePortal }) => {
-                closePortalRef.current = closePortal
-                return (
-                  <>
-                    {!isPortal && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium uppercase tracking-wider text-primary">
-                            Add Prayer
-                          </span>
-                          {prayers.length > 0 && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs text-muted-foreground"
-                              onClick={resetToStart}
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Start over
-                            </Button>
-                          )}
-                        </div>
-                        <h3 className="font-serif text-lg font-semibold text-foreground">
-                          {prayers.length === 0
-                            ? 'Lift up your first prayer'
-                            : 'Add another prayer request'}
-                        </h3>
-                        <p className="text-xs text-muted-foreground">
-                          Write a new prayer to add it to your stack.
-                        </p>
-                      </div>
-                    )}
+            <div className="flex min-h-0 flex-1 flex-col justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium uppercase tracking-wider text-primary">
+                    Add Prayer
+                  </span>
+                  {prayers.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      onClick={resetToStart}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Start over
+                    </Button>
+                  )}
+                </div>
+                <h3 className="font-serif text-lg font-semibold text-foreground">
+                  {prayers.length === 0
+                    ? 'Lift up your first prayer'
+                    : 'Add another prayer request'}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Write a new prayer to add it to your stack.
+                </p>
+              </div>
 
-                    <PrayerFormFields
-                      title={newTitle}
-                      body={newBody}
-                      onTitleChange={setNewTitle}
-                      onBodyChange={setNewBody}
-                      layout="fillHeight"
-                      titleSize="xl"
-                    />
-
-                    <div className="flex shrink-0 justify-end gap-2">
-                      {isPortal && (
-                        <Button type="button" variant="ghost" size="sm" onClick={closePortal}>
-                          Cancel
-                        </Button>
-                      )}
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={savingNew || !newTitle.trim()}
-                      >
-                        {savingNew ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Plus className="h-3.5 w-3.5" />
-                        )}
-                        Add Prayer
-                      </Button>
-                    </div>
-                  </>
-                )
-              }}
-            </AdaptiveForm>
+              <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+                <Button asChild onClick={() => hapticTap()}>
+                  <Link to="/pray/new">
+                    <Plus className="h-4 w-4" />
+                    Add Prayer
+                  </Link>
+                </Button>
+              </div>
+            </div>
           )
         }
 

@@ -1,0 +1,173 @@
+import { useState } from 'react'
+import { useNavigate, useParams } from '@tanstack/react-router'
+import { Loader2, Plus, Save } from 'lucide-react'
+import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
+import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
+import { usePrayers } from '@/features/prayers/hooks/usePrayers'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
+
+interface PrayerFormContentProps {
+  isEdit: boolean
+  initialTitle: string
+  initialBody: string
+  onSave: (title: string, body: string) => Promise<void>
+  onDelete?: () => Promise<void>
+  onCancel: () => void
+}
+
+function PrayerFormContent({
+  isEdit,
+  initialTitle,
+  initialBody,
+  onSave,
+  onDelete,
+  onCancel,
+}: PrayerFormContentProps) {
+  const [title, setTitle] = useState(initialTitle)
+  const [body, setBody] = useState(initialBody)
+  const [saving, setSaving] = useState(false)
+
+  const pageTitle = isEdit ? 'Edit Prayer' : 'New Prayer'
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || saving) return
+    setSaving(true)
+    hapticSuccess()
+    try {
+      await onSave(title, body)
+      onCancel()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-4 sm:p-5">
+        <AdaptiveForm
+          title={pageTitle}
+          defaultPortalOpen
+          onPortalClose={onCancel}
+          onSubmit={handleSubmit}
+          className="space-y-3"
+        >
+          {({ isPortal }) => (
+            <>
+              <PrayerFormFields
+                title={title}
+                body={body}
+                onTitleChange={setTitle}
+                onBodyChange={setBody}
+                autoFocusTitle
+                layout={isPortal ? 'fillHeight' : 'autoGrow'}
+                rows={5}
+              />
+
+              <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
+                <div>
+                  {isEdit && onDelete && (
+                    <HoldToDeleteButton
+                      disabled={saving}
+                      ariaLabel="Hold for 3 seconds to delete prayer"
+                      onConfirm={async () => {
+                        await onDelete()
+                        onCancel()
+                      }}
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      onCancel()
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={saving || !title.trim()}>
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : isEdit ? (
+                      <Save className="h-3.5 w-3.5" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    {isEdit ? 'Save' : 'Save Prayer'}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </AdaptiveForm>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function PrayerFormPage() {
+  const navigate = useNavigate()
+  const { prayerId } = useParams({ strict: false })
+  const isEdit = Boolean(prayerId)
+  const { prayers, loading, addPrayer, updatePrayer, deletePrayer } = usePrayers()
+
+  const goBack = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+    void navigate({ to: '/pray' })
+  }
+
+  const existingPrayer = isEdit ? prayers.find((p) => p.id === prayerId) : undefined
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={isEdit ? 'Edit Prayer' : 'New Prayer'}
+        onBack={goBack}
+        backLabel="Back to prayers"
+      />
+
+      {isEdit && loading ? (
+        <LoadingSpinner />
+      ) : isEdit && !existingPrayer ? (
+        <Card>
+          <CardContent className="space-y-3 py-10 text-center">
+            <p className="text-sm text-muted-foreground">This prayer could not be found.</p>
+            <Button variant="outline" size="sm" onClick={goBack}>
+              Back to Prayers
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <PrayerFormContent
+          key={existingPrayer?.id ?? 'new'}
+          isEdit={isEdit}
+          initialTitle={existingPrayer?.title ?? ''}
+          initialBody={existingPrayer?.body ?? ''}
+          onSave={async (title, body) => {
+            if (isEdit && existingPrayer) {
+              await updatePrayer(existingPrayer.id, title, body)
+            } else {
+              await addPrayer(title, body)
+            }
+          }}
+          onDelete={
+            isEdit && existingPrayer ? () => deletePrayer(existingPrayer.id) : undefined
+          }
+          onCancel={goBack}
+        />
+      )}
+    </div>
+  )
+}
