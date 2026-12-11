@@ -46,7 +46,7 @@ function resolveTimerTab(pathname: string): TimerTab | null {
 
 export function TimersProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading, isFirebaseConfigured } = useAuth()
-  const { timerGoalMinutes, goalSeconds } = usePreferences()
+  const { goalSeconds } = usePreferences()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const dateKey = useTodayDateKey()
 
@@ -120,7 +120,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       if (currentTodayKey !== dateKey) return
 
       const prevVal = timersRef.current[activeTimerTab]
-      const targetSeconds = timerGoalMinutes * 60
+      const targetSeconds = goalSeconds
       if (prevVal >= targetSeconds) return
 
       const nextVal = Math.min(targetSeconds, prevVal + 1)
@@ -153,7 +153,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval)
       void syncToFirestore(dateKey, timersRef.current)
     }
-  }, [activeTimerTab, dateKey, isTimerActive, scopeKey, syncToFirestore, timerGoalMinutes])
+  }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore])
 
   const resetTodayTimers = async () => {
     const todayKey = getTodayDateKey()

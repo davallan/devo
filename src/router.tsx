@@ -8,6 +8,11 @@ import {
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
+import { OnboardingLayout } from '@/features/onboarding/components/OnboardingLayout'
+import { OnboardingPlanPage } from '@/features/onboarding/components/OnboardingPlanPage'
+import { OnboardingPracticePage } from '@/features/onboarding/components/OnboardingPracticePage'
+import { OnboardingReadyPage } from '@/features/onboarding/components/OnboardingReadyPage'
+import { OnboardingWelcomePage } from '@/features/onboarding/components/OnboardingWelcomePage'
 import { LordsPrayerPage } from '@/features/prayers/components/LordsPrayerPage'
 import { PrayerFormPage } from '@/features/prayers/components/PrayerFormPage'
 import { PrayerListPage } from '@/features/prayers/components/PrayerListPage'
@@ -99,6 +104,44 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 })
 
+const onboardingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/onboarding',
+  component: OnboardingLayout,
+})
+
+const onboardingIndexRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/onboarding/welcome' })
+  },
+})
+
+const onboardingWelcomeRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'welcome',
+  component: OnboardingWelcomePage,
+})
+
+const onboardingPlanRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'plan',
+  component: OnboardingPlanPage,
+})
+
+const onboardingPracticeRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'practice',
+  component: OnboardingPracticePage,
+})
+
+const onboardingReadyRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'ready',
+  component: OnboardingReadyPage,
+})
+
 const catchAllRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '$',
@@ -113,6 +156,13 @@ const routeTree = rootRoute.addChildren([
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,
+  onboardingRoute.addChildren([
+    onboardingIndexRoute,
+    onboardingWelcomeRoute,
+    onboardingPlanRoute,
+    onboardingPracticeRoute,
+    onboardingReadyRoute,
+  ]),
   catchAllRoute,
 ])
 

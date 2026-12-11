@@ -358,7 +358,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         updateReadingSettings,
         timerGoalMinutes,
         setTimerGoalMinutes,
-        goalSeconds: timerGoalMinutes * 60,
+        goalSeconds: Math.round((timerGoalMinutes * 60) / 3),
       }}
     >
       {children}

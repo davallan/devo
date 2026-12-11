@@ -1,36 +1,15 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { ColorPaletteSelector, ThemeSelector } from '@/components/shared/PreferenceControls'
 import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   usePreferences,
-  type ColorTheme,
   type ReadingFontFamily,
   type ReadingFontSize,
   type ReadingLineSpacing,
-  type ThemeMode,
 } from '@/contexts/preferences-context'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
-
-const THEME_OPTIONS: ReadonlyArray<ButtonGroupOption<ThemeMode>> = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
-]
-
-const COLOR_PALETTES: ReadonlyArray<{
-  id: ColorTheme
-  label: string
-  bg: string
-  accent: string
-}> = [
-  { id: 'parchment', label: 'Parchment', bg: '#FAF8F5', accent: '#7C5338' },
-  { id: 'sepia', label: 'Sepia', bg: '#F4ECD8', accent: '#6B4423' },
-  { id: 'sage', label: 'Sage', bg: '#F4F7F4', accent: '#3B6248' },
-  { id: 'slate', label: 'Slate', bg: '#F5F7FA', accent: '#36537A' },
-  { id: 'midnight', label: 'Midnight', bg: '#000000', accent: '#9BB5E0' },
-]
 
 const FONT_FAMILIES: ReadonlyArray<{
   id: ReadingFontFamily
@@ -101,7 +80,7 @@ function ToggleRow({
 }
 
 export function AppearanceSection() {
-  const { theme, setTheme, readingSettings, updateReadingSettings } = usePreferences()
+  const { readingSettings, updateReadingSettings } = usePreferences()
 
   return (
     <Card>
@@ -112,47 +91,8 @@ export function AppearanceSection() {
       <CardContent className="divide-y divide-border">
         {/* Color Scheme */}
         <div className="space-y-5 pb-5">
-          <ButtonGroup
-            label="Theme"
-            options={THEME_OPTIONS}
-            value={theme}
-            onChange={setTheme}
-            columns={3}
-          />
-
-          <div className="space-y-2.5">
-            <span className="block text-sm font-medium leading-none">Color Palette</span>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {COLOR_PALETTES.map(({ id, label, bg, accent }) => {
-                const selected = readingSettings.colorTheme === id
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      hapticTap()
-                      void updateReadingSettings({ colorTheme: id })
-                    }}
-                    className={cn(
-                      'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
-                      selected
-                        ? 'border-primary bg-primary/10 text-foreground'
-                        : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    <span
-                      className="flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/15"
-                      aria-hidden="true"
-                    >
-                      <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
-                      <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
-                    </span>
-                    <span>{label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          <ThemeSelector />
+          <ColorPaletteSelector />
         </div>
 
         {/* Passage Typography & Display */}

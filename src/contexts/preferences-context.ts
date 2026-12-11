@@ -30,8 +30,8 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showSpurgeonDevotional: false,
 }
 
-export const DEFAULT_TIMER_GOAL_MINUTES = 5
-export const TIMER_GOAL_OPTIONS = [5, 10, 15, 20] as const
+export const DEFAULT_TIMER_GOAL_MINUTES = 15
+export const TIMER_GOAL_OPTIONS = [15, 30, 45, 60] as const
 
 export interface PreferencesContextValue {
   theme: ThemeMode

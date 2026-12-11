@@ -1,8 +1,7 @@
 import { CheckCircle2, RotateCcw } from 'lucide-react'
+import { DailyGoalSelector } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
-import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { TIMER_GOAL_OPTIONS, usePreferences } from '@/contexts/preferences-context'
 import { useTimers } from '@/contexts/timers-context'
 import { hapticSuccess } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -13,11 +12,6 @@ function formatTimer(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
-const GOAL_OPTIONS: ReadonlyArray<ButtonGroupOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
-  value: mins,
-  label: `${mins} min`,
-}))
-
 const TIMER_LABELS = [
   { id: 'read', label: 'Read' },
   { id: 'reflect', label: 'Reflect' },
@@ -25,7 +19,6 @@ const TIMER_LABELS = [
 ] as const
 
 export function DailyPracticeSection() {
-  const { timerGoalMinutes, setTimerGoalMinutes } = usePreferences()
   const { timers, goalSeconds, resetTodayTimers } = useTimers()
 
   return (
@@ -35,13 +28,7 @@ export function DailyPracticeSection() {
         <CardDescription>Configure your daily goal length and track tab timers.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <ButtonGroup
-          label="Daily Goal Length"
-          options={GOAL_OPTIONS}
-          value={timerGoalMinutes}
-          onChange={(mins) => void setTimerGoalMinutes(mins)}
-          columns={4}
-        />
+        <DailyGoalSelector />
 
         <div className="grid grid-cols-3 gap-2 text-center">
           {TIMER_LABELS.map(({ id, label }) => {
