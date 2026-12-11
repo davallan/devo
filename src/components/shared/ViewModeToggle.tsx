@@ -9,36 +9,25 @@ interface ViewModeToggleProps {
 }
 
 export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
+  const nextMode: PrayerViewMode = value === 'list' ? 'stack' : 'list'
+  const isNextStack = nextMode === 'stack'
+  const Icon = isNextStack ? Layers : List
+  const label = isNextStack ? 'Switch to card stack view' : 'Switch to list view'
+
   return (
-    <div className="inline-flex shrink-0 rounded-lg border bg-muted/50 p-0.5">
-      <Button
-        type="button"
-        variant={value === 'list' ? 'secondary' : 'ghost'}
-        size="icon"
-        className="h-7 w-7"
-        onClick={() => {
-          hapticTap()
-          onChange('list')
-        }}
-        aria-label="List view"
-        title="List view"
-      >
-        <List className="h-3.5 w-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant={value === 'stack' ? 'secondary' : 'ghost'}
-        size="icon"
-        className="h-7 w-7"
-        onClick={() => {
-          hapticTap()
-          onChange('stack')
-        }}
-        aria-label="Card stack view"
-        title="Card stack view"
-      >
-        <Layers className="h-3.5 w-3.5" />
-      </Button>
-    </div>
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      className="h-8 w-8 shrink-0"
+      onClick={() => {
+        hapticTap()
+        onChange(nextMode)
+      }}
+      aria-label={label}
+      title={label}
+    >
+      <Icon className="h-4 w-4" />
+    </Button>
   )
 }

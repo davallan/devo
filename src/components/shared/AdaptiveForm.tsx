@@ -83,6 +83,7 @@ export function AdaptiveForm({
     if (!isPortal) return
 
     let expandTimer: number | null = null
+    let settleTimer: number | null = null
 
     const updateViewport = () => {
       const next = readVisualViewport()
@@ -105,10 +106,22 @@ export function AdaptiveForm({
       })
     }
 
+    const scheduleViewportSync = () => {
+      updateViewport()
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      // Some mobile browsers animate the soft keyboard without firing a final resize tick
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null
+        updateViewport()
+      }, 250)
+    }
+
     const vv = window.visualViewport
     vv?.addEventListener('resize', updateViewport)
     vv?.addEventListener('scroll', updateViewport)
     window.addEventListener('resize', updateViewport)
+    window.addEventListener('orientationchange', scheduleViewportSync)
+    document.addEventListener('focusin', scheduleViewportSync)
 
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -123,9 +136,12 @@ export function AdaptiveForm({
 
     return () => {
       if (expandTimer !== null) window.clearTimeout(expandTimer)
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
       vv?.removeEventListener('resize', updateViewport)
       vv?.removeEventListener('scroll', updateViewport)
       window.removeEventListener('resize', updateViewport)
+      window.removeEventListener('orientationchange', scheduleViewportSync)
+      document.removeEventListener('focusin', scheduleViewportSync)
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = prevOverflow
     }
