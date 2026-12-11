@@ -302,6 +302,29 @@
   margin-bottom: 0.875rem;
 }
 
+.esv-size-sm,
+.esv-size-sm p {
+  font-size: 0.8125rem;
+}
+.esv-size-base,
+.esv-size-base p {
+  font-size: 0.9375rem;
+}
+.esv-size-lg,
+.esv-size-lg p {
+  font-size: 1.0625rem;
+}
+
+.esv-spacing-compact p {
+  line-height: 1.45;
+}
+.esv-spacing-normal p {
+  line-height: 1.75;
+}
+.esv-spacing-relaxed p {
+  line-height: 2.05;
+}
+
 .esv-hide-verses .verse-num,
 .esv-hide-verses .chapter-num {
   display: none;
@@ -437,32 +460,6 @@
 }
 .prayer-markdown strong {
   font-weight: 600;
-}
-
-.esv-size-sm,
-.esv-size-sm p {
-  font-size: 0.8125rem;
-}
-.esv-size-base,
-.esv-size-base p {
-  font-size: 0.9375rem;
-}
-.esv-size-lg,
-.esv-size-lg p {
-  font-size: 1.0625rem;
-}
-
-.esv-spacing-compact,
-.esv-spacing-compact p {
-  line-height: 1.45;
-}
-.esv-spacing-normal,
-.esv-spacing-normal p {
-  line-height: 1.75;
-}
-.esv-spacing-relaxed,
-.esv-spacing-relaxed p {
-  line-height: 2.05;
 }
 
 .prayer-markdown-compact p,

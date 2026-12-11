@@ -4,11 +4,9 @@ import { CardStack } from '@/components/shared/CardStack'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { StackCardLayout } from '@/components/shared/StackCardLayout'
 import { Button } from '@/components/ui/button'
-import { usePreferences } from '@/contexts/preferences-context'
 import type { PrayerItem } from '@/features/prayers/hooks/usePrayers'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 interface PrayerCardStackProps {
   prayers: PrayerItem[]
@@ -19,13 +17,6 @@ type StackEntry =
   | { type: 'prompt' }
 
 export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
-  const { readingSettings } = usePreferences()
-  const readingTextClass = cn(
-    'font-reading text-muted-foreground',
-    `esv-font-${readingSettings.fontFamily}`,
-    `esv-size-${readingSettings.fontSize}`,
-    `esv-spacing-${readingSettings.lineSpacing}`,
-  )
   const items: StackEntry[] = [
     ...prayers.map((prayer): StackEntry => ({ type: 'prayer', prayer })),
     { type: 'prompt' },
@@ -105,11 +96,13 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
             total={prayers.length}
           >
             {prayer.body ? (
-              <MarkdownContent className={readingTextClass}>
+              <MarkdownContent className="font-reading text-sm leading-relaxed text-muted-foreground">
                 {prayer.body}
               </MarkdownContent>
             ) : (
-              <p className={readingTextClass}>No additional notes.</p>
+              <p className="font-reading text-sm leading-relaxed text-muted-foreground">
+                No additional notes.
+              </p>
             )}
           </StackCardLayout>
         )
