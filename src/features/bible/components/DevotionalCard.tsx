@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { CheckCircle2, Moon, Sun } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Badge } from '@/components/ui/badge'
-import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent } from '@/components/ui/card'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
@@ -22,7 +22,7 @@ interface DevotionalCardProps {
 
 type DevotionalTime = 'am' | 'pm'
 
-const TIME_OPTIONS: ReadonlyArray<ButtonGroupOption<DevotionalTime>> = [
+const TIME_OPTIONS: ReadonlyArray<SegmentedControlOption<DevotionalTime>> = [
   { value: 'am', label: 'Morning', icon: Sun },
   { value: 'pm', label: 'Evening', icon: Moon },
 ]
@@ -66,11 +66,11 @@ export function DevotionalCard({
             </div>
 
             <div className="mb-5">
-              <ButtonGroup
+              <SegmentedControl
                 options={TIME_OPTIONS}
                 value={timeOfDay}
                 onChange={setTimeOfDay}
-                columns={2}
+                ariaLabel="Devotional time of day"
               />
             </div>
 

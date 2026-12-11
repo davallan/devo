@@ -1,7 +1,7 @@
 import { ColorPaletteSelector, ThemeSelector } from '@/components/shared/PreferenceControls'
-import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   usePreferences,
   type ReadingFontFamily,
@@ -38,14 +38,14 @@ const FONT_FAMILIES: ReadonlyArray<{
   },
 ]
 
-const FONT_SIZES: ReadonlyArray<ButtonGroupOption<ReadingFontSize>> = [
+const FONT_SIZES: ReadonlyArray<SegmentedControlOption<ReadingFontSize>> = [
   { value: 'sm', label: 'Small' },
   { value: 'base', label: 'Medium' },
   { value: 'lg', label: 'Large' },
   { value: 'xl', label: 'XL' },
 ]
 
-const LINE_SPACINGS: ReadonlyArray<ButtonGroupOption<ReadingLineSpacing>> = [
+const LINE_SPACINGS: ReadonlyArray<SegmentedControlOption<ReadingLineSpacing>> = [
   { value: 'compact', label: 'Compact' },
   { value: 'normal', label: 'Normal' },
   { value: 'relaxed', label: 'Relaxed' },
@@ -127,20 +127,18 @@ export function AppearanceSection() {
             </div>
           </div>
 
-          <ButtonGroup
+          <SegmentedControl
             label="Font Size"
             options={FONT_SIZES}
             value={readingSettings.fontSize}
             onChange={(fontSize) => void updateReadingSettings({ fontSize })}
-            columns={4}
           />
 
-          <ButtonGroup
+          <SegmentedControl
             label="Line Spacing"
             options={LINE_SPACINGS}
             value={readingSettings.lineSpacing}
             onChange={(lineSpacing) => void updateReadingSettings({ lineSpacing })}
-            columns={3}
           />
 
           <div className="space-y-2 pt-1">

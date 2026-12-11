@@ -1,0 +1,218 @@
+import type React from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
+
+export interface SegmentedControlOption<T extends string | number> {
+  value: T
+  label: React.ReactNode
+  icon?: React.ComponentType<{ className?: string }>
+  ariaLabel?: string
+}
+
+interface SegmentedControlOptionRenderCtx {
+  isActive: boolean
+  className: string
+  content: React.ReactNode
+}
+
+interface SegmentedControlProps<T extends string | number> {
+  options: ReadonlyArray<SegmentedControlOption<T>>
+  value: T | null
+  onChange?: (value: T) => void
+  label?: string
+  ariaLabel?: string
+  as?: 'div' | 'nav'
+  layout?: 'grid' | 'inline'
+  size?: 'sm' | 'md'
+  className?: string
+  pillClassName?: string
+  renderOption?: (
+    option: SegmentedControlOption<T>,
+    ctx: SegmentedControlOptionRenderCtx,
+  ) => React.ReactNode
+}
+
+interface IndicatorRect {
+  left: number
+  width: number
+  animate: boolean
+}
+
+/**
+ * Shared segmented control with a sliding active pill and accent-colored active icon.
+ * Powers primary navigation, devotional Morning/Evening selection, and settings toggles.
+ */
+export function SegmentedControl<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  ariaLabel,
+  as = 'div',
+  layout = 'grid',
+  size = 'sm',
+  className,
+  pillClassName,
+  renderOption,
+}: SegmentedControlProps<T>) {
+  const activeIndex = value === null ? -1 : options.findIndex((opt) => opt.value === value)
+  const containerRef = useRef<HTMLElement | null>(null)
+  const [indicator, setIndicator] = useState<IndicatorRect | null>(null)
+
+  useLayoutEffect(() => {
+    const containerEl = containerRef.current
+    if (!containerEl) return
+
+    const measure = (animateOnChange: boolean) => {
+      const activeEl =
+        activeIndex >= 0
+          ? (containerEl.children.item(activeIndex + 1) as HTMLElement | null)
+          : null
+      if (!activeEl || activeEl.offsetWidth === 0) return
+      const nextLeft = activeEl.offsetLeft
+      const nextWidth = activeEl.offsetWidth
+      setIndicator((prev) => {
+        if (prev && prev.left === nextLeft && prev.width === nextWidth) return prev
+        return {
+          left: nextLeft,
+          width: nextWidth,
+          animate: animateOnChange && prev !== null,
+        }
+      })
+    }
+
+    measure(true)
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => measure(false))
+    observer.observe(containerEl)
+    return () => observer.disconnect()
+  }, [activeIndex, options.length, layout, size])
+
+  const isInline = layout === 'inline'
+  const isMd = size === 'md'
+
+  const trackClassName = cn(
+    'relative items-center gap-1 rounded-lg bg-muted p-1',
+    isInline ? 'inline-flex' : 'grid',
+    className,
+  )
+
+  const trackStyle = isInline
+    ? undefined
+    : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }
+
+  const trackInner = (
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-y-1 left-0 bg-background shadow-xs motion-reduce:transition-none',
+          isMd ? 'rounded-lg' : 'rounded-md',
+          indicator?.animate && 'transition-[transform,width,opacity] duration-200 ease-out',
+          activeIndex >= 0 && indicator ? 'opacity-100' : 'opacity-0',
+          pillClassName,
+        )}
+        style={
+          indicator
+            ? {
+                width: `${indicator.width}px`,
+                transform: `translate3d(${indicator.left}px, 0, 0)`,
+              }
+            : undefined
+        }
+      />
+
+      {options.map((option, index) => {
+        const isActive = index === activeIndex
+        const Icon = option.icon
+
+        const itemClassName = cn(
+          'relative z-10 inline-flex items-center justify-center gap-1.5 font-medium transition-colors whitespace-nowrap',
+          isMd
+            ? 'rounded-lg px-3 py-2 text-sm'
+            : isInline
+              ? 'rounded-md px-3 py-1 text-sm'
+              : 'rounded-md px-2 py-1.5 text-xs sm:text-sm',
+          isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+        )
+
+        const content = (
+          <>
+            {Icon && (
+              <Icon
+                className={cn(
+                  'shrink-0 transition-colors',
+                  isMd ? 'h-4 w-4' : 'h-3.5 w-3.5',
+                  isActive && 'text-primary',
+                )}
+              />
+            )}
+            <span>{option.label}</span>
+          </>
+        )
+
+        if (renderOption) {
+          return renderOption(option, {
+            isActive,
+            className: itemClassName,
+            content,
+          })
+        }
+
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-label={option.ariaLabel}
+            onClick={() => {
+              hapticTap()
+              onChange?.(option.value)
+            }}
+            className={cn(itemClassName, 'cursor-pointer')}
+          >
+            {content}
+          </button>
+        )
+      })}
+    </>
+  )
+
+  const track =
+    as === 'nav' ? (
+      <nav
+        ref={(el) => {
+          containerRef.current = el
+        }}
+        aria-label={ariaLabel ?? label}
+        style={trackStyle}
+        className={trackClassName}
+      >
+        {trackInner}
+      </nav>
+    ) : (
+      <div
+        ref={(el) => {
+          containerRef.current = el
+        }}
+        role="tablist"
+        aria-label={ariaLabel ?? label}
+        style={trackStyle}
+        className={trackClassName}
+      >
+        {trackInner}
+      </div>
+    )
+
+  if (!label) return track
+
+  return (
+    <div className="space-y-2.5">
+      <span className="block text-sm font-medium leading-none">{label}</span>
+      {track}
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { ButtonGroup, type ButtonGroupOption } from '@/components/ui/button-group'
 import { Checkbox } from '@/components/ui/checkbox'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   TIMER_GOAL_OPTIONS,
   usePreferences,
@@ -11,7 +11,7 @@ import { READING_PLANS } from '@/features/bible/data/readingPlan'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-const THEME_OPTIONS: ReadonlyArray<ButtonGroupOption<ThemeMode>> = [
+const THEME_OPTIONS: ReadonlyArray<SegmentedControlOption<ThemeMode>> = [
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },
   { value: 'system', label: 'System', icon: Monitor },
@@ -30,7 +30,7 @@ const COLOR_PALETTES: ReadonlyArray<{
   { id: 'midnight', label: 'Midnight', bg: '#000000', accent: '#9BB5E0' },
 ]
 
-const GOAL_OPTIONS: ReadonlyArray<ButtonGroupOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
+const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
   value: mins,
   label: `${mins} min`,
 }))
@@ -98,12 +98,11 @@ export function ThemeSelector() {
   const { theme, setTheme } = usePreferences()
 
   return (
-    <ButtonGroup
+    <SegmentedControl
       label="Theme"
       options={THEME_OPTIONS}
       value={theme}
       onChange={setTheme}
-      columns={3}
     />
   )
 }
@@ -156,12 +155,11 @@ export function DailyGoalSelector() {
 
   return (
     <div className="space-y-2">
-      <ButtonGroup
+      <SegmentedControl
         label="Daily Goal Length"
         options={GOAL_OPTIONS}
         value={timerGoalMinutes}
         onChange={(mins) => void setTimerGoalMinutes(mins)}
-        columns={4}
       />
       <p className="text-xs text-muted-foreground">
         {timerGoalMinutes} min total ({perTabMinutes} min each for Read, Reflect, and Pray)
