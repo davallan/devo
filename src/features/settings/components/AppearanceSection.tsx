@@ -16,27 +16,27 @@ const FONT_FAMILIES: ReadonlyArray<{
   label: string
   previewFont: string
 }> = [
-  {
-    id: 'serif',
-    label: 'Classic Serif',
-    previewFont: '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
-  },
-  {
-    id: 'modern-serif',
-    label: 'Modern Serif',
-    previewFont: '"Literata", "Charter", Cambria, Georgia, serif',
-  },
-  {
-    id: 'sans',
-    label: 'Clean Sans',
-    previewFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  },
-  {
-    id: 'mono',
-    label: 'Monospace',
-    previewFont: 'ui-monospace, "SF Mono", Menlo, monospace',
-  },
-]
+    {
+      id: 'serif',
+      label: 'Classic Serif',
+      previewFont: '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
+    },
+    {
+      id: 'modern-serif',
+      label: 'Modern Serif',
+      previewFont: '"Literata", "Charter", Cambria, Georgia, serif',
+    },
+    {
+      id: 'sans',
+      label: 'Clean Sans',
+      previewFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    },
+    {
+      id: 'mono',
+      label: 'Monospace',
+      previewFont: 'ui-monospace, "SF Mono", Menlo, monospace',
+    },
+  ]
 
 const FONT_SIZES: ReadonlyArray<SegmentedControlOption<ReadingFontSize>> = [
   { value: 'sm', label: 'Small' },
@@ -142,13 +142,14 @@ export function AppearanceSection() {
 
           <div className="space-y-2 pt-1">
             <ToggleRow
-              label="Show Verse Numbers"
+              label="Verse Numbers"
+              description="Display chapter and verse numbers"
               checked={readingSettings.showVerseNumbers}
               onCheckedChange={(showVerseNumbers) => void updateReadingSettings({ showVerseNumbers })}
             />
             <ToggleRow
               label="Red Letters"
-              description="Highlights Words of Christ when present in passage markup"
+              description="Highlight the words of Christ"
               checked={readingSettings.redLetters}
               onCheckedChange={(redLetters) => void updateReadingSettings({ redLetters })}
             />
