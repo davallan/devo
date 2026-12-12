@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
@@ -6,19 +6,44 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/auth-context'
+import { cn } from '@/lib/utils'
+
+const HAS_VISITED_STORAGE_KEY = 'devo:has_visited'
+
+function getInitialAuthMode(): 'signin' | 'signup' {
+  if (typeof window === 'undefined') return 'signup'
+  try {
+    return window.localStorage.getItem(HAS_VISITED_STORAGE_KEY) === 'true' ? 'signin' : 'signup'
+  } catch {
+    return 'signup'
+  }
+}
 
 export function AuthScreen() {
   const navigate = useNavigate()
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
+  const [mode, setMode] = useState<'signin' | 'signup'>(getInitialAuthMode)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HAS_VISITED_STORAGE_KEY, 'true')
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (mode === 'signup' && password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
     setSubmitting(true)
     try {
       if (mode === 'signin') {
@@ -66,23 +91,42 @@ export function AuthScreen() {
         </CardHeader>
         <CardContent className="space-y-4">
           <form onSubmit={handleSubmit} className="space-y-3">
-            <Input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
-            <Input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            />
+            <div>
+              <Input
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                className="relative rounded-b-none border-b-0 focus-visible:z-10"
+              />
+              <Input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                className={cn(
+                  'relative focus-visible:z-10',
+                  mode === 'signup' ? 'rounded-none border-b-0' : 'rounded-t-none',
+                )}
+              />
+              {mode === 'signup' && (
+                <Input
+                  type="password"
+                  placeholder="Confirm password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  className="relative rounded-t-none focus-visible:z-10"
+                />
+              )}
+            </div>
 
             {error && <p className="text-xs text-destructive">{error}</p>}
 
@@ -112,6 +156,7 @@ export function AuthScreen() {
               className="font-medium text-primary underline-offset-4 hover:underline cursor-pointer"
               onClick={() => {
                 setMode(mode === 'signin' ? 'signup' : 'signin')
+                setConfirmPassword('')
                 setError(null)
               }}
             >

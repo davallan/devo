@@ -68,9 +68,9 @@ function clampGoalMinutes(val: unknown): number {
 }
 
 function loadLocalTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'system'
+  if (typeof window === 'undefined') return 'light'
   const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
-  return saved === 'light' || saved === 'dark' ? saved : 'system'
+  return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
 }
 
 function loadLocalPlanId(): ReadingPlan['id'] {
@@ -229,7 +229,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       prefRef,
       (snap) => {
         if (!snap.exists()) {
-          setThemeState('system')
+          setThemeState('light')
           setPlanIdState('bible-year')
           setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
           setReadingSettingsState(DEFAULT_READING_SETTINGS)
@@ -241,7 +241,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           void setDoc(
             prefRef,
             {
-              theme: 'system',
+              theme: 'light',
               planId: 'bible-year',
               timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
               readingSettings: DEFAULT_READING_SETTINGS,
