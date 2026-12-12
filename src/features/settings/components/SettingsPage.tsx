@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ChevronRight, Sparkles } from 'lucide-react'
+import { ChevronRight, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,12 +14,32 @@ export function SettingsPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
+  const [refreshingPwa, setRefreshingPwa] = useState(false)
 
   const handleBack = () => {
     if (canGoBack) {
       router.history.back()
     } else {
       void navigate({ to: '/read' })
+    }
+  }
+
+  const handleResetPwaCache = async () => {
+    hapticTap()
+    setRefreshingPwa(true)
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations()
+        await Promise.all(registrations.map((reg) => reg.unregister()))
+      }
+      if ('caches' in window) {
+        const cacheNames = await window.caches.keys()
+        await Promise.all(cacheNames.map((name) => window.caches.delete(name)))
+      }
+    } catch (err) {
+      console.error('Failed to reset PWA cache:', err)
+    } finally {
+      window.location.reload()
     }
   }
 
@@ -52,6 +73,30 @@ export function SettingsPage() {
           >
             <Sparkles className="h-4 w-4" />
             Launch Onboarding
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-6">
+          <CardTitle className="text-base">App Cache</CardTitle>
+          <CardDescription>
+            Clear cached offline files and reload the latest version of Devo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={refreshingPwa}
+            onClick={() => void handleResetPwaCache()}
+          >
+            {refreshingPwa ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {refreshingPwa ? 'Refreshing…' : 'Reset & Recache App'}
           </Button>
         </CardContent>
       </Card>
