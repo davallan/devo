@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Devo" />
-    <meta name="theme-color" content="#FAF8F5" />
+    <meta name="theme-color" content="#000000" />
     <script>
       ;(function () {
         try {
@@ -42,8 +42,6 @@
           root.classList.toggle('dark', isDark)
           root.style.colorScheme = effectiveDark ? 'dark' : 'light'
           root.style.backgroundColor = hex
-          var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', hex)
         } catch (e) {}
       })()
     </script>
