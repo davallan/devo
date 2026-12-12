@@ -159,20 +159,15 @@ const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> 
 function syncThemeColorMeta(colorTheme: ColorTheme, isDark: boolean): void {
   if (typeof document === 'undefined') return
   const hex = THEME_BACKGROUND_HEX[colorTheme][isDark ? 'dark' : 'light']
-  const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'))
-  if (metas.length === 0) {
-    const meta = document.createElement('meta')
-    meta.name = 'theme-color'
-    meta.content = hex
-    document.head.appendChild(meta)
-    return
+  // Replace the meta node rather than mutating content in-place so mobile browsers
+  // immediately repaint the status bar / system chrome when switching themes.
+  for (const existing of document.querySelectorAll('meta[name="theme-color"]')) {
+    existing.remove()
   }
-  const [primary, ...rest] = metas
-  primary.removeAttribute('media')
-  primary.setAttribute('content', hex)
-  for (const extra of rest) {
-    extra.remove()
-  }
+  const meta = document.createElement('meta')
+  meta.name = 'theme-color'
+  meta.content = hex
+  document.head.appendChild(meta)
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
