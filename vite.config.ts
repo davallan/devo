@@ -15,6 +15,8 @@ export default defineConfig({
         name: 'Devo — Daily Word & Prayer',
         short_name: 'Devo',
         description: 'Daily Bible reading schedule with ESV passages and a personal markdown prayer list.',
+        theme_color: '#FAF8F5',
+        background_color: '#FAF8F5',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',

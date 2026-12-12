@@ -163,13 +163,20 @@ function syncThemeColorMeta(colorTheme: ColorTheme, isDark: boolean): void {
   if (document.body) {
     document.body.style.backgroundColor = hex
   }
-  for (const existing of document.querySelectorAll('meta[name="theme-color"]')) {
-    existing.remove()
+  const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'))
+  if (metas.length === 0) {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = hex
+    document.head.appendChild(meta)
+    return
   }
-  const meta = document.createElement('meta')
-  meta.name = 'theme-color'
-  meta.content = hex
-  document.head.appendChild(meta)
+  const [primary, ...rest] = metas
+  primary.removeAttribute('media')
+  primary.setAttribute('content', hex)
+  for (const extra of rest) {
+    extra.remove()
+  }
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
