@@ -14,7 +14,39 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Devo" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#FAF8F5" />
+    <script>
+      ;(function () {
+        try {
+          var bgMap = {
+            parchment: { light: '#FAF8F5', dark: '#121110' },
+            sepia: { light: '#F4ECD8', dark: '#1A1612' },
+            sage: { light: '#F4F7F4', dark: '#101512' },
+            slate: { light: '#F5F7FA', dark: '#0F141C' },
+            midnight: { light: '#000000', dark: '#000000' },
+          }
+          var theme = localStorage.getItem('devo:theme') || 'light'
+          var rawSettings = localStorage.getItem('devo:reading_settings')
+          var colorTheme = 'parchment'
+          if (rawSettings) {
+            var parsed = JSON.parse(rawSettings)
+            if (parsed && bgMap[parsed.colorTheme]) colorTheme = parsed.colorTheme
+          }
+          var isDark =
+            theme === 'dark' ||
+            (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var effectiveDark = isDark || colorTheme === 'midnight'
+          var hex = bgMap[colorTheme][effectiveDark ? 'dark' : 'light']
+          var root = document.documentElement
+          if (colorTheme !== 'parchment') root.dataset.colorTheme = colorTheme
+          root.classList.toggle('dark', isDark)
+          root.style.colorScheme = effectiveDark ? 'dark' : 'light'
+          root.style.backgroundColor = hex
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', hex)
+        } catch (e) {}
+      })()
+    </script>
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
