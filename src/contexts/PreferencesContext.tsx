@@ -17,7 +17,7 @@ import {
 } from '@/contexts/preferences-context'
 import type { ReadingPlan } from '@/features/bible/data/readingPlan'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
-import { getLocalEsvApiKey, setStoredEsvApiKey } from '@/features/bible/lib/esvApi'
+import { setStoredEsvApiKey } from '@/features/bible/lib/esvApi'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
@@ -229,19 +229,27 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       prefRef,
       (snap) => {
         if (!snap.exists()) {
+          setThemeState('system')
+          setPlanIdState('bible-year')
+          setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
+          setReadingSettingsState(DEFAULT_READING_SETTINGS)
+          saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
           setOnboardingCompletedState(false)
           saveLocalOnboardingCompleted(false)
+          setStoredEsvApiKey('')
           setLoadedUid(user.uid)
-          const seedPayload: Record<string, unknown> = {
-            readingSettings: loadLocalReadingSettings(),
-            onboardingCompleted: false,
-            updatedAt: serverTimestamp(),
-          }
-          const localKey = getLocalEsvApiKey()
-          if (localKey) {
-            seedPayload.esvApiKey = localKey
-          }
-          void setDoc(prefRef, seedPayload, { merge: true }).catch((err) => {
+          void setDoc(
+            prefRef,
+            {
+              theme: 'system',
+              planId: 'bible-year',
+              timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
+              readingSettings: DEFAULT_READING_SETTINGS,
+              onboardingCompleted: false,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          ).catch((err) => {
             console.error('Failed to seed user preferences:', err)
           })
           return
@@ -276,10 +284,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
         const remoteReading = data.readingSettings as Partial<ReadingSettings> | undefined
         if (!remoteReading) {
+          setReadingSettingsState(DEFAULT_READING_SETTINGS)
+          saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
           void setDoc(
             prefRef,
             {
-              readingSettings: loadLocalReadingSettings(),
+              readingSettings: DEFAULT_READING_SETTINGS,
               updatedAt: serverTimestamp(),
             },
             { merge: true },
@@ -287,8 +297,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             console.error('Failed to seed reading settings:', err)
           })
         } else {
-          setReadingSettingsState((prev) => {
-            const merged = mergeReadingSettings(prev, remoteReading)
+          setReadingSettingsState(() => {
+            const merged = mergeReadingSettings(DEFAULT_READING_SETTINGS, remoteReading)
             saveLocalReadingSettings(merged)
             return merged
           })
@@ -298,16 +308,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           setStoredEsvApiKey(data.esvApiKey)
           void queryClient.invalidateQueries({ queryKey: ['esv-passage'] })
         } else {
-          const localKey = getLocalEsvApiKey()
-          if (localKey) {
-            void setDoc(
-              prefRef,
-              { esvApiKey: localKey, updatedAt: serverTimestamp() },
-              { merge: true },
-            ).catch((err) => {
-              console.error('Failed to sync local ESV API key:', err)
-            })
-          }
+          setStoredEsvApiKey('')
         }
       },
       (err) => {
