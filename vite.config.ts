@@ -17,7 +17,7 @@ export default defineConfig({
         description: 'Daily Bible reading schedule with ESV passages and a personal markdown prayer list.',
         theme_color: '#FAF8F5',
         background_color: '#FAF8F5',
-        display: 'standalone',
+        display: 'fullscreen',
         orientation: 'portrait',
         scope: '/',
         start_url: '/',
