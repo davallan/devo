@@ -148,28 +148,6 @@ function saveLocalReadingSettings(settings: ReadingSettings): void {
   }
 }
 
-const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> = {
-  parchment: { light: '#FAF8F5', dark: '#121110' },
-  sepia: { light: '#F4ECD8', dark: '#1A1612' },
-  sage: { light: '#F4F7F4', dark: '#101512' },
-  slate: { light: '#F5F7FA', dark: '#0F141C' },
-  midnight: { light: '#000000', dark: '#000000' },
-}
-
-function syncThemeColorMeta(colorTheme: ColorTheme, isDark: boolean): void {
-  if (typeof document === 'undefined') return
-  const hex = THEME_BACKGROUND_HEX[colorTheme][isDark ? 'dark' : 'light']
-  // Replace the meta node rather than mutating content in-place so mobile browsers
-  // immediately repaint the status bar / system chrome when switching themes.
-  for (const existing of document.querySelectorAll('meta[name="theme-color"]')) {
-    existing.remove()
-  }
-  const meta = document.createElement('meta')
-  meta.name = 'theme-color'
-  meta.content = hex
-  document.head.appendChild(meta)
-}
-
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading, isFirebaseConfigured } = useAuth()
   const queryClient = useQueryClient()
@@ -185,7 +163,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [loadedUid, setLoadedUid] = useState<string | null>(null)
   const preferencesLoaded = !db || !user || loadedUid === user.uid
 
-  // Apply light/dark/system theme class, color palette, and dynamic <meta name="theme-color">
+  // Apply light/dark/system theme class and color palette
   useEffect(() => {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme)
     const root = document.documentElement
@@ -202,7 +180,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       const effectiveDark = isDark || readingSettings.colorTheme === 'midnight'
       root.classList.toggle('dark', isDark)
       root.style.colorScheme = effectiveDark ? 'dark' : 'light'
-      syncThemeColorMeta(readingSettings.colorTheme, effectiveDark)
     }
 
     applyTheme()
