@@ -503,8 +503,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  --basePageBg: var(--background);
-  --baseBg: var(--background);
+  --basePageBg: var(--card);
+  --baseBg: var(--card);
   --baseText: var(--muted-foreground);
   --baseTextContrast: var(--foreground);
   font-family: var(--font-sans);
@@ -550,7 +550,7 @@
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   border-radius: 0.5rem 0 0 0;
-  background-color: var(--background);
+  background-color: var(--card);
 }
 
 .devo-mdx-editor:focus-within .mdxeditor-toolbar.devo-mdx-toolbar {

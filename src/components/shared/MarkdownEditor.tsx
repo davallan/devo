@@ -181,7 +181,7 @@ export function MarkdownEditor({
   return (
     <div
       className={cn(
-        'devo-mdx-editor relative flex flex-col overflow-hidden rounded-lg border border-input bg-background ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring',
+        'devo-mdx-editor relative flex flex-col overflow-hidden rounded-lg border border-input bg-card ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring',
         fillHeight ? 'min-h-0 flex-1' : 'min-h-[160px]',
         className,
       )}
