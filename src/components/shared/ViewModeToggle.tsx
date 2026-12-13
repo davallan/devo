@@ -1,33 +1,25 @@
 import { Layers, List } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import type { PrayerViewMode } from '@/contexts/preferences-context'
-import { hapticTap } from '@/lib/haptics'
 
 interface ViewModeToggleProps {
   value: PrayerViewMode
   onChange: (mode: PrayerViewMode) => void
 }
 
-export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
-  const nextMode: PrayerViewMode = value === 'list' ? 'stack' : 'list'
-  const isNextStack = nextMode === 'stack'
-  const Icon = isNextStack ? Layers : List
-  const label = isNextStack ? 'Switch to card stack view' : 'Switch to list view'
+const VIEW_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<PrayerViewMode>> = [
+  { value: 'list', icon: List, ariaLabel: 'List view' },
+  { value: 'stack', icon: Layers, ariaLabel: 'Card stack view' },
+]
 
+export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      className="h-8 w-8 shrink-0"
-      onClick={() => {
-        hapticTap()
-        onChange(nextMode)
-      }}
-      aria-label={label}
-      title={label}
-    >
-      <Icon className="h-4 w-4" />
-    </Button>
+    <SegmentedControl
+      options={VIEW_MODE_OPTIONS}
+      value={value}
+      onChange={onChange}
+      ariaLabel="Prayer view mode"
+      className="shrink-0"
+    />
   )
 }

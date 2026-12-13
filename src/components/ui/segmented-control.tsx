@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 export interface SegmentedControlOption<T extends string | number> {
   value: T
-  label: React.ReactNode
+  label?: React.ReactNode
   icon?: React.ComponentType<{ className?: string }>
   ariaLabel?: string
 }
@@ -149,7 +149,7 @@ export function SegmentedControl<T extends string | number>({
                 )}
               />
             )}
-            <span>{option.label}</span>
+            {option.label && <span>{option.label}</span>}
           </>
         )
 

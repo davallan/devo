@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight, Plus, ScrollText } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ViewModeToggle } from '@/components/shared/ViewModeToggle'
@@ -53,13 +53,18 @@ export function PrayerListPage() {
         onClick={() => hapticTap()}
         className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/50"
       >
-        <div className="min-w-0">
-          <p className="font-serif text-sm font-semibold text-foreground">
-            Pray through the Lord’s Prayer
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Use Matthew 6:9–13 as a guided model for your prayer time
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <ScrollText className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-serif text-sm font-semibold text-foreground">
+              Pray through the Lord’s Prayer
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Use Matthew 6:9–13 as a guided model for your prayer time
+            </p>
+          </div>
         </div>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
       </Link>

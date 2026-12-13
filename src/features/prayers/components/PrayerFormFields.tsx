@@ -30,7 +30,7 @@ export function PrayerFormFields({
         value={title}
         onChange={(e) => onTitleChange(e.target.value)}
         required
-        className="relative h-auto rounded-b-none border-b-0 py-2 font-serif text-lg font-medium leading-snug focus-visible:z-10 sm:text-lg"
+        className="relative h-auto rounded-b-none border-b-0 py-2.5 font-serif text-xl font-medium leading-snug text-foreground focus-visible:z-10 sm:text-xl"
         autoFocus={autoFocusTitle}
       />
 

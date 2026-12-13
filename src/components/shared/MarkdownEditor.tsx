@@ -64,8 +64,8 @@ function ToolbarIconButton({ active, label, onClick, children }: ToolbarIconButt
       className={cn(
         'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer',
         active
-          ? 'bg-muted text-primary'
-          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+          ? 'bg-background text-primary shadow-xs'
+          : 'text-muted-foreground hover:text-foreground',
       )}
     >
       {children}
