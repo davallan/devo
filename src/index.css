@@ -514,6 +514,7 @@
 .devo-mdx-editor .mdxeditor-root-contenteditable {
   min-height: 0;
   flex: 1 1 auto;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0.625rem 0.75rem 2.75rem;
 }
@@ -521,6 +522,17 @@
 .devo-mdx-editor .mdxeditor-root-contenteditable [contenteditable="true"] {
   min-height: 100%;
   padding: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.devo-mdx-editor .mdxeditor-root-contenteditable [class*="placeholder"] {
+  left: 0;
+  right: 0;
+  padding: 0.625rem 0.75rem;
+  white-space: normal;
+  color: var(--muted-foreground);
+  font-family: var(--esv-reading-font);
 }
 
 .devo-mdx-editor .mdxeditor-toolbar.devo-mdx-toolbar {
