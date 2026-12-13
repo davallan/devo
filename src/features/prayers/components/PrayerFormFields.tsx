@@ -1,6 +1,5 @@
-import { AutoGrowTextarea } from '@/components/ui/auto-grow-textarea'
+import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 interface PrayerFormFieldsProps {
@@ -10,9 +9,7 @@ interface PrayerFormFieldsProps {
   onBodyChange: (value: string) => void
   autoFocusTitle?: boolean
   bodyPlaceholder?: string
-  rows?: number
   layout?: 'autoGrow' | 'fillHeight'
-  titleSize?: 'lg' | 'xl'
 }
 
 export function PrayerFormFields({
@@ -22,9 +19,7 @@ export function PrayerFormFields({
   onBodyChange,
   autoFocusTitle = false,
   bodyPlaceholder = 'Write your prayer…',
-  rows = 4,
   layout = 'autoGrow',
-  titleSize = 'lg',
 }: PrayerFormFieldsProps) {
   const isFill = layout === 'fillHeight'
 
@@ -35,29 +30,21 @@ export function PrayerFormFields({
         value={title}
         onChange={(e) => onTitleChange(e.target.value)}
         required
-        className={cn(
-          'relative h-auto rounded-b-none border-b-0 font-serif font-medium focus-visible:z-10',
-          titleSize === 'xl' ? 'py-2.5 text-xl' : 'py-2 text-lg',
-        )}
+        className="relative h-auto rounded-b-none border-b-0 py-2 font-serif text-lg font-medium leading-snug focus-visible:z-10 sm:text-lg"
         autoFocus={autoFocusTitle}
       />
 
-      {isFill ? (
-        <Textarea
-          placeholder={bodyPlaceholder}
-          value={body}
-          onChange={(e) => onBodyChange(e.target.value)}
-          className="relative min-h-0 flex-1 resize-none rounded-t-none text-sm leading-relaxed focus-visible:z-10"
-        />
-      ) : (
-        <AutoGrowTextarea
-          placeholder={bodyPlaceholder}
-          value={body}
-          onChange={(e) => onBodyChange(e.target.value)}
-          rows={rows}
-          className="relative rounded-t-none text-sm leading-relaxed focus-visible:z-10"
-        />
-      )}
+      <MarkdownEditor
+        variant="basic"
+        value={body}
+        onChange={onBodyChange}
+        placeholder={bodyPlaceholder}
+        fillHeight={isFill}
+        className={cn(
+          'relative rounded-t-none focus-within:z-10',
+          !isFill && 'min-h-[140px]',
+        )}
+      />
     </div>
   )
 }

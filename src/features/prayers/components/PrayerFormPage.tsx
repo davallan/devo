@@ -64,7 +64,6 @@ function PrayerFormContent({
             onBodyChange={setBody}
             autoFocusTitle
             layout={isMobileLayout ? 'fillHeight' : 'autoGrow'}
-            rows={5}
           />
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">

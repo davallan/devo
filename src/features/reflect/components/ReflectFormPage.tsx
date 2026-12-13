@@ -4,9 +4,9 @@ import { Loader2, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey } from '@/lib/date'
@@ -58,16 +58,14 @@ function ReflectFormContent({
     >
       {({ isMobileLayout }) => (
         <>
-          <Textarea
-            placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you? (Markdown supported)"
+          <MarkdownEditor
+            variant="rich"
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={setBody}
+            placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you?"
             autoFocus
-            rows={8}
-            className={cn(
-              'font-reading',
-              isMobileLayout ? 'min-h-0 flex-1 resize-none' : 'min-h-[180px]',
-            )}
+            fillHeight={isMobileLayout}
+            className={cn(!isMobileLayout && 'min-h-[220px]')}
           />
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
