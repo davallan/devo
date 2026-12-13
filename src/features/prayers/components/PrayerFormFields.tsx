@@ -30,7 +30,10 @@ export function PrayerFormFields({
         value={title}
         onChange={(e) => onTitleChange(e.target.value)}
         required
-        className="relative h-auto rounded-b-none border-b-0 py-2.5 font-serif text-xl font-medium leading-snug text-foreground focus-visible:z-10 sm:text-xl"
+        className={cn(
+          'relative h-auto rounded-b-none border-b-0 py-2.5 font-serif text-xl font-medium leading-snug text-foreground focus-visible:z-10 sm:text-xl',
+          isFill && 'bg-card',
+        )}
         autoFocus={autoFocusTitle}
       />
 
@@ -42,7 +45,7 @@ export function PrayerFormFields({
         fillHeight={isFill}
         className={cn(
           'relative rounded-t-none focus-within:z-10',
-          !isFill && 'min-h-[140px]',
+          isFill ? 'bg-card' : 'min-h-[140px]',
         )}
       />
     </div>

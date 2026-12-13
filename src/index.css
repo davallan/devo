@@ -503,7 +503,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  --basePageBg: var(--card);
+  --basePageBg: var(--background);
   --baseBg: var(--muted);
   --baseText: var(--muted-foreground);
   --baseTextContrast: var(--foreground);

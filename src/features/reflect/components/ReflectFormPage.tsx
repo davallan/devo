@@ -65,7 +65,7 @@ function ReflectFormContent({
             placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you?"
             autoFocus
             fillHeight={isMobileLayout}
-            className={cn(!isMobileLayout && 'min-h-[220px]')}
+            className={cn(isMobileLayout ? 'bg-card' : 'min-h-[220px]')}
           />
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
