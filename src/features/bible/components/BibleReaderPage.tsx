@@ -32,7 +32,7 @@ export function BibleReaderPage() {
         : rawDateKey
   const selectedDate = parseDateKey(dateKey)
 
-  const { planId, readingSettings, updateReadingSettings } = usePreferences()
+  const { planId, readingSettings } = usePreferences()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
   const { currentEntry: todayReflection, saveReflection } = useReflections(todayKey)
   const dailyReading = getDailyReading(selectedDate, planId)
@@ -203,7 +203,6 @@ export function BibleReaderPage() {
           isCurrentDone={isCurrentDone}
           nextPassage={nextPassage}
           readingSettings={readingSettings}
-          onUpdateReadingSettings={updateReadingSettings}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}

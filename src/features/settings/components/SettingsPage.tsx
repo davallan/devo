@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AccountApiSection } from '@/features/settings/components/AccountApiSection'
 import { AppearanceSection } from '@/features/settings/components/AppearanceSection'
+import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { hapticTap } from '@/lib/haptics'
@@ -54,6 +55,7 @@ export function SettingsPage() {
 
       <ReadingPlanSection />
       <AppearanceSection />
+      <AudioSection />
       <DailyPracticeSection />
       <AccountApiSection />
 

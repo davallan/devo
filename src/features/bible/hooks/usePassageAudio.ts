@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChapterAudioTimingsQuery } from '@/features/bible/hooks/useDayReadings'
 import {
   type BsbPassageResult,
-  DEFAULT_AUDIO_READER_ORDER,
   getAudioReaderLabel,
   resolveReaderForChapter,
 } from '@/features/bible/lib/bsbApi'
@@ -37,8 +36,6 @@ interface UsePassageAudioOptions {
   passageKey: string
   preferredReader: string
   playbackRate: number
-  onChangeReader: (reader: string) => void
-  onChangePlaybackRate: (rate: number) => void
 }
 
 interface AudioPlaybackState {
@@ -70,8 +67,6 @@ export function usePassageAudio({
   passageKey,
   preferredReader,
   playbackRate,
-  onChangeReader,
-  onChangePlaybackRate,
 }: UsePassageAudioOptions) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [rawState, setRawState] = useState<AudioPlaybackState>(() => createInitialState(passageKey))
@@ -101,26 +96,6 @@ export function usePassageAudio({
         audioTimings: ch.audioTimings,
       }))
   }, [passage])
-
-  const availableReaders = useMemo(() => {
-    const found = new Set<string>()
-    for (const track of tracks) {
-      for (const reader of Object.keys(track.audioLinks)) {
-        found.add(reader)
-      }
-    }
-    const ordered: string[] = []
-    for (const candidate of DEFAULT_AUDIO_READER_ORDER) {
-      if (found.has(candidate)) {
-        ordered.push(candidate)
-        found.delete(candidate)
-      }
-    }
-    for (const remaining of found) {
-      ordered.push(remaining)
-    }
-    return ordered
-  }, [tracks])
 
   const activeTrackIndex = tracks.length > 0 ? Math.min(state.trackIndex, tracks.length - 1) : 0
   const activeTrack = tracks[activeTrackIndex] ?? null
@@ -309,34 +284,6 @@ export function usePassageAudio({
     [seek],
   )
 
-  const cyclePlaybackRate = useCallback(() => {
-    const currentIdx = AUDIO_SPEED_OPTIONS.indexOf(
-      playbackRate as (typeof AUDIO_SPEED_OPTIONS)[number],
-    )
-    const nextRate = AUDIO_SPEED_OPTIONS[(currentIdx + 1) % AUDIO_SPEED_OPTIONS.length] ?? 1
-    onChangePlaybackRate(nextRate)
-  }, [playbackRate, onChangePlaybackRate])
-
-  const selectReader = useCallback(
-    (reader: string) => {
-      onChangeReader(reader)
-      if (!activeTrack) return
-      const nextUrl = activeTrack.audioLinks[reader]
-      if (!nextUrl) return
-      const shouldAutoPlay = state.isPlaying
-      const audio = audioRef.current
-      patchState({ currentTime: 0, duration: 0, error: null })
-      if (shouldAutoPlay) {
-        playUrl(nextUrl, true)
-      } else if (audio) {
-        audio.pause()
-        audio.src = nextUrl
-        audio.load()
-      }
-    },
-    [onChangeReader, activeTrack, state.isPlaying, patchState, playUrl],
-  )
-
   const retry = useCallback(() => {
     if (!activeUrl) return
     playUrl(activeUrl)
@@ -452,10 +399,7 @@ export function usePassageAudio({
     tracks,
     activeTrackIndex,
     activeTrack,
-    activeReader,
-    availableReaders,
     activeVerse,
-    playbackRate,
     audioElementProps,
     openAndPlay,
     togglePlayPause,
@@ -465,8 +409,6 @@ export function usePassageAudio({
     nextTrack,
     seek,
     skipBy,
-    cyclePlaybackRate,
-    selectReader,
     retry,
   }
 }

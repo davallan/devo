@@ -1,7 +1,6 @@
 import type React from 'react'
-import { CheckCircle2, Headphones, Pause, RefreshCw } from 'lucide-react'
+import { Headphones, Pause, RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { ReadingSettings } from '@/contexts/preferences-context'
@@ -23,7 +22,6 @@ interface PassageCardProps {
   isCurrentDone: boolean
   nextPassage: DailyPassage | null
   readingSettings: ReadingSettings
-  onUpdateReadingSettings: (patch: Partial<ReadingSettings>) => Promise<void>
   passageContainerRef: React.RefObject<HTMLDivElement | null>
   onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void
   onMouseLeave: () => void
@@ -42,7 +40,6 @@ export function PassageCard({
   isCurrentDone,
   nextPassage,
   readingSettings,
-  onUpdateReadingSettings,
   passageContainerRef,
   onMouseMove,
   onMouseLeave,
@@ -56,12 +53,6 @@ export function PassageCard({
     passageKey,
     preferredReader: readingSettings.audioReader,
     playbackRate: readingSettings.audioPlaybackRate,
-    onChangeReader: (reader) => {
-      void onUpdateReadingSettings({ audioReader: reader })
-    },
-    onChangePlaybackRate: (rate) => {
-      void onUpdateReadingSettings({ audioPlaybackRate: rate })
-    },
   })
 
   return (
@@ -89,38 +80,30 @@ export function PassageCard({
                 <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
                 <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {audio.hasAudio && (
-                  <Button
-                    type="button"
-                    variant={audio.isOpen ? 'secondary' : 'outline'}
-                    size="sm"
-                    className="h-7 gap-1.5 px-2.5 text-xs"
-                    onClick={() => {
-                      hapticTap()
-                      if (!audio.isOpen) {
-                        audio.openAndPlay()
-                      } else {
-                        audio.togglePlayPause()
-                      }
-                    }}
-                    aria-label={audio.isOpen && audio.isPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
-                  >
-                    {audio.isOpen && audio.isPlaying ? (
-                      <Pause className="h-3.5 w-3.5" />
-                    ) : (
-                      <Headphones className="h-3.5 w-3.5" />
-                    )}
-                    <span>{audio.isOpen && audio.isPlaying ? 'Pause' : 'Listen'}</span>
-                  </Button>
-                )}
-                {isCurrentDone && (
-                  <Badge variant="secondary" className="gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                    Read
-                  </Badge>
-                )}
-              </div>
+              {audio.hasAudio && (
+                <Button
+                  type="button"
+                  variant={audio.isOpen ? 'secondary' : 'outline'}
+                  size="sm"
+                  className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                  onClick={() => {
+                    hapticTap()
+                    if (!audio.isOpen) {
+                      audio.openAndPlay()
+                    } else {
+                      audio.togglePlayPause()
+                    }
+                  }}
+                  aria-label={audio.isOpen && audio.isPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
+                >
+                  {audio.isOpen && audio.isPlaying ? (
+                    <Pause className="h-3.5 w-3.5" />
+                  ) : (
+                    <Headphones className="h-3.5 w-3.5" />
+                  )}
+                  <span>{audio.isOpen && audio.isPlaying ? 'Pause' : 'Listen'}</span>
+                </Button>
+              )}
             </div>
 
             {audio.isOpen && (
@@ -128,21 +111,16 @@ export function PassageCard({
                 tracks={audio.tracks}
                 activeTrackIndex={audio.activeTrackIndex}
                 activeTrack={audio.activeTrack}
-                activeReader={audio.activeReader}
-                availableReaders={audio.availableReaders}
                 isPlaying={audio.isPlaying}
                 isLoading={audio.isLoading}
                 currentTime={audio.currentTime}
                 duration={audio.duration}
-                playbackRate={audio.playbackRate}
                 error={audio.error}
                 onTogglePlayPause={audio.togglePlayPause}
                 onSeek={audio.seek}
                 onSkipBy={audio.skipBy}
                 onPrevTrack={audio.prevTrack}
                 onNextTrack={audio.nextTrack}
-                onCyclePlaybackRate={audio.cyclePlaybackRate}
-                onSelectReader={audio.selectReader}
                 onRetry={audio.retry}
                 onClose={audio.close}
               />
