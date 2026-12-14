@@ -98,20 +98,34 @@ export function PassageAudioPlayer({
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
 
-        <input
-          type="range"
-          min={0}
-          max={maxDuration || 100}
-          step={0.5}
-          value={maxDuration > 0 ? Math.min(currentTime, maxDuration) : 0}
-          disabled={maxDuration <= 0}
-          onChange={(e) => onSeek(Number(e.target.value))}
-          aria-label="Audio progress"
-          style={{
-            background: `linear-gradient(to right, var(--primary) ${progressPercent}%, var(--secondary) ${progressPercent}%)`,
-          }}
-          className="h-[3px] min-w-0 flex-1 cursor-pointer appearance-none rounded-full border-0 outline-none focus:outline-none focus-visible:outline-none disabled:opacity-50 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-0.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-0.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-primary"
-        />
+        <div className="relative flex h-6 min-w-0 flex-1 items-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none h-[3px] rounded-full bg-primary"
+            style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+            style={{ left: `clamp(1px, ${progressPercent}%, calc(100% - 1px))` }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none ml-auto h-[3px] rounded-full bg-foreground/15"
+            style={{ width: `max(0px, calc(${100 - progressPercent}% - 6px))` }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={maxDuration || 100}
+            step={0.5}
+            value={maxDuration > 0 ? Math.min(currentTime, maxDuration) : 0}
+            disabled={maxDuration <= 0}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-label="Audio progress"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+          />
+        </div>
 
         <Button
           type="button"

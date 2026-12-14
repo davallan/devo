@@ -56,28 +56,40 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
 
   if (!isFloating) return control
 
+  const isAudioOpen = Boolean(dockAudio?.isOpen)
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-2.5 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
       {control}
-      {dockAudio?.isOpen && (
+      <div
+        aria-hidden={!isAudioOpen}
+        className={cn(
+          'shrink-0 transition-[width,margin,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+          isAudioOpen
+            ? 'ml-2.5 w-11 scale-100 opacity-100'
+            : 'pointer-events-none ml-0 w-0 scale-75 overflow-hidden opacity-0',
+        )}
+      >
         <button
           type="button"
+          tabIndex={isAudioOpen ? 0 : -1}
+          disabled={!isAudioOpen}
           onClick={() => {
             hapticTap()
-            dockAudio.onTogglePlayPause()
+            dockAudio?.onTogglePlayPause()
           }}
-          aria-label={dockAudio.isPlaying ? 'Pause audio' : 'Play audio'}
-          className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90"
+          aria-label={dockAudio?.isPlaying ? 'Pause audio' : 'Play audio'}
+          className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 disabled:pointer-events-none"
         >
-          {dockAudio.isLoading ? (
+          {dockAudio?.isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
-          ) : dockAudio.isPlaying ? (
+          ) : dockAudio?.isPlaying ? (
             <Pause className="h-4 w-4" />
           ) : (
             <Play className="h-4 w-4 translate-x-[1px]" />
           )}
         </button>
-      )}
+      </div>
     </div>
   )
 }
