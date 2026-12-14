@@ -113,11 +113,17 @@ function CalendarMonthView({
 
         {Array.from({ length: daysInMonth }, (_, idx) => {
           const dayNum = idx + 1
-          const cellKey = formatDateKey(new Date(viewMonth.year, viewMonth.month, dayNum))
+          const cellDate = new Date(viewMonth.year, viewMonth.month, dayNum)
+          const cellKey = formatDateKey(cellDate)
           const isFuture = cellKey > todayKey
           const isSelected = cellKey === selectedDateKey
           const isToday = cellKey === todayKey
           const isFilled = filledDateKeys.has(cellKey)
+          const formattedLabel = cellDate.toLocaleDateString(undefined, {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+          })
 
           return (
             <button
@@ -125,8 +131,9 @@ function CalendarMonthView({
               type="button"
               disabled={isFuture}
               onClick={() => handlePickDate(cellKey)}
-              aria-label={cellKey}
-              aria-current={isSelected ? 'date' : undefined}
+              aria-label={isFilled ? `${formattedLabel}, has reflection` : formattedLabel}
+              aria-current={isToday ? 'date' : undefined}
+              aria-pressed={isSelected}
               className={cn(
                 'relative flex h-10 flex-col items-center justify-center rounded-lg text-sm transition-colors',
                 isFuture

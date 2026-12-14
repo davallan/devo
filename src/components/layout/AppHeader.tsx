@@ -1,5 +1,5 @@
 import { Link, useCanGoBack, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Settings } from 'lucide-react'
+import { BookMarked, Settings } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -19,8 +19,22 @@ export function AppHeader() {
   const todayKey = useTodayDateKey()
   const readSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
 
+  const isBible = pathname === '/bible' || pathname.startsWith('/bible/')
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
   const activeSeconds = activeTimerTab ? timers[activeTimerTab] : 0
+
+  const handleBibleToggle = () => {
+    hapticTap()
+    if (isBible) {
+      if (canGoBack) {
+        router.history.back()
+      } else {
+        void navigate({ to: '/read' })
+      }
+    } else {
+      void navigate({ to: '/bible' })
+    }
+  }
 
   const handleSettingsToggle = () => {
     hapticTap()
@@ -50,20 +64,37 @@ export function AppHeader() {
 
         <PrimaryNavTabs variant="header" />
 
-        <Button
-          variant={isSettings ? 'secondary' : 'ghost'}
-          size="icon"
-          className="group"
-          onClick={handleSettingsToggle}
-          aria-label={isSettings ? 'Close settings' : 'Open settings'}
-        >
-          <Settings
-            className={cn(
-              'h-5 w-5 transition-opacity',
-              isSettings ? 'opacity-100' : 'opacity-65 group-hover:opacity-100',
-            )}
-          />
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            variant={isBible ? 'secondary' : 'ghost'}
+            size="icon"
+            className="group"
+            onClick={handleBibleToggle}
+            aria-label={isBible ? 'Close Bible' : 'Open Bible'}
+          >
+            <BookMarked
+              className={cn(
+                'h-5 w-5 transition-opacity',
+                isBible ? 'opacity-100' : 'opacity-65 group-hover:opacity-100',
+              )}
+            />
+          </Button>
+
+          <Button
+            variant={isSettings ? 'secondary' : 'ghost'}
+            size="icon"
+            className="group"
+            onClick={handleSettingsToggle}
+            aria-label={isSettings ? 'Close settings' : 'Open settings'}
+          >
+            <Settings
+              className={cn(
+                'h-5 w-5 transition-opacity',
+                isSettings ? 'opacity-100' : 'opacity-65 group-hover:opacity-100',
+              )}
+            />
+          </Button>
+        </div>
       </div>
 
       {/* Subtle daily tab timer progress bar along header bottom border */}

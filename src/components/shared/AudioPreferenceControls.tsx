@@ -3,14 +3,15 @@ import { Loader2, Square, Volume2 } from 'lucide-react'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { AUDIO_SPEED_OPTIONS, usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
+import {
+  BSB_PREVIEW_READERS,
+  type BsbPreviewReader,
+  getAudioReaderLabel,
+} from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-const BSB_AUDIO_READERS = ['souer', 'hays', 'david'] as const
-type BsbAudioReader = (typeof BSB_AUDIO_READERS)[number]
-
-const JOHN_3_16_SAMPLES: Record<BsbAudioReader, { url: string; start: number; end: number }> = {
+const JOHN_3_16_SAMPLES: Record<BsbPreviewReader, { url: string; start: number; end: number }> = {
   souer: {
     url: 'https://audio.bible.helloao.org/api/BSB/JHN/3/audio/souer.mp3',
     start: 106.7,
@@ -39,7 +40,7 @@ const SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = AUDIO_SPEED
 export function AudioPreferenceControls() {
   const { readingSettings, updateReadingSettings } = usePreferences()
   const { pause: pausePassageAudio } = usePassageAudio()
-  const selectedReader: BsbAudioReader =
+  const selectedReader: BsbPreviewReader =
     readingSettings.audioReader === 'hays' || readingSettings.audioReader === 'david'
       ? readingSettings.audioReader
       : 'souer'
@@ -48,6 +49,7 @@ export function AudioPreferenceControls() {
   const pendingSeekRef = useRef<number | null>(null)
   const sampleEndRef = useRef<number>(JOHN_3_16_SAMPLES[selectedReader].end)
   const playbackRateRef = useRef<number>(readingSettings.audioPlaybackRate)
+  const playRequestIdRef = useRef(0)
 
   const [sampleState, setSampleState] = useState<'idle' | 'loading' | 'playing'>('idle')
 
@@ -61,13 +63,18 @@ export function AudioPreferenceControls() {
   useEffect(() => {
     const audio = audioRef.current
     return () => {
+      playRequestIdRef.current += 1
+      pendingSeekRef.current = null
       if (audio) {
         audio.pause()
+        audio.removeAttribute('src')
+        audio.load()
       }
     }
   }, [])
 
   const stopSample = () => {
+    playRequestIdRef.current += 1
     const audio = audioRef.current
     pendingSeekRef.current = null
     if (audio) {
@@ -76,10 +83,11 @@ export function AudioPreferenceControls() {
     setSampleState('idle')
   }
 
-  const playSample = (reader: BsbAudioReader, rate: number) => {
+  const playSample = (reader: BsbPreviewReader, rate: number) => {
     pausePassageAudio()
     const audio = audioRef.current
     if (!audio) return
+    const requestId = ++playRequestIdRef.current
     const sample = JOHN_3_16_SAMPLES[reader]
     sampleEndRef.current = sample.end
     playbackRateRef.current = rate
@@ -88,6 +96,8 @@ export function AudioPreferenceControls() {
       pendingSeekRef.current = sample.start
       audio.src = sample.url
       audio.load()
+    } else if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+      pendingSeekRef.current = sample.start
     } else {
       pendingSeekRef.current = null
       audio.currentTime = sample.start
@@ -97,7 +107,9 @@ export function AudioPreferenceControls() {
     setSampleState('loading')
     const playPromise = audio.play()
     if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
+      playPromise.catch((err: unknown) => {
+        if (requestId !== playRequestIdRef.current) return
+        if (err instanceof DOMException && err.name === 'AbortError') return
         setSampleState('idle')
       })
     }
@@ -128,18 +140,22 @@ export function AudioPreferenceControls() {
           }
         }}
         onEnded={() => setSampleState('idle')}
-        onError={() => setSampleState('idle')}
+        onError={() => {
+          if (!audioRef.current?.getAttribute('src')) return
+          setSampleState('idle')
+        }}
       />
 
       <div className="space-y-2.5">
         <span className="block text-sm font-medium leading-none">Narrator</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {BSB_AUDIO_READERS.map((readerId) => {
+          {BSB_PREVIEW_READERS.map((readerId) => {
             const selected = selectedReader === readerId
             return (
               <button
                 key={readerId}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => {
                   hapticTap()
                   void updateReadingSettings({ audioReader: readerId })
@@ -170,12 +186,16 @@ export function AudioPreferenceControls() {
       />
 
       {sampleState !== 'idle' && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
+        >
           <span className="flex items-center gap-2">
             {sampleState === 'loading' ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
             ) : (
-              <Volume2 className="h-3.5 w-3.5 text-primary" />
+              <Volume2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             )}
             <span>
               {sampleState === 'loading' ? 'Loading' : 'Previewing'} John 3:16 ·{' '}
@@ -190,7 +210,7 @@ export function AudioPreferenceControls() {
             }}
             className="inline-flex cursor-pointer items-center gap-1 font-medium text-foreground hover:underline"
           >
-            <Square className="h-3 w-3 fill-current" />
+            <Square className="h-3 w-3 fill-current" aria-hidden="true" />
             Stop
           </button>
         </div>

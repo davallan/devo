@@ -1,6 +1,7 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app'
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth'
 import {
+  getFirestore,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
@@ -26,14 +27,18 @@ let db: Firestore | null = null
 let googleProvider: GoogleAuthProvider | null = null
 
 if (isFirebaseConfigured) {
-  app = initializeApp(firebaseConfig)
+  app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
   auth = getAuth(app)
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  })
+  try {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    })
+  } catch {
+    db = getFirestore(app)
+  }
   googleProvider = new GoogleAuthProvider()
 }
 
-export { app, auth, db, googleProvider }
+export { auth, db, googleProvider }

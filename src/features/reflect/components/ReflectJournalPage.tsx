@@ -8,7 +8,7 @@ import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendar
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useActiveDate } from '@/contexts/active-date-context'
-import { useReflections } from '@/features/reflect/hooks/useReflections'
+import { formatReflectionBody, useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -31,8 +31,8 @@ export function ReflectJournalPage() {
     }
   }, [search.date, tomorrowKey, setActiveDateKey])
 
-  const { currentEntry, recentEntries, loading } = useReflections(dateKey)
-  const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
+  const { currentEntry, recentEntries, loading, syncError } = useReflections(dateKey)
+  const existingBody = formatReflectionBody(currentEntry)
 
   const filledDateKeys = useMemo(
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
@@ -88,14 +88,19 @@ export function ReflectJournalPage() {
         <CardContent className="p-4 sm:p-5">
           {loading ? (
             <LoadingSpinner />
+          ) : syncError ? (
+            <p role="alert" className="py-6 text-center text-sm text-destructive">
+              {syncError}
+            </p>
           ) : existingBody ? (
             <Link
               to="/reflect/edit"
               search={editSearch}
+              aria-label="Edit reflection"
               onClick={() => hapticTap()}
               className="block -m-2 rounded-lg p-2 transition-colors hover:bg-accent/30"
             >
-              <MarkdownContent className="font-reading text-base text-foreground/90">
+              <MarkdownContent disableLinks className="font-reading text-base text-foreground/90">
                 {existingBody}
               </MarkdownContent>
             </Link>

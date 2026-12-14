@@ -1,13 +1,13 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useActiveDate } from '@/contexts/active-date-context'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 interface PassageFooterActionProps {
+  dateKey: string
   nextPassage: DailyReading['passages'][number] | null
   isCurrentDone: boolean
   onNextPassage: () => void
@@ -16,15 +16,15 @@ interface PassageFooterActionProps {
 
 /** Renders the next-passage, complete-reading, or post-completion Reflect action footer. */
 export function PassageFooterAction({
+  dateKey,
   nextPassage,
   isCurrentDone,
   onNextPassage,
   onCompleteToday,
 }: PassageFooterActionProps) {
   const navigate = useNavigate()
-  const { activeDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
-  const isToday = activeDateKey === todayKey
+  const isToday = dateKey === todayKey
   const showCompletedState = !nextPassage && isCurrentDone
 
   return (
@@ -50,7 +50,7 @@ export function PassageFooterAction({
               hapticTap()
               void navigate({
                 to: '/reflect',
-                search: isToday ? {} : { date: activeDateKey },
+                search: isToday ? {} : { date: dateKey },
               })
             }}
           >

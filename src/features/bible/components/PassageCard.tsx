@@ -8,67 +8,78 @@ import { usePassageAudio } from '@/contexts/passage-audio-context'
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { BsbPassageContent } from '@/features/bible/components/BsbPassageContent'
 import { PassageAudioPlayer } from '@/features/bible/components/PassageAudioPlayer'
-import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
-import type { DailyPassage } from '@/features/bible/data/readingPlan'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 interface PassageCardProps {
   passageKey: string
-  currentPassage: DailyPassage | undefined
+  loadingLabel: string
   passageData: BsbPassageResult | null
   loading: boolean
   errorCode: string | null
-  isCurrentDone: boolean
-  nextPassage: DailyPassage | null
   readingSettings: ReadingSettings
   passageContainerRef: React.RefObject<HTMLDivElement | null>
   onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void
   onMouseLeave: () => void
   onClick: (e: React.MouseEvent<HTMLDivElement>) => void
   onRetry: () => void
-  onNextPassage: () => void
-  onCompleteToday: () => void
+  footer?: React.ReactNode
 }
 
 export function PassageCard({
   passageKey,
-  currentPassage,
+  loadingLabel,
   passageData,
   loading,
   errorCode,
-  isCurrentDone,
-  nextPassage,
   readingSettings,
   passageContainerRef,
   onMouseMove,
   onMouseLeave,
   onClick,
   onRetry,
-  onNextPassage,
-  onCompleteToday,
+  footer,
 }: PassageCardProps) {
-  const audio = usePassageAudio()
+  const {
+    isOpen,
+    passageKey: audioPassageKey,
+    tracks,
+    activeTrackIndex,
+    activeTrack,
+    isPlaying,
+    isLoading,
+    error: audioError,
+    pendingAutoplayKey,
+    consumePendingAutoplay,
+    startPassage,
+    togglePlayPause,
+    seek,
+    skipBy,
+    prevTrack,
+    nextTrack,
+    retry,
+    close,
+  } = usePassageAudio()
 
   useEffect(() => {
-    if (passageData && audio.pendingAutoplayKey === passageKey) {
-      audio.consumePendingAutoplay(passageData, passageKey)
+    if (passageData && pendingAutoplayKey === passageKey) {
+      consumePendingAutoplay(passageData, passageKey)
     }
-  }, [passageData, passageKey, audio])
+  }, [passageData, passageKey, pendingAutoplayKey, consumePendingAutoplay])
 
   const hasAudio = Boolean(
     passageData?.chapters.some((ch) => Object.keys(ch.audioLinks).length > 0),
   )
-  const isCurrentAudioOpen = audio.isOpen && audio.passageKey === passageKey
-  const isCurrentAudioPlaying = isCurrentAudioOpen && audio.isPlaying
+  const isCurrentAudioOpen = isOpen && audioPassageKey === passageKey
+  const isCurrentAudioPlaying = isCurrentAudioOpen && isPlaying
 
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
       <CardContent className="px-4 py-5 sm:p-7">
         {loading ? (
           <LoadingSpinner
-            label={`Loading ${currentPassage?.reference ?? 'passage'}…`}
+            label={`Loading ${loadingLabel}…`}
             className="py-16"
           />
         ) : errorCode ? (
@@ -95,9 +106,9 @@ export function PassageCard({
                   onClick={() => {
                     hapticTap()
                     if (!isCurrentAudioOpen) {
-                      audio.startPassage(passageData, passageKey)
+                      startPassage(passageData, passageKey)
                     } else {
-                      audio.togglePlayPause()
+                      togglePlayPause()
                     }
                   }}
                   aria-label={
@@ -116,21 +127,19 @@ export function PassageCard({
 
             {isCurrentAudioOpen && (
               <PassageAudioPlayer
-                tracks={audio.tracks}
-                activeTrackIndex={audio.activeTrackIndex}
-                activeTrack={audio.activeTrack}
-                isPlaying={audio.isPlaying}
-                isLoading={audio.isLoading}
-                currentTime={audio.currentTime}
-                duration={audio.duration}
-                error={audio.error}
-                onTogglePlayPause={audio.togglePlayPause}
-                onSeek={audio.seek}
-                onSkipBy={audio.skipBy}
-                onPrevTrack={audio.prevTrack}
-                onNextTrack={audio.nextTrack}
-                onRetry={audio.retry}
-                onClose={audio.close}
+                tracks={tracks}
+                activeTrackIndex={activeTrackIndex}
+                activeTrack={activeTrack}
+                isPlaying={isPlaying}
+                isLoading={isLoading}
+                error={audioError}
+                onTogglePlayPause={togglePlayPause}
+                onSeek={seek}
+                onSkipBy={skipBy}
+                onPrevTrack={prevTrack}
+                onNextTrack={nextTrack}
+                onRetry={retry}
+                onClose={close}
               />
             )}
 
@@ -140,7 +149,7 @@ export function PassageCard({
               onMouseLeave={onMouseLeave}
               onClick={onClick}
               className={cn(
-                'bible-passage',
+                'bible-passage bible-passage-selectable',
                 `bible-font-${readingSettings.fontFamily}`,
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
@@ -151,12 +160,7 @@ export function PassageCard({
               <BsbPassageContent passage={passageData} />
             </div>
 
-            <PassageFooterAction
-              nextPassage={nextPassage}
-              isCurrentDone={isCurrentDone}
-              onNextPassage={onNextPassage}
-              onCompleteToday={onCompleteToday}
-            />
+            {footer}
           </div>
         ) : null}
       </CardContent>

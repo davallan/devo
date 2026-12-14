@@ -166,11 +166,30 @@ export function SegmentedControl<T extends string | number>({
             key={option.value}
             type="button"
             role="tab"
+            tabIndex={isActive || (activeIndex === -1 && index === 0) ? 0 : -1}
             aria-selected={isActive}
             aria-label={option.ariaLabel}
             onClick={() => {
               hapticTap()
               onChange?.(option.value)
+            }}
+            onKeyDown={(e) => {
+              let nextIdx: number | null = null
+              if (e.key === 'ArrowRight') nextIdx = (index + 1) % options.length
+              else if (e.key === 'ArrowLeft')
+                nextIdx = (index - 1 + options.length) % options.length
+              else if (e.key === 'Home') nextIdx = 0
+              else if (e.key === 'End') nextIdx = options.length - 1
+              if (nextIdx === null) return
+
+              e.preventDefault()
+              hapticTap()
+              const nextOpt = options[nextIdx]
+              onChange?.(nextOpt.value)
+              const tabEl = containerRef.current?.children.item(nextIdx + 1) as
+                | HTMLElement
+                | null
+              tabEl?.focus()
             }}
             className={cn(itemClassName, 'cursor-pointer')}
           >

@@ -42,7 +42,7 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
           Start Over
         </Button>
       )}
-      renderCard={(entry, index, { resetToStart }) => {
+      renderCard={(entry, index) => {
         if (entry.type === 'prompt') {
           return (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -68,21 +68,6 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
                   </Link>
                 </Button>
               </div>
-
-              {prayers.length > 0 && (
-                <div className="flex justify-center sm:hidden">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground"
-                    onClick={resetToStart}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Start Over
-                  </Button>
-                </div>
-              )}
             </div>
           )
         }

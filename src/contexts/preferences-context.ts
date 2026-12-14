@@ -46,6 +46,24 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   audioPlaybackRate: 1,
 }
 
+export const COLOR_PALETTE_LABELS: Record<ColorTheme, string> = {
+  parchment: 'Parchment',
+  sepia: 'Sepia',
+  sage: 'Sage',
+  slate: 'Slate',
+  midnight: 'Midnight',
+}
+
+export const FONT_FAMILY_LABELS: Record<ReadingFontFamily, string> = {
+  serif: 'Classic Serif',
+  'modern-serif': 'Modern Serif',
+  'editorial-serif': 'Newsreader',
+  sans: 'Clean Sans',
+  'humanist-sans': 'Source Sans',
+  dyslexic: 'Lexend (Dyslexic)',
+  mono: 'Monospace',
+}
+
 export const DEFAULT_TIMER_GOAL_MINUTES = 15
 export const TIMER_GOAL_OPTIONS = [15, 30, 45, 60] as const
 

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,8 +10,15 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { AudioTrack } from '@/contexts/passage-audio-context'
+import { type AudioTrack, usePassageAudioProgress } from '@/contexts/passage-audio-context'
 import { hapticTap } from '@/lib/haptics'
+
+function formatAudioTime(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds))
+  const mins = Math.floor(safe / 60)
+  const secs = safe % 60
+  return `${mins}:${String(secs).padStart(2, '0')}`
+}
 
 interface PassageAudioPlayerProps {
   tracks: AudioTrack[]
@@ -18,8 +26,6 @@ interface PassageAudioPlayerProps {
   activeTrack: AudioTrack | null
   isPlaying: boolean
   isLoading: boolean
-  currentTime: number
-  duration: number
   error: string | null
   onTogglePlayPause: () => void
   onSeek: (seconds: number) => void
@@ -36,8 +42,6 @@ export function PassageAudioPlayer({
   activeTrack,
   isPlaying,
   isLoading,
-  currentTime,
-  duration,
   error,
   onTogglePlayPause,
   onSeek,
@@ -47,14 +51,18 @@ export function PassageAudioPlayer({
   onRetry,
   onClose,
 }: PassageAudioPlayerProps) {
+  const { currentTime, duration } = usePassageAudioProgress()
+  const [scrubTime, setScrubTime] = useState<number | null>(null)
+
   if (!activeTrack) return null
 
   const hasMultipleTracks = tracks.length > 1
   const canPrev = activeTrackIndex > 0
   const canNext = activeTrackIndex < tracks.length - 1
   const maxDuration = duration > 0 ? duration : 0
+  const displayTime = scrubTime !== null ? scrubTime : currentTime
   const progressPercent =
-    maxDuration > 0 ? Math.min(100, Math.max(0, (currentTime / maxDuration) * 100)) : 0
+    maxDuration > 0 ? Math.min(100, Math.max(0, (displayTime / maxDuration) * 100)) : 0
 
   return (
     <div
@@ -72,7 +80,7 @@ export function PassageAudioPlayer({
             hapticTap()
             onTogglePlayPause()
           }}
-          aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
+          aria-label={isLoading ? 'Loading audio' : isPlaying ? 'Pause audio' : 'Play audio'}
         >
           {isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -98,7 +106,7 @@ export function PassageAudioPlayer({
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="relative flex h-6 min-w-0 flex-1 items-center">
+        <div className="relative flex h-6 min-w-0 flex-1 items-center rounded-md focus-within:ring-2 focus-within:ring-ring">
           <div
             aria-hidden="true"
             className="pointer-events-none h-[3px] rounded-full bg-primary"
@@ -118,10 +126,25 @@ export function PassageAudioPlayer({
             type="range"
             min={0}
             max={maxDuration || 100}
-            step={0.5}
-            value={maxDuration > 0 ? Math.min(currentTime, maxDuration) : 0}
+            step={5}
+            value={maxDuration > 0 ? Math.min(displayTime, maxDuration) : 0}
             disabled={maxDuration <= 0}
-            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-valuetext={
+              maxDuration > 0
+                ? `${formatAudioTime(displayTime)} of ${formatAudioTime(maxDuration)}`
+                : 'Audio loading'
+            }
+            onPointerDown={() => {
+              if (maxDuration > 0) setScrubTime(currentTime)
+            }}
+            onChange={(e) => {
+              const next = Number(e.target.value)
+              setScrubTime(next)
+              onSeek(next)
+            }}
+            onPointerUp={() => setScrubTime(null)}
+            onPointerCancel={() => setScrubTime(null)}
+            onBlur={() => setScrubTime(null)}
             aria-label="Audio progress"
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
           />
@@ -182,7 +205,10 @@ export function PassageAudioPlayer({
       )}
 
       {error && (
-        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1 text-xs text-destructive">
+        <div
+          role="alert"
+          className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1 text-xs text-destructive"
+        >
           <span>{error}</span>
           <button
             type="button"

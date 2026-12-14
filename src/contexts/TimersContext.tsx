@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { play } from '@foleyjs/core'
 import { useRouterState } from '@tanstack/react-router'
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
@@ -12,33 +12,67 @@ import { db } from '@/lib/firebase'
 const EMPTY_TIMERS: DailyTimers = { read: 0, pray: 0, reflect: 0 }
 const STORAGE_PREFIX = 'devo:daily_timers:'
 
-function loadLocalTimers(dateKey: string): DailyTimers {
-  if (typeof window === 'undefined') return EMPTY_TIMERS
+interface StoredTimersRecord extends DailyTimers {
+  resetAt: number
+}
+
+const EMPTY_RECORD: StoredTimersRecord = { ...EMPTY_TIMERS, resetAt: 0 }
+
+function timerStorageKey(uid: string, dateKey: string): string {
+  return `${STORAGE_PREFIX}${uid}:${dateKey}`
+}
+
+function loadLocalTimers(uid: string, dateKey: string): StoredTimersRecord {
+  if (typeof window === 'undefined') return EMPTY_RECORD
   try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${dateKey}`)
-    if (!raw) return EMPTY_TIMERS
-    const parsed = JSON.parse(raw) as Partial<DailyTimers>
+    const raw = window.localStorage.getItem(timerStorageKey(uid, dateKey))
+    if (!raw) return EMPTY_RECORD
+    const parsed = JSON.parse(raw) as Partial<StoredTimersRecord>
     return {
-      read: typeof parsed.read === 'number' ? parsed.read : 0,
-      pray: typeof parsed.pray === 'number' ? parsed.pray : 0,
-      reflect: typeof parsed.reflect === 'number' ? parsed.reflect : 0,
+      read: typeof parsed.read === 'number' && Number.isFinite(parsed.read) ? parsed.read : 0,
+      pray: typeof parsed.pray === 'number' && Number.isFinite(parsed.pray) ? parsed.pray : 0,
+      reflect:
+        typeof parsed.reflect === 'number' && Number.isFinite(parsed.reflect) ? parsed.reflect : 0,
+      resetAt:
+        typeof parsed.resetAt === 'number' && Number.isFinite(parsed.resetAt) ? parsed.resetAt : 0,
     }
   } catch {
-    return EMPTY_TIMERS
+    return EMPTY_RECORD
   }
 }
 
-function saveLocalTimers(dateKey: string, timers: DailyTimers): void {
+function saveLocalTimers(uid: string, dateKey: string, record: StoredTimersRecord): void {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(`${STORAGE_PREFIX}${dateKey}`, JSON.stringify(timers))
+    const activeKey = timerStorageKey(uid, dateKey)
+    window.localStorage.setItem(activeKey, JSON.stringify(record))
+
+    // Prune stale prior-day local timer entries for this user
+    const userPrefix = `${STORAGE_PREFIX}${uid}:`
+    const keysToRemove: string[] = []
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i)
+      if (key?.startsWith(userPrefix) && key !== activeKey) {
+        keysToRemove.push(key)
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key)
+    }
   } catch {
     // Ignore storage quota errors
   }
 }
 
 function resolveTimerTab(pathname: string): TimerTab | null {
-  if (pathname === '/read' || pathname.startsWith('/read/')) return 'read'
+  if (
+    pathname === '/read' ||
+    pathname.startsWith('/read/') ||
+    pathname === '/bible' ||
+    pathname.startsWith('/bible/')
+  ) {
+    return 'read'
+  }
   if (pathname === '/reflect' || pathname.startsWith('/reflect/')) return 'reflect'
   if (pathname === '/pray' || pathname.startsWith('/pray/')) return 'pray'
   return null
@@ -46,35 +80,49 @@ function resolveTimerTab(pathname: string): TimerTab | null {
 
 export function TimersProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading, isFirebaseConfigured } = useAuth()
-  const { goalSeconds } = usePreferences()
+  const { goalSeconds, preferencesLoaded, onboardingCompleted } = usePreferences()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const dateKey = useTodayDateKey()
 
+  const uid = user?.uid ?? 'local'
   const activeTimerTab = resolveTimerTab(pathname)
   const isTimerActive =
-    activeTimerTab !== null && !authLoading && (!isFirebaseConfigured || Boolean(user))
+    activeTimerTab !== null &&
+    !authLoading &&
+    preferencesLoaded &&
+    onboardingCompleted &&
+    (!isFirebaseConfigured || Boolean(user))
 
-  const scopeKey = `${user?.uid ?? 'local'}:${dateKey}`
-  const [timerState, setTimerState] = useState<{ scopeKey: string; values: DailyTimers }>(() => ({
-    scopeKey,
-    values: loadLocalTimers(dateKey),
-  }))
+  const scopeKey = `${uid}:${dateKey}`
+  const [timerState, setTimerState] = useState<{ scopeKey: string; record: StoredTimersRecord }>(
+    () => ({
+      scopeKey,
+      record: loadLocalTimers(uid, dateKey),
+    }),
+  )
 
-  const timers = timerState.scopeKey === scopeKey ? timerState.values : loadLocalTimers(dateKey)
-  const timersRef = useRef(timers)
+  const record = timerState.scopeKey === scopeKey ? timerState.record : loadLocalTimers(uid, dateKey)
+  const timers: DailyTimers = useMemo(
+    () => ({ read: record.read, pray: record.pray, reflect: record.reflect }),
+    [record.read, record.pray, record.reflect],
+  )
+  const recordRef = useRef(record)
 
   useEffect(() => {
-    timersRef.current = timers
-  }, [timers])
+    recordRef.current = record
+  }, [record])
 
   const syncToFirestore = useCallback(
-    async (targetDateKey: string, nextTimers: DailyTimers) => {
+    async (targetDateKey: string, nextRecord: StoredTimersRecord) => {
       if (!db || !user) return
       try {
         await setDoc(
           doc(db, 'users', user.uid, 'dailyTimers', targetDateKey),
           {
-            ...nextTimers,
+            read: nextRecord.read,
+            pray: nextRecord.pray,
+            reflect: nextRecord.reflect,
+            resetAt: nextRecord.resetAt,
             updatedAt: serverTimestamp(),
           },
           { merge: true },
@@ -86,25 +134,56 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     [user],
   )
 
-  // Sync today's timers with Firestore
+  // Sync today's timers with Firestore, honoring resetAt timestamps across tabs/devices
   useEffect(() => {
     if (!db || !user) return
 
     const ref = doc(db, 'users', user.uid, 'dailyTimers', dateKey)
-    const unsub = onSnapshot(ref, (snap) => {
-      if (!snap.exists()) return
-      const data = snap.data()
-      setTimerState((prev) => {
-        const base = prev.scopeKey === scopeKey ? prev.values : loadLocalTimers(dateKey)
-        const merged: DailyTimers = {
-          read: Math.max(base.read, typeof data.read === 'number' ? data.read : 0),
-          pray: Math.max(base.pray, typeof data.pray === 'number' ? data.pray : 0),
-          reflect: Math.max(base.reflect, typeof data.reflect === 'number' ? data.reflect : 0),
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) return
+        const data = snap.data()
+        const remoteRead = typeof data.read === 'number' ? data.read : 0
+        const remotePray = typeof data.pray === 'number' ? data.pray : 0
+        const remoteReflect = typeof data.reflect === 'number' ? data.reflect : 0
+        const remoteResetAt = typeof data.resetAt === 'number' ? data.resetAt : 0
+
+        const base =
+          recordRef.current.resetAt > 0 ||
+          recordRef.current.read > 0 ||
+          recordRef.current.pray > 0 ||
+          recordRef.current.reflect > 0
+            ? recordRef.current
+            : loadLocalTimers(user.uid, dateKey)
+
+        let merged: StoredTimersRecord
+        if (remoteResetAt > base.resetAt) {
+          merged = {
+            read: remoteRead,
+            pray: remotePray,
+            reflect: remoteReflect,
+            resetAt: remoteResetAt,
+          }
+        } else if (base.resetAt > remoteResetAt) {
+          merged = base
+        } else {
+          merged = {
+            read: Math.max(base.read, remoteRead),
+            pray: Math.max(base.pray, remotePray),
+            reflect: Math.max(base.reflect, remoteReflect),
+            resetAt: base.resetAt,
+          }
         }
-        saveLocalTimers(dateKey, merged)
-        return { scopeKey, values: merged }
-      })
-    })
+
+        recordRef.current = merged
+        saveLocalTimers(user.uid, dateKey, merged)
+        setTimerState({ scopeKey, record: merged })
+      },
+      (err) => {
+        console.error('Failed to sync daily timers:', err)
+      },
+    )
     return unsub
   }, [user, dateKey, scopeKey])
 
@@ -119,7 +198,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       const currentTodayKey = getTodayDateKey()
       if (currentTodayKey !== dateKey) return
 
-      const prevVal = timersRef.current[activeTimerTab]
+      const prevVal = recordRef.current[activeTimerTab]
       const targetSeconds = goalSeconds
       if (prevVal >= targetSeconds) return
 
@@ -134,52 +213,58 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const nextTimers: DailyTimers = {
-        ...timersRef.current,
+      const nextRecord: StoredTimersRecord = {
+        ...recordRef.current,
         [activeTimerTab]: nextVal,
       }
-      timersRef.current = nextTimers
-      saveLocalTimers(dateKey, nextTimers)
-      setTimerState({ scopeKey, values: nextTimers })
+      recordRef.current = nextRecord
+      saveLocalTimers(uid, dateKey, nextRecord)
+      setTimerState({ scopeKey, record: nextRecord })
 
       ticksSinceSync += 1
       if (reachedGoal || ticksSinceSync >= 15) {
         ticksSinceSync = 0
-        void syncToFirestore(dateKey, nextTimers)
+        void syncToFirestore(dateKey, nextRecord)
       }
     }, 1000)
 
     return () => {
       window.clearInterval(interval)
-      void syncToFirestore(dateKey, timersRef.current)
+      void syncToFirestore(dateKey, recordRef.current)
     }
-  }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore])
+  }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore, uid])
 
-  const resetTodayTimers = async () => {
+  const resetTodayTimers = useCallback(async () => {
     const todayKey = getTodayDateKey()
-    const resetScopeKey = `${user?.uid ?? 'local'}:${todayKey}`
-    timersRef.current = EMPTY_TIMERS
-    setTimerState({ scopeKey: resetScopeKey, values: EMPTY_TIMERS })
-    saveLocalTimers(todayKey, EMPTY_TIMERS)
+    const resetUid = user?.uid ?? 'local'
+    const resetScopeKey = `${resetUid}:${todayKey}`
+    const resetRecord: StoredTimersRecord = { ...EMPTY_TIMERS, resetAt: Date.now() }
+    recordRef.current = resetRecord
+    setTimerState({ scopeKey: resetScopeKey, record: resetRecord })
+    saveLocalTimers(resetUid, todayKey, resetRecord)
     if (db && user) {
-      await setDoc(doc(db, 'users', user.uid, 'dailyTimers', todayKey), {
-        ...EMPTY_TIMERS,
-        updatedAt: serverTimestamp(),
-      })
+      try {
+        await setDoc(doc(db, 'users', user.uid, 'dailyTimers', todayKey), {
+          ...resetRecord,
+          updatedAt: serverTimestamp(),
+        })
+      } catch (err) {
+        console.error('Failed to reset daily timers:', err)
+        throw err
+      }
     }
-  }
+  }, [user])
 
-  return (
-    <TimersContext.Provider
-      value={{
-        timers,
-        activeTimerTab,
-        isTimerActive,
-        goalSeconds,
-        resetTodayTimers,
-      }}
-    >
-      {children}
-    </TimersContext.Provider>
+  const value = useMemo(
+    () => ({
+      timers,
+      activeTimerTab,
+      isTimerActive,
+      goalSeconds,
+      resetTodayTimers,
+    }),
+    [timers, activeTimerTab, isTimerActive, goalSeconds, resetTodayTimers],
   )
+
+  return <TimersContext.Provider value={value}>{children}</TimersContext.Provider>
 }

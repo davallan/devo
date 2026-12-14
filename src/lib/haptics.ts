@@ -1,4 +1,4 @@
-export function triggerHaptic(pattern: number | number[] = 8): void {
+function triggerHaptic(pattern: number | number[] = 8): void {
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
     return
   }

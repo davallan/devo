@@ -1,9 +1,17 @@
-import { doc, type Firestore, type Timestamp } from 'firebase/firestore'
+import { doc, type Firestore } from 'firebase/firestore'
 
-export function toMillis(val: Timestamp | number | null | undefined): number {
-  if (!val) return Date.now()
-  if (typeof val === 'number') return val
-  return val.toMillis()
+/** Normalizes Firestore Timestamp, numeric epoch, or nullish values safely to milliseconds. */
+export function toMillis(val: unknown): number {
+  if (val == null) return Date.now()
+  if (typeof val === 'number') return Number.isFinite(val) ? val : Date.now()
+  if (
+    typeof val === 'object' &&
+    'toMillis' in val &&
+    typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  ) {
+    return (val as { toMillis: () => number }).toMillis()
+  }
+  return Date.now()
 }
 
 export function userPreferencesDoc(firestore: Firestore, uid: string) {

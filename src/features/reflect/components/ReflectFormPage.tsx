@@ -8,9 +8,9 @@ import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
-import { useReflections } from '@/features/reflect/hooks/useReflections'
+import { formatReflectionBody, useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { formatDisplayDate, parseDateKey } from '@/lib/date'
+import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -31,6 +31,7 @@ function ReflectFormContent({
 }: ReflectFormContentProps) {
   const [body, setBody] = useState(existingBody)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const hasChanges = body.trim() !== existingBody.trim()
   const formTitle = existingBody ? 'Edit Reflection' : 'New Reflection'
@@ -38,11 +39,14 @@ function ReflectFormContent({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!body.trim() || saving) return
+    setError(null)
     setSaving(true)
-    hapticSuccess()
     try {
       await onSave(body)
+      hapticSuccess()
       onCancel()
+    } catch {
+      setError('Could not save reflection. Please try again.')
     } finally {
       setSaving(false)
     }
@@ -69,6 +73,12 @@ function ReflectFormContent({
             className={cn(isMobileLayout ? 'bg-card' : 'min-h-[220px]')}
           />
 
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
             <div>
               {existingBody && (
@@ -76,8 +86,13 @@ function ReflectFormContent({
                   disabled={saving}
                   ariaLabel="Hold for 3 seconds to delete reflection"
                   onConfirm={async () => {
-                    await onDelete()
-                    onCancel()
+                    setError(null)
+                    try {
+                      await onDelete()
+                      onCancel()
+                    } catch {
+                      setError('Could not delete reflection. Please try again.')
+                    }
                   }}
                 />
               )}
@@ -114,17 +129,20 @@ export function ReflectFormPage() {
   const search = useSearch({ from: '/reflect/edit' })
   const navigate = useNavigate()
   const todayKey = useTodayDateKey()
+  const tomorrowKey = shiftDateKey(todayKey, 1)
   const { activeDateKey, setActiveDateKey } = useActiveDate()
-  const dateKey = search.date ?? activeDateKey
+  const rawDateKey = search.date ?? activeDateKey
+  const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
 
   useEffect(() => {
     if (search.date) {
-      setActiveDateKey(search.date)
+      setActiveDateKey(search.date > tomorrowKey ? tomorrowKey : search.date)
     }
-  }, [search.date, setActiveDateKey])
+  }, [search.date, tomorrowKey, setActiveDateKey])
 
-  const { currentEntry, loading, saveReflection, deleteReflection } = useReflections(dateKey)
-  const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
+  const { currentEntry, loading, syncError, saveReflection, deleteReflection } =
+    useReflections(dateKey)
+  const existingBody = formatReflectionBody(currentEntry)
   const subtitle = formatDisplayDate(parseDateKey(dateKey))
 
   const goBack = () => {
@@ -152,9 +170,25 @@ export function ReflectFormPage() {
     )
   }
 
+  if (syncError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Reflection"
+          subtitle={subtitle}
+          onBack={goBack}
+          backLabel="Back to reflection"
+        />
+        <p role="alert" className="text-sm text-destructive">
+          {syncError}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <ReflectFormContent
-      key={`${dateKey}:${currentEntry?.updatedAt ?? 'empty'}`}
+      key={dateKey}
       existingBody={existingBody}
       subtitle={subtitle}
       onSave={(nextBody) => saveReflection(dateKey, '', nextBody)}

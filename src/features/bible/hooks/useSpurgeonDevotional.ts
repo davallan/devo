@@ -1,6 +1,7 @@
+import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
-export interface SpurgeonRawEntry {
+interface SpurgeonRawEntry {
   date: string
   time: 'am' | 'pm'
   month: number
@@ -9,8 +10,7 @@ export interface SpurgeonRawEntry {
   body: string
 }
 
-export interface SpurgeonReading {
-  heading: string
+interface SpurgeonReading {
   keyverse: string
   paragraphs: string[]
 }
@@ -24,19 +24,12 @@ function parseEntry(entry: SpurgeonRawEntry | undefined): SpurgeonReading | null
   if (!entry) return null
 
   const rawBlocks = entry.body.split(/\r?\n\s*\r?\n/)
-  const headerLines = (rawBlocks[0] ?? '')
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-
-  const heading = headerLines[0] ?? (entry.time === 'am' ? 'Morning Reading' : 'Evening Reading')
   const paragraphs = rawBlocks
     .slice(1)
     .map((block) => block.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
 
   return {
-    heading,
     keyverse: entry.keyverse.replace(/\s+/g, ' ').trim(),
     paragraphs,
   }
@@ -45,6 +38,18 @@ function parseEntry(entry: SpurgeonRawEntry | undefined): SpurgeonReading | null
 export function useSpurgeonDevotional(date: Date, enabled: boolean) {
   const month = date.getMonth() + 1
   const day = date.getDate()
+
+  const select = useCallback(
+    (entries: SpurgeonRawEntry[]): SpurgeonDayDevotional => {
+      const am = entries.find((e) => e.month === month && e.day === day && e.time === 'am')
+      const pm = entries.find((e) => e.month === month && e.day === day && e.time === 'pm')
+      return {
+        am: parseEntry(am),
+        pm: parseEntry(pm),
+      }
+    },
+    [month, day],
+  )
 
   return useQuery({
     queryKey: ['spurgeon-morning-evening'],
@@ -55,13 +60,6 @@ export function useSpurgeonDevotional(date: Date, enabled: boolean) {
     enabled,
     staleTime: Infinity,
     gcTime: Infinity,
-    select: (entries): SpurgeonDayDevotional => {
-      const am = entries.find((e) => e.month === month && e.day === day && e.time === 'am')
-      const pm = entries.find((e) => e.month === month && e.day === day && e.time === 'pm')
-      return {
-        am: parseEntry(am),
-        pm: parseEntry(pm),
-      }
-    },
+    select,
   })
 }

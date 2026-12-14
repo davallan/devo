@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, memo, useMemo } from 'react'
 import type {
   ChapterContent,
   ChapterHebrewSubtitle,
@@ -23,7 +23,6 @@ interface VerseSlice {
 }
 
 type RenderBlock =
-  | { kind: 'book-heading'; text: string }
   | { kind: 'heading'; text: string }
   | { kind: 'subheading'; text: string }
   | { kind: 'subtitle'; text: string }
@@ -270,17 +269,23 @@ function renderVerseSlices(slices: VerseSlice[], ch: BsbChapterData) {
 }
 
 /** Renders structured BSB chapters with prose, poetry, headings, red-letter text, and verse spans. */
-export function BsbPassageContent({ passage }: BsbPassageContentProps) {
+export const BsbPassageContent = memo(function BsbPassageContent({
+  passage,
+}: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
   const hasMultipleBooks = distinctBooks.size > 1
 
+  const chapterBlocks = useMemo(
+    () => passage.chapters.map((ch) => ({ ch, blocks: buildChapterBlocks(ch) })),
+    [passage.chapters],
+  )
+
   return (
     <>
-      {passage.chapters.map((ch, chapterIdx) => {
+      {chapterBlocks.map(({ ch, blocks }, chapterIdx) => {
         const showBookHeading =
           hasMultipleBooks &&
-          (chapterIdx === 0 || passage.chapters[chapterIdx - 1]?.bookId !== ch.bookId)
-        const blocks = buildChapterBlocks(ch)
+          (chapterIdx === 0 || chapterBlocks[chapterIdx - 1]?.ch.bookId !== ch.bookId)
 
         return (
           <Fragment key={`${ch.bookId}-${ch.chapterNumber}`}>
@@ -288,8 +293,6 @@ export function BsbPassageContent({ passage }: BsbPassageContentProps) {
             {blocks.map((block, idx) => {
               const key = `${ch.bookId}-${ch.chapterNumber}-${idx}`
               switch (block.kind) {
-                case 'book-heading':
-                  return <h2 key={key}>{block.text}</h2>
                 case 'heading':
                   return <h3 key={key}>{block.text}</h3>
                 case 'subheading':
@@ -321,4 +324,4 @@ export function BsbPassageContent({ passage }: BsbPassageContentProps) {
       </p>
     </>
   )
-}
+})

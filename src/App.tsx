@@ -5,7 +5,7 @@ import { PreferencesProvider } from '@/contexts/PreferencesContext'
 import { queryClient } from '@/lib/queryClient'
 import { router } from '@/router'
 
-export function App() {
+function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>

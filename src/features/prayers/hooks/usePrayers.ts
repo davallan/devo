@@ -24,6 +24,8 @@ export interface PrayerItem {
   updatedAt: number
 }
 
+const LOCAL_PRAYERS_KEY = 'devo:prayers:local:v1'
+
 function sortPrayers(items: PrayerItem[]): PrayerItem[] {
   return [...items].sort((a, b) => {
     const aHas = typeof a.sortOrder === 'number'
@@ -34,9 +36,49 @@ function sortPrayers(items: PrayerItem[]): PrayerItem[] {
   })
 }
 
+function loadLocalPrayers(): PrayerItem[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PRAYERS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    const clean = parsed
+      .filter((item): item is Partial<PrayerItem> => Boolean(item && typeof item === 'object'))
+      .map((item) => ({
+        id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
+        title: typeof item.title === 'string' ? item.title : '',
+        body: typeof item.body === 'string' ? item.body : '',
+        sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : undefined,
+        createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+        updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+      }))
+    return sortPrayers(clean)
+  } catch {
+    return []
+  }
+}
+
+function saveLocalPrayers(items: PrayerItem[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LOCAL_PRAYERS_KEY, JSON.stringify(items))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function usePrayers() {
   const { user } = useAuth()
-  const [remoteState, setRemoteState] = useState<{ uid: string; items: PrayerItem[] } | null>(null)
+  const isLocalOnly = !db
+  const [localPrayers, setLocalPrayers] = useState<PrayerItem[]>(() =>
+    isLocalOnly ? loadLocalPrayers() : [],
+  )
+  const [remoteState, setRemoteState] = useState<{
+    uid: string
+    items: PrayerItem[]
+    error: string | null
+  } | null>(null)
 
   useEffect(() => {
     if (!db || !user) return
@@ -56,21 +98,31 @@ export function usePrayers() {
             updatedAt: toMillis(data.updatedAt),
           }
         })
-        setRemoteState({ uid: user.uid, items: sortPrayers(items) })
+        setRemoteState({ uid: user.uid, items: sortPrayers(items), error: null })
       },
-      () => {
-        setRemoteState({ uid: user.uid, items: [] })
+      (err) => {
+        console.error('Failed to sync prayers:', err)
+        setRemoteState((prev) => ({
+          uid: user.uid,
+          items: prev?.uid === user.uid ? prev.items : [],
+          error: 'Could not sync prayers. Check your connection and try again.',
+        }))
       },
     )
 
     return unsub
   }, [user])
 
-  const prayers = user && remoteState?.uid === user.uid ? remoteState.items : []
+  const prayers = isLocalOnly
+    ? localPrayers
+    : user && remoteState?.uid === user.uid
+      ? remoteState.items
+      : []
   const loading = Boolean(db && user) && remoteState?.uid !== user?.uid
+  const syncError =
+    !isLocalOnly && user && remoteState?.uid === user.uid ? remoteState.error : null
 
   const addPrayer = async (title: string, body: string) => {
-    if (!db || !user) return
     const cleanTitle = title.trim()
     const cleanBody = body.trim()
     if (!cleanTitle && !cleanBody) return
@@ -81,6 +133,25 @@ export function usePrayers() {
     )
     const nextSortOrder = minSortOrder - 1
 
+    if (isLocalOnly) {
+      const now = Date.now()
+      const next = sortPrayers([
+        ...localPrayers,
+        {
+          id: crypto.randomUUID(),
+          title: cleanTitle,
+          body: cleanBody,
+          sortOrder: nextSortOrder,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+      setLocalPrayers(next)
+      saveLocalPrayers(next)
+      return
+    }
+
+    if (!db || !user) return
     await addDoc(collection(db, 'users', user.uid, 'prayers'), {
       title: cleanTitle,
       body: cleanBody,
@@ -91,10 +162,20 @@ export function usePrayers() {
   }
 
   const updatePrayer = async (id: string, title: string, body: string) => {
-    if (!db || !user) return
     const cleanTitle = title.trim()
     const cleanBody = body.trim()
 
+    if (isLocalOnly) {
+      const now = Date.now()
+      const next = localPrayers.map((p) =>
+        p.id === id ? { ...p, title: cleanTitle, body: cleanBody, updatedAt: now } : p,
+      )
+      setLocalPrayers(next)
+      saveLocalPrayers(next)
+      return
+    }
+
+    if (!db || !user) return
     await updateDoc(doc(db, 'users', user.uid, 'prayers', id), {
       title: cleanTitle,
       body: cleanBody,
@@ -103,30 +184,54 @@ export function usePrayers() {
   }
 
   const deletePrayer = async (id: string) => {
+    if (isLocalOnly) {
+      const next = localPrayers.filter((p) => p.id !== id)
+      setLocalPrayers(next)
+      saveLocalPrayers(next)
+      return
+    }
+
     if (!db || !user) return
     await deleteDoc(doc(db, 'users', user.uid, 'prayers', id))
   }
 
   const reorderPrayers = async (orderedIds: string[]) => {
-    if (!db || !user) return
-    const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
+    const existingIds = new Set(prayers.map((p) => p.id))
+    const validIds = orderedIds.filter((id) => existingIds.has(id))
+    if (validIds.length === 0) return
+
+    const orderMap = new Map(validIds.map((id, index) => [id, index]))
+    const previous = prayers
     const updated = sortPrayers(
-      prayers.map((p) =>
+      previous.map((p) =>
         orderMap.has(p.id) ? { ...p, sortOrder: orderMap.get(p.id)! } : p,
       ),
     )
 
-    setRemoteState({ uid: user.uid, items: updated })
+    if (isLocalOnly) {
+      setLocalPrayers(updated)
+      saveLocalPrayers(updated)
+      return
+    }
+
+    if (!db || !user) return
+    setRemoteState({ uid: user.uid, items: updated, error: null })
     const batch = writeBatch(db)
     for (const [id, sortOrder] of orderMap) {
       batch.update(doc(db, 'users', user.uid, 'prayers', id), { sortOrder })
     }
-    await batch.commit()
+    try {
+      await batch.commit()
+    } catch (err) {
+      setRemoteState({ uid: user.uid, items: previous, error: null })
+      throw err
+    }
   }
 
   return {
     prayers,
     loading,
+    syncError,
     addPrayer,
     updatePrayer,
     deletePrayer,

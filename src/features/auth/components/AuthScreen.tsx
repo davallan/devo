@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -19,8 +18,38 @@ function getInitialAuthMode(): 'signin' | 'signup' {
   }
 }
 
+function formatAuthError(err: unknown, fallback: string): string | null {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : ''
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return null
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password.'
+    case 'auth/email-already-in-use':
+      return 'An account with that email already exists.'
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters.'
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.'
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.'
+    case 'auth/network-request-failed':
+      return 'Network error. Check your connection and try again.'
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked. Please allow popups and try again.'
+    default:
+      return fallback
+  }
+}
+
 export function AuthScreen() {
-  const navigate = useNavigate()
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
   const [mode, setMode] = useState<'signin' | 'signup'>(getInitialAuthMode)
 
@@ -51,9 +80,8 @@ export function AuthScreen() {
       } else {
         await signUpWithEmail(email, password)
       }
-      void navigate({ to: '/read', replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed')
+      setError(formatAuthError(err, 'Unable to sign in. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -64,9 +92,9 @@ export function AuthScreen() {
     setSubmitting(true)
     try {
       await signInWithGoogle()
-      void navigate({ to: '/read', replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed')
+      const msg = formatAuthError(err, 'Google sign-in failed. Please try again.')
+      if (msg) setError(msg)
     } finally {
       setSubmitting(false)
     }
@@ -95,6 +123,7 @@ export function AuthScreen() {
               <Input
                 type="email"
                 placeholder="Email"
+                aria-label="Email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -104,6 +133,7 @@ export function AuthScreen() {
               <Input
                 type="password"
                 placeholder="Password"
+                aria-label="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -118,6 +148,7 @@ export function AuthScreen() {
                 <Input
                   type="password"
                   placeholder="Confirm password"
+                  aria-label="Confirm password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
@@ -128,7 +159,11 @@ export function AuthScreen() {
               )}
             </div>
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
 
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

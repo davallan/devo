@@ -1,4 +1,5 @@
-import { CheckCircle2, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { DailyGoalSelector } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +21,22 @@ const TIMER_LABELS = [
 
 export function DailyPracticeSection() {
   const { timers, goalSeconds, resetTodayTimers } = useTimers()
+  const [resetting, setResetting] = useState(false)
+  const [resetError, setResetError] = useState<string | null>(null)
+
+  const handleReset = async () => {
+    if (resetting) return
+    setResetError(null)
+    setResetting(true)
+    try {
+      await resetTodayTimers()
+      hapticSuccess()
+    } catch {
+      setResetError('Could not reset cloud timers. Please try again.')
+    } finally {
+      setResetting(false)
+    }
+  }
 
   return (
     <Card>
@@ -58,19 +75,26 @@ export function DailyPracticeSection() {
           })}
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-col items-end gap-1.5">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => {
-              hapticSuccess()
-              void resetTodayTimers()
-            }}
+            disabled={resetting}
+            onClick={() => void handleReset()}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            {resetting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="h-3.5 w-3.5" />
+            )}
             Reset Today’s Timers
           </Button>
+          {resetError && (
+            <p role="alert" className="text-xs text-destructive">
+              {resetError}
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>

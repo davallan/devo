@@ -10,22 +10,24 @@ interface PrayerListItemProps {
   item: PrayerItem
   showDragHandle: boolean
   isDragging: boolean
-  hideBody?: boolean
   setRowRef: (el: HTMLDivElement | null) => void
   onDragPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => void
   onDragPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => void
   onDragPointerEnd: (e: React.PointerEvent<HTMLButtonElement>) => void
+  onDragPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => void
+  onDragKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => void
 }
 
 export function PrayerListItem({
   item,
   showDragHandle,
   isDragging,
-  hideBody = false,
   setRowRef,
   onDragPointerDown,
   onDragPointerMove,
   onDragPointerEnd,
+  onDragPointerCancel,
+  onDragKeyDown,
 }: PrayerListItemProps) {
   const formattedDate = formatShortDate(item.createdAt)
 
@@ -44,12 +46,13 @@ export function PrayerListItem({
             onPointerDown={onDragPointerDown}
             onPointerMove={onDragPointerMove}
             onPointerUp={onDragPointerEnd}
-            onPointerCancel={onDragPointerEnd}
+            onPointerCancel={onDragPointerCancel}
+            onKeyDown={onDragKeyDown}
             className="flex touch-none items-center pl-2.5 pr-1 text-muted-foreground/60 hover:text-muted-foreground cursor-grab active:cursor-grabbing"
-            aria-label="Drag to reorder prayer"
-            title="Drag to reorder"
+            aria-label="Reorder prayer (drag or press Up/Down arrows)"
+            title="Drag or use arrow keys to reorder"
           >
-            <GripVertical className="h-4 w-4" />
+            <GripVertical className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
         <Link
@@ -70,8 +73,8 @@ export function PrayerListItem({
                 {item.title || formattedDate}
               </p>
             </div>
-            {!hideBody && item.body && (
-              <MarkdownContent className="font-reading text-sm leading-relaxed text-muted-foreground">
+            {item.body && (
+              <MarkdownContent disableLinks className="font-reading text-sm leading-relaxed text-muted-foreground">
                 {item.body}
               </MarkdownContent>
             )}

@@ -7,6 +7,7 @@ interface VerseContextMenuProps {
   selectedVerse: ExtractedVerse | null
   savingQuote: boolean
   addedFeedback: string | null
+  errorMessage?: string | null
   onAddToReflection: () => void
   onClearSelection: () => void
 }
@@ -15,6 +16,7 @@ export function VerseContextMenu({
   selectedVerse,
   savingQuote,
   addedFeedback,
+  errorMessage,
   onAddToReflection,
   onClearSelection,
 }: VerseContextMenuProps) {
@@ -32,9 +34,15 @@ export function VerseContextMenu({
                 <p className="truncate text-xs font-semibold text-primary">
                   {selectedVerse.reference}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Tap another verse to extend range
-                </p>
+                {errorMessage ? (
+                  <p role="alert" className="text-[11px] text-destructive">
+                    {errorMessage}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    Tap another verse to extend range
+                  </p>
+                )}
               </div>
               <Button
                 type="button"

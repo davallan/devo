@@ -49,7 +49,10 @@ export function AppShell() {
             : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]',
         )}
       >
-        <div key={pathname} className={cn(!isFormRoute && !isOnboardingRoute && 'animate-tab-enter')}>
+        <div
+          key={isOnboardingRoute ? '/onboarding' : pathname}
+          className={cn(!isFormRoute && !isOnboardingRoute && 'animate-tab-enter')}
+        >
           <Outlet />
         </div>
       </main>

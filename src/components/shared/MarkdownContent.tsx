@@ -4,19 +4,17 @@ import { cn } from '@/lib/utils'
 
 interface MarkdownContentProps {
   children: string
-  compact?: boolean
   disableLinks?: boolean
   className?: string
 }
 
 export function MarkdownContent({
   children,
-  compact = false,
   disableLinks = false,
   className,
 }: MarkdownContentProps) {
   return (
-    <div className={cn('prayer-markdown', compact && 'prayer-markdown-compact', className)}>
+    <div className={cn('prayer-markdown', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={
@@ -24,7 +22,13 @@ export function MarkdownContent({
             ? {
                 a: ({ children: linkChildren }) => <span className="underline">{linkChildren}</span>,
               }
-            : undefined
+            : {
+                a: ({ href, children: linkChildren }) => (
+                  <a href={href} target="_blank" rel="noopener noreferrer">
+                    {linkChildren}
+                  </a>
+                ),
+              }
         }
       >
         {children}

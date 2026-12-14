@@ -25,8 +25,12 @@ export function OnboardingLayout() {
     <div className="mx-auto flex min-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col justify-between py-3 sm:py-6">
       <div className="flex items-center justify-between gap-4 pb-4">
         <div
-          className="flex items-center gap-1.5"
+          role="progressbar"
+          aria-valuenow={currentIndex + 1}
+          aria-valuemin={1}
+          aria-valuemax={ONBOARDING_STEPS.length}
           aria-label={`Step ${currentIndex + 1} of ${ONBOARDING_STEPS.length}`}
+          className="flex items-center gap-1.5"
         >
           {ONBOARDING_STEPS.map((step, index) => (
             <span

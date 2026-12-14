@@ -30,7 +30,9 @@
           var colorTheme = 'parchment'
           if (rawSettings) {
             var parsed = JSON.parse(rawSettings)
-            if (parsed && bgMap[parsed.colorTheme]) colorTheme = parsed.colorTheme
+            if (parsed && Object.prototype.hasOwnProperty.call(bgMap, parsed.colorTheme)) {
+              colorTheme = parsed.colorTheme
+            }
           }
           var isDark =
             theme === 'dark' ||
@@ -42,6 +44,8 @@
           root.classList.toggle('dark', isDark)
           root.style.colorScheme = effectiveDark ? 'dark' : 'light'
           root.style.backgroundColor = hex
+          var metaTheme = document.querySelector('meta[name="theme-color"]')
+          if (metaTheme) metaTheme.setAttribute('content', hex)
         } catch (e) {}
       })()
     </script>

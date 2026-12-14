@@ -27,6 +27,7 @@ export function PrayerFormFields({
     <div className={cn(isFill && 'flex min-h-0 flex-1 flex-col')}>
       <Input
         placeholder="Title"
+        aria-label="Prayer title"
         value={title}
         onChange={(e) => onTitleChange(e.target.value)}
         required

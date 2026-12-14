@@ -56,11 +56,11 @@ export function DateNavigator({
               hapticTap()
               onOpenCalendar()
             }}
-            aria-label="Open calendar"
             className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             <span>{subtitle}</span>
-            <Calendar className="h-3 w-3 opacity-70" />
+            <span className="sr-only"> — open calendar</span>
+            <Calendar className="h-3 w-3 opacity-70" aria-hidden="true" />
           </button>
         ) : (
           <span className="text-xs text-muted-foreground">{subtitle}</span>

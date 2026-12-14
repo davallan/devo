@@ -35,39 +35,37 @@ export function PassageSelector({
         return (
           <div
             key={p.id}
-            onClick={() => {
-              hapticTap()
-              onSelectPassage(p.id)
-            }}
             className={cn(
-              'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer',
+              'flex items-center justify-between gap-2 rounded-xl border pr-3.5 transition-colors',
               isSelected
                 ? 'border-primary bg-primary/5 shadow-xs'
                 : 'bg-card hover:bg-accent/50',
             )}
           >
-            <div className="min-w-0">
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => {
+                hapticTap()
+                onSelectPassage(p.id)
+              }}
+              className="min-w-0 flex-1 cursor-pointer rounded-l-xl py-2.5 pl-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {p.label}
               </p>
               <p className={cn('truncate text-sm font-medium', isDone && 'line-through opacity-60')}>
                 {p.reference}
               </p>
-            </div>
-            <div
-              onClick={(e) => {
-                e.stopPropagation()
+            </button>
+            <Checkbox
+              checked={isDone}
+              onCheckedChange={() => {
+                hapticTap()
+                onTogglePassage(p.id)
               }}
-            >
-              <Checkbox
-                checked={isDone}
-                onCheckedChange={() => {
-                  hapticTap()
-                  onTogglePassage(p.id)
-                }}
-                aria-label={`Mark ${p.reference} as read`}
-              />
-            </div>
+              aria-label={`Mark ${p.reference} as read`}
+            />
           </div>
         )
       })}

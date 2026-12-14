@@ -8,6 +8,7 @@ import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { DevotionalCard } from '@/features/bible/components/DevotionalCard'
 import { PassageCard } from '@/features/bible/components/PassageCard'
+import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
@@ -45,18 +46,22 @@ export function BibleReaderPage() {
   }, [search.date, tomorrowKey, setActiveDateKey])
 
   const { readingSettings } = usePreferences()
-  const audio = usePassageAudio()
+  const { isOpen: isAudioOpen, requestAutoplayForPassage } = usePassageAudio()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
   const { currentEntry: activeReflection, recentEntries, saveReflection } = useReflections(dateKey)
   const filledDateKeys = useMemo(
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
     [recentEntries],
   )
-  const dailyReading = getDailyReading(selectedDate, {
-    showOt: readingSettings.showOt,
-    showWisdom: readingSettings.showWisdom,
-    showNt: readingSettings.showNt,
-  })
+  const dailyReading = useMemo(
+    () =>
+      getDailyReading(parseDateKey(dateKey), {
+        showOt: readingSettings.showOt,
+        showWisdom: readingSettings.showWisdom,
+        showNt: readingSettings.showNt,
+      }),
+    [dateKey, readingSettings.showOt, readingSettings.showWisdom, readingSettings.showNt],
+  )
   const passages = useMemo(
     () =>
       readingSettings.showSpurgeonDevotional
@@ -118,6 +123,7 @@ export function BibleReaderPage() {
     selectedVerse,
     savingQuote,
     addedFeedback,
+    saveError,
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
@@ -125,9 +131,8 @@ export function BibleReaderPage() {
     clearSelection,
   } = useVerseSelection({
     passageRef: currentPassage?.reference,
-    canonical: passageData?.canonical,
     onAddQuote: async (quote) => {
-      const existing = (activeReflection?.body || activeReflection?.title || '').trim()
+      const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveReflection(dateKey, activeReflection?.title ?? '', nextBody)
     },
@@ -176,12 +181,12 @@ export function BibleReaderPage() {
       void togglePassage(currentPassage.id)
     }
     if (nextPassage) {
-      if (audio.isOpen && nextPassage.chapters && nextPassage.chapters.length > 0) {
+      if (isAudioOpen && nextPassage.chapters && nextPassage.chapters.length > 0) {
         const nextKey = `${dateKey}:${nextPassage.id}`
         const cached = queryClient.getQueryData<BsbPassageResult>(
           bsbPassageQueryKey(dateKey, nextPassage.reference),
         )
-        audio.requestAutoplayForPassage(nextKey, cached)
+        requestAutoplayForPassage(nextKey, cached)
       }
       selectPassage(nextPassage.id)
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -232,6 +237,7 @@ export function BibleReaderPage() {
 
       {isBonusDevotional ? (
         <DevotionalCard
+          dateKey={dateKey}
           devotional={devotionalData}
           loading={loadingDevotional}
           isCurrentDone={isCurrentDone}
@@ -248,12 +254,10 @@ export function BibleReaderPage() {
       ) : (
         <PassageCard
           passageKey={`${dateKey}:${activePassageId}`}
-          currentPassage={currentPassage}
+          loadingLabel={currentPassage?.reference ?? 'passage'}
           passageData={passageData}
           loading={loadingPassage}
           errorCode={errorCode}
-          isCurrentDone={isCurrentDone}
-          nextPassage={nextPassage}
           readingSettings={readingSettings}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
@@ -267,13 +271,20 @@ export function BibleReaderPage() {
               showNt: readingSettings.showNt,
             })
           }}
-          onNextPassage={handleGoToNextPassage}
-          onCompleteToday={() => {
-            if (currentPassage && !isCurrentDone) {
-              hapticSuccess()
-              void togglePassage(currentPassage.id)
-            }
-          }}
+          footer={
+            <PassageFooterAction
+              dateKey={dateKey}
+              nextPassage={nextPassage}
+              isCurrentDone={isCurrentDone}
+              onNextPassage={handleGoToNextPassage}
+              onCompleteToday={() => {
+                if (currentPassage && !isCurrentDone) {
+                  hapticSuccess()
+                  void togglePassage(currentPassage.id)
+                }
+              }}
+            />
+          }
         />
       )}
 
@@ -281,6 +292,7 @@ export function BibleReaderPage() {
         selectedVerse={selectedVerse}
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
+        errorMessage={saveError}
         onAddToReflection={() => void addSelectedVerseToReflection()}
         onClearSelection={clearSelection}
       />

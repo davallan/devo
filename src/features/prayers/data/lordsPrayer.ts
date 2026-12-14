@@ -1,4 +1,4 @@
-export interface PrayerSection {
+interface PrayerSection {
   verse: string
   theme: string
   prompt: string

@@ -31,17 +31,21 @@ function PrayerFormContent({
   const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(initialBody)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const pageTitle = isEdit ? 'Edit Prayer' : 'New Prayer'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || saving) return
+    setError(null)
     setSaving(true)
-    hapticSuccess()
     try {
       await onSave(title, body)
+      hapticSuccess()
       onCancel()
+    } catch {
+      setError('Could not save prayer. Please try again.')
     } finally {
       setSaving(false)
     }
@@ -66,6 +70,12 @@ function PrayerFormContent({
             layout={isMobileLayout ? 'fillHeight' : 'autoGrow'}
           />
 
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
             <div>
               {isEdit && onDelete && (
@@ -73,8 +83,13 @@ function PrayerFormContent({
                   disabled={saving}
                   ariaLabel="Hold for 3 seconds to delete prayer"
                   onConfirm={async () => {
-                    await onDelete()
-                    onCancel()
+                    setError(null)
+                    try {
+                      await onDelete()
+                      onCancel()
+                    } catch {
+                      setError('Could not delete prayer. Please try again.')
+                    }
                   }}
                 />
               )}
@@ -115,6 +130,7 @@ export function PrayerFormPage() {
   const { prayerId } = useParams({ strict: false })
   const isEdit = Boolean(prayerId)
   const { prayers, loading, addPrayer, updatePrayer, deletePrayer } = usePrayers()
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const goBack = () => {
     if (document.activeElement instanceof HTMLElement) {
@@ -125,7 +141,7 @@ export function PrayerFormPage() {
 
   const existingPrayer = isEdit ? prayers.find((p) => p.id === prayerId) : undefined
 
-  if (isEdit && loading) {
+  if (isEdit && (loading || isDeleting)) {
     return (
       <div className="space-y-4">
         <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />
@@ -164,7 +180,17 @@ export function PrayerFormPage() {
         }
       }}
       onDelete={
-        isEdit && existingPrayer ? () => deletePrayer(existingPrayer.id) : undefined
+        isEdit && existingPrayer
+          ? async () => {
+              setIsDeleting(true)
+              try {
+                await deletePrayer(existingPrayer.id)
+              } catch (err) {
+                setIsDeleting(false)
+                throw err
+              }
+            }
+          : undefined
       }
       onCancel={goBack}
     />

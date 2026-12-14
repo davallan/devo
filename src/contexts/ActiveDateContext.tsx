@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ActiveDateContext } from '@/contexts/active-date-context'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { isValidDateKey } from '@/lib/date'
@@ -21,9 +21,10 @@ export function ActiveDateProvider({ children }: { children: React.ReactNode }) 
     [todayKey],
   )
 
-  return (
-    <ActiveDateContext.Provider value={{ activeDateKey, setActiveDateKey }}>
-      {children}
-    </ActiveDateContext.Provider>
+  const value = useMemo(
+    () => ({ activeDateKey, setActiveDateKey }),
+    [activeDateKey, setActiveDateKey],
   )
+
+  return <ActiveDateContext.Provider value={value}>{children}</ActiveDateContext.Provider>
 }

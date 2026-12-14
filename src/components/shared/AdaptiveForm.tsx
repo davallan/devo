@@ -63,6 +63,17 @@ export function AdaptiveForm({
       : readVisualViewport(),
   )
 
+  const viewportRef = useRef<ViewportRect>(viewport)
+  const onBackRef = useRef(onBack)
+
+  useEffect(() => {
+    viewportRef.current = viewport
+  }, [viewport])
+
+  useEffect(() => {
+    onBackRef.current = onBack
+  }, [onBack])
+
   const expandTimerRef = useRef<number | null>(null)
   const settleTimersRef = useRef<number[]>([])
 
@@ -84,26 +95,28 @@ export function AdaptiveForm({
       expandTimerRef.current = null
     }
 
-    setViewport((prev) => {
-      const prevH = prev.height ?? window.innerHeight
-      const nextH = next.height ?? window.innerHeight
-      if (nextH > prevH + 50) {
-        expandTimerRef.current = window.setTimeout(() => {
-          expandTimerRef.current = null
-          setViewport(readVisualViewport())
-        }, 120)
-        return prev
-      }
-      if (
-        prev.top === next.top &&
-        prev.left === next.left &&
-        prev.width === next.width &&
-        prev.height === next.height
-      ) {
-        return prev
-      }
-      return next
-    })
+    const prev = viewportRef.current
+    const prevH = prev.height ?? window.innerHeight
+    const nextH = next.height ?? window.innerHeight
+    if (nextH > prevH + 50) {
+      expandTimerRef.current = window.setTimeout(() => {
+        expandTimerRef.current = null
+        const settled = readVisualViewport()
+        viewportRef.current = settled
+        setViewport(settled)
+      }, 120)
+      return
+    }
+    if (
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.height === next.height
+    ) {
+      return
+    }
+    viewportRef.current = next
+    setViewport(next)
   }, [])
 
   const scheduleViewportSync = useCallback(() => {
@@ -139,7 +152,7 @@ export function AdaptiveForm({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onBack()
+        onBackRef.current()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -156,7 +169,7 @@ export function AdaptiveForm({
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = prevOverflow
     }
-  }, [isMobile, onBack, clearTimers, scheduleViewportSync, updateViewport])
+  }, [isMobile, clearTimers, scheduleViewportSync, updateViewport])
 
   const content =
     typeof children === 'function' ? children({ isMobileLayout: isMobile }) : children

@@ -233,7 +233,6 @@
     @apply bg-background text-foreground font-sans antialiased;
     min-height: 100dvh;
     margin: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
@@ -389,7 +388,8 @@
   color: #b91c1c;
 }
 
-.dark .bible-red-letter .words-of-christ {
+.dark .bible-red-letter .words-of-christ,
+[data-color-theme="midnight"] .bible-red-letter .words-of-christ {
   color: #f87171;
 }
 
@@ -461,7 +461,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bible-passage p:not(.copyright):not(.bible-subtitle) {
+  .bible-passage-selectable p:not(.copyright):not(.bible-subtitle) {
     cursor: pointer;
   }
 
@@ -531,17 +531,10 @@
 .prayer-markdown strong {
   font-weight: 600;
 }
-
-.prayer-markdown-compact p,
-.prayer-markdown-compact ul,
-.prayer-markdown-compact ol,
-.prayer-markdown-compact blockquote {
-  margin-top: 0;
-  margin-bottom: 0.25rem;
-  line-height: 1.5;
-}
-.prayer-markdown-compact > *:last-child {
-  margin-bottom: 0;
+.prayer-markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* MDXEditor theme & bottom-right attached toolbar integration */

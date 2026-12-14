@@ -1,0 +1,229 @@
+import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { ArrowRight, Search } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import {
+  BIBLE_BOOKS,
+  type BibleBook,
+  clampChapter,
+  getBibleBook,
+  loadLastBiblePosition,
+  NT_BOOKS,
+  OT_BOOKS,
+  parseBibleReferenceQuery,
+  type Testament,
+} from '@/features/bible/data/bibleBooks'
+import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
+
+const TESTAMENT_OPTIONS: ReadonlyArray<{ value: Testament; label: string }> = [
+  { value: 'OT', label: 'Old Testament' },
+  { value: 'NT', label: 'New Testament' },
+]
+
+export function BibleBrowsePage() {
+  const search = useSearch({ from: '/bible/browse' })
+  const navigate = useNavigate()
+
+  const lastPosition = loadLastBiblePosition()
+  const currentBook = getBibleBook(lastPosition.bookId) ?? BIBLE_BOOKS[0]
+  const currentChapter = clampChapter(currentBook, lastPosition.chapter)
+
+  const selectedBook = getBibleBook(search.book) ?? currentBook
+  const view: 'books' | 'chapters' =
+    search.view === 'chapters' && selectedBook.chapters > 1 ? 'chapters' : 'books'
+
+  const [testament, setTestament] = useState<Testament>(currentBook.testament)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const trimmedQuery = searchQuery.trim()
+  const lowerQuery = trimmedQuery.toLowerCase()
+  const parsedReference = parseBibleReferenceQuery(searchQuery)
+  const bookFilterQuery = parsedReference
+    ? parsedReference.book.name.toLowerCase()
+    : lowerQuery
+
+  const displayedBooks = trimmedQuery
+    ? BIBLE_BOOKS.filter(
+        (b) =>
+          b.name.toLowerCase().includes(bookFilterQuery) ||
+          b.bookId.toLowerCase().includes(bookFilterQuery),
+      )
+    : testament === 'OT'
+      ? OT_BOOKS
+      : NT_BOOKS
+
+  const navigateToChapter = (book: BibleBook, chapter: number) => {
+    hapticTap()
+    void navigate({
+      to: '/bible',
+      search: { book: book.bookId, chapter },
+    })
+    window.scrollTo({ top: 0 })
+  }
+
+  const handleBackToReader = () => {
+    void navigate({
+      to: '/bible',
+      search: { book: currentBook.bookId, chapter: currentChapter },
+    })
+  }
+
+  const handleBackToBooks = () => {
+    void navigate({
+      to: '/bible/browse',
+      search: { book: currentBook.bookId, chapter: currentChapter },
+      replace: true,
+    })
+    window.scrollTo({ top: 0 })
+  }
+
+  const handleBookClick = (book: BibleBook) => {
+    if (book.chapters === 1) {
+      navigateToChapter(book, 1)
+      return
+    }
+    hapticTap()
+    void navigate({
+      to: '/bible/browse',
+      search: { book: book.bookId, view: 'chapters' },
+    })
+    window.scrollTo({ top: 0 })
+  }
+
+  if (view === 'chapters') {
+    const chapterNumbers = Array.from({ length: selectedBook.chapters }, (_, i) => i + 1)
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title={selectedBook.name}
+          subtitle={`${selectedBook.chapters} chapters`}
+          onBack={handleBackToBooks}
+          backLabel="Back to books"
+        />
+
+        <Card>
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 md:grid-cols-8">
+              {chapterNumbers.map((chapterNum) => {
+                const isActive =
+                  selectedBook.bookId === currentBook.bookId && chapterNum === currentChapter
+                return (
+                  <button
+                    key={chapterNum}
+                    type="button"
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => navigateToChapter(selectedBook, chapterNum)}
+                    className={cn(
+                      'flex h-11 cursor-pointer items-center justify-center rounded-lg text-sm tabular-nums transition-colors',
+                      isActive
+                        ? 'bg-primary font-semibold text-primary-foreground'
+                        : 'bg-muted/60 text-foreground hover:bg-accent',
+                    )}
+                  >
+                    {chapterNum}
+                  </button>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Bible"
+        subtitle="Berean Standard Bible"
+        onBack={handleBackToReader}
+        backLabel={`Back to ${currentBook.name} ${currentChapter}`}
+      />
+
+      <div className="space-y-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              if (parsedReference) {
+                e.preventDefault()
+                navigateToChapter(parsedReference.book, parsedReference.chapter)
+              } else if (displayedBooks.length === 1) {
+                e.preventDefault()
+                handleBookClick(displayedBooks[0])
+              }
+            }}
+            placeholder="Filter books or e.g. John 3…"
+            aria-label="Filter Bible books or enter a book and chapter"
+            className="pl-9"
+          />
+        </div>
+
+        {parsedReference && (
+          <button
+            type="button"
+            onClick={() => navigateToChapter(parsedReference.book, parsedReference.chapter)}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg bg-primary/15 px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/25"
+          >
+            <span>
+              Jump to {parsedReference.book.name} {parsedReference.chapter}
+            </span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        )}
+
+        {!trimmedQuery && (
+          <SegmentedControl
+            ariaLabel="Testament"
+            options={TESTAMENT_OPTIONS}
+            value={testament}
+            onChange={setTestament}
+          />
+        )}
+      </div>
+
+      <Card>
+        <CardContent className="p-3 sm:p-4">
+          {displayedBooks.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              No matching books found.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {displayedBooks.map((book) => {
+                const isCurrent = book.bookId === currentBook.bookId
+                return (
+                  <button
+                    key={book.bookId}
+                    type="button"
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => handleBookClick(book)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
+                      isCurrent
+                        ? 'bg-primary/15 font-semibold text-primary hover:bg-primary/25'
+                        : 'text-foreground hover:bg-accent',
+                    )}
+                  >
+                    <span className="truncate">{book.name}</span>
+                    <span className="ml-2 shrink-0 text-xs tabular-nums opacity-60">
+                      {book.chapters}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

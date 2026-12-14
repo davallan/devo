@@ -11,6 +11,7 @@ import type { SpurgeonDayDevotional } from '@/features/bible/hooks/useSpurgeonDe
 import { cn } from '@/lib/utils'
 
 interface DevotionalCardProps {
+  dateKey: string
   devotional: SpurgeonDayDevotional | undefined
   loading: boolean
   isCurrentDone: boolean
@@ -28,6 +29,7 @@ const TIME_OPTIONS: ReadonlyArray<SegmentedControlOption<DevotionalTime>> = [
 ]
 
 export function DevotionalCard({
+  dateKey,
   devotional,
   loading,
   isCurrentDone,
@@ -92,6 +94,7 @@ export function DevotionalCard({
             </div>
 
             <PassageFooterAction
+              dateKey={dateKey}
               nextPassage={nextPassage}
               isCurrentDone={isCurrentDone}
               onNextPassage={onNextPassage}

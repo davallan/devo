@@ -1,4 +1,4 @@
-export const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear()

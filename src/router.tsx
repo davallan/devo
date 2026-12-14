@@ -7,7 +7,9 @@ import {
   redirect,
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
+import { BibleBrowsePage } from '@/features/bible/components/BibleBrowsePage'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
+import { FullBiblePage } from '@/features/bible/components/FullBiblePage'
 import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
 import { OnboardingLayout } from '@/features/onboarding/components/OnboardingLayout'
 import { OnboardingPlanPage } from '@/features/onboarding/components/OnboardingPlanPage'
@@ -44,6 +46,51 @@ const readRoute = createRoute({
     passage: typeof search.passage === 'string' && search.passage ? search.passage : undefined,
   }),
   component: BibleReaderPage,
+})
+
+const validateBiblePositionSearch = (
+  search: Record<string, unknown>,
+): { book?: string; chapter?: number } => {
+  const rawBook =
+    typeof search.book === 'string' && search.book.trim()
+      ? search.book.trim().toUpperCase()
+      : undefined
+  const parsedChapter =
+    typeof search.chapter === 'number'
+      ? search.chapter
+      : typeof search.chapter === 'string' && search.chapter.trim()
+        ? Number.parseInt(search.chapter, 10)
+        : undefined
+  const chapter =
+    typeof parsedChapter === 'number' && Number.isInteger(parsedChapter) && parsedChapter >= 1
+      ? parsedChapter
+      : undefined
+  return { book: rawBook, chapter }
+}
+
+const bibleRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bible',
+  component: Outlet,
+})
+
+const bibleIndexRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: '/',
+  validateSearch: validateBiblePositionSearch,
+  component: FullBiblePage,
+})
+
+const bibleBrowseRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'browse',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { book?: string; chapter?: number; view?: 'books' | 'chapters' } => ({
+    ...validateBiblePositionSearch(search),
+    view: search.view === 'chapters' || search.view === 'books' ? search.view : undefined,
+  }),
+  component: BibleBrowsePage,
 })
 
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
@@ -167,6 +214,7 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
+  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,

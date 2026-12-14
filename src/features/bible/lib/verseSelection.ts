@@ -123,13 +123,36 @@ function formatVerseRangeReference(
   return `${first.book} ${first.chapter}:${first.verse}–${last.chapter}:${last.verse}`
 }
 
+export function findVerseKeyAtPoint(
+  container: HTMLElement,
+  clientX: number,
+  clientY: number,
+  eventTarget: EventTarget | null,
+): string | null {
+  const rawTarget = eventTarget instanceof Node ? eventTarget : null
+  if (!rawTarget) return null
+
+  const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle')) return null
+
+  const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
+  const hitElement =
+    (targetNode instanceof Element ? targetNode : targetNode.parentElement)?.closest<HTMLElement>(
+      '[data-book][data-chapter][data-verse]',
+    ) ?? targetEl.closest<HTMLElement>('[data-book][data-chapter][data-verse]')
+
+  if (!hitElement || !container.contains(hitElement)) return null
+  const { book, chapter, verse } = hitElement.dataset
+  if (!book || !chapter || !verse) return null
+  return `${book}|${chapter}|${verse}`
+}
+
 /**
  * Extracts the verse reference and clean text at the given viewport coordinates
  * inside a rendered `.bible-passage` container.
  */
 export function extractVerseAtPoint(
   container: HTMLElement,
-  _canonical: string,
   clientX: number,
   clientY: number,
   eventTarget: EventTarget | null,
@@ -172,7 +195,6 @@ export function extractVerseAtPoint(
  */
 export function extractVerseRange(
   container: HTMLElement,
-  _canonical: string,
   from: { book: string; chapter: number; verse: number },
   to: { book: string; chapter: number; verse: number },
 ): ExtractedVerse | null {

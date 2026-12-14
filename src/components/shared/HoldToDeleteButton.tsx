@@ -21,9 +21,11 @@ export function HoldToDeleteButton({
   onConfirm,
   durationMs = DEFAULT_DURATION_MS,
   disabled = false,
-  ariaLabel = 'Hold for 3 seconds to delete',
+  ariaLabel,
   className,
 }: HoldToDeleteButtonProps) {
+  const resolvedAriaLabel =
+    ariaLabel ?? `Hold for ${Math.max(1, Math.round(durationMs / 1000))} seconds to delete`
   const [holding, setHolding] = useState(false)
   const [progress, setProgress] = useState(0)
   const [deleting, setDeleting] = useState(false)
@@ -82,9 +84,15 @@ export function HoldToDeleteButton({
         cancelHold()
         hapticSuccess()
         setDeleting(true)
-        void Promise.resolve(onConfirm()).finally(() => {
-          setDeleting(false)
-        })
+        void (async () => {
+          try {
+            await onConfirm()
+          } catch (err) {
+            console.error('Delete confirmation failed:', err)
+          } finally {
+            setDeleting(false)
+          }
+        })()
         return
       }
 
@@ -105,10 +113,7 @@ export function HoldToDeleteButton({
         variant="outline"
         size="sm"
         disabled={disabled || deleting}
-        aria-label={ariaLabel}
-        onTouchStart={(e) => {
-          e.preventDefault()
-        }}
+        aria-label={resolvedAriaLabel}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return
           e.preventDefault()
@@ -123,9 +128,11 @@ export function HoldToDeleteButton({
         }}
         onPointerCancel={cancelHold}
         onKeyDown={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault()
-            startHold()
+            if (!e.repeat) {
+              startHold()
+            }
           }
         }}
         onKeyUp={(e) => {

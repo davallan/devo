@@ -19,8 +19,6 @@ export interface PassageAudioContextValue {
   activeTrack: AudioTrack | null
   isPlaying: boolean
   isLoading: boolean
-  currentTime: number
-  duration: number
   error: string | null
   pendingAutoplayKey: string | null
   startPassage: (passage: BsbPassageResult, passageKey: string) => void
@@ -39,10 +37,27 @@ export interface PassageAudioContextValue {
   retry: () => void
 }
 
+export interface PassageAudioProgressContextValue {
+  currentTime: number
+  duration: number
+}
+
 export const PassageAudioContext = createContext<PassageAudioContextValue | undefined>(undefined)
+
+export const PassageAudioProgressContext = createContext<
+  PassageAudioProgressContextValue | undefined
+>(undefined)
 
 export function usePassageAudio() {
   const ctx = useContext(PassageAudioContext)
   if (!ctx) throw new Error('usePassageAudio must be used within a PassageAudioProvider')
+  return ctx
+}
+
+export function usePassageAudioProgress() {
+  const ctx = useContext(PassageAudioProgressContext)
+  if (!ctx) {
+    throw new Error('usePassageAudioProgress must be used within a PassageAudioProvider')
+  }
   return ctx
 }

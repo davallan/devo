@@ -1,9 +1,31 @@
 import { FreeUseBibleApi, type ApiTranslationBookChapter } from 'free-use-bible-api'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
-export const BSB_TRANSLATION_ID = 'BSB'
+const BSB_TRANSLATION_ID = 'BSB'
 
 const bibleApi = new FreeUseBibleApi({ useCache: false })
+
+const ALLOWED_AUDIO_HOSTS = new Set(['audio.bible.helloao.org', 'bible.helloao.org'])
+
+function isAllowedAudioUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && ALLOWED_AUDIO_HOSTS.has(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
+function sanitizeAudioLinks(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {}
+  const clean: Record<string, string> = {}
+  for (const [reader, url] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof url === 'string' && isAllowedAudioUrl(url)) {
+      clean[reader] = url
+    }
+  }
+  return clean
+}
 
 export interface BsbChapterData {
   bookName: string
@@ -11,7 +33,6 @@ export interface BsbChapterData {
   chapterNumber: number
   chapter: ApiTranslationBookChapter['chapter']
   audioLinks: Record<string, string>
-  audioTimings: Record<string, string>
 }
 
 export interface BsbPassageResult {
@@ -26,7 +47,10 @@ const READER_LABELS: Record<string, string> = {
   gilbert: 'Jordan Gilbert',
 }
 
-export const DEFAULT_AUDIO_READER_ORDER = ['souer', 'hays', 'david', 'gilbert'] as const
+export const BSB_PREVIEW_READERS = ['souer', 'hays', 'david'] as const
+export type BsbPreviewReader = (typeof BSB_PREVIEW_READERS)[number]
+
+const DEFAULT_AUDIO_READER_ORDER = ['souer', 'hays', 'david', 'gilbert'] as const
 
 /** Formats a BSB audio reader ID into a human-readable narrator name. */
 export function getAudioReaderLabel(reader: string): string {
@@ -62,8 +86,12 @@ interface DayPassageCache {
   passages: Record<string, BsbPassageResult>
 }
 
+let cleanedLegacyEsv = false
+let activeCacheDateKey: string | null = null
+
 function clearLegacyEsvStorage(): void {
-  if (typeof window === 'undefined') return
+  if (cleanedLegacyEsv || typeof window === 'undefined') return
+  cleanedLegacyEsv = true
   try {
     window.localStorage.removeItem(LEGACY_ESV_DAY_CACHE_KEY)
     window.localStorage.removeItem(LEGACY_ESV_KEY_STORAGE)
@@ -97,7 +125,11 @@ function readDayCache(): DayPassageCache | null {
       passages: parsed.passages,
     }
   } catch {
-    window.localStorage.removeItem(DAY_CACHE_KEY)
+    try {
+      window.localStorage.removeItem(DAY_CACHE_KEY)
+    } catch {
+      // Ignore storage access errors
+    }
     return null
   }
 }
@@ -113,10 +145,11 @@ function writeDayCache(cache: DayPassageCache): void {
 
 /**
  * Ensures the persistent BSB day cache retains passages for the active dateKey
- * and cleans up any legacy ESV storage keys.
+ * and cleans up any legacy ESV storage keys once per session.
  */
 export function ensureDayCache(dateKey: string): void {
   clearLegacyEsvStorage()
+  activeCacheDateKey = dateKey
   const existing = readDayCache()
   if (existing && existing.dateKey !== dateKey) {
     writeDayCache({ dateKey, passages: {} })
@@ -126,10 +159,28 @@ export function ensureDayCache(dateKey: string): void {
 function getDayCachedPassage(dateKey: string, reference: string): BsbPassageResult | null {
   const cache = readDayCache()
   if (!cache || cache.dateKey !== dateKey) return null
-  return cache.passages[reference] ?? null
+  const entry = cache.passages[reference]
+  if (
+    !entry ||
+    typeof entry.canonical !== 'string' ||
+    !Array.isArray(entry.chapters) ||
+    entry.chapters.length === 0
+  ) {
+    return null
+  }
+
+  return {
+    canonical: entry.canonical,
+    chapters: entry.chapters.map((ch) => ({
+      ...ch,
+      audioLinks: sanitizeAudioLinks(ch.audioLinks),
+    })),
+  }
 }
 
 function setDayCachedPassage(dateKey: string, reference: string, result: BsbPassageResult): void {
+  // Ignore stale in-flight completions for a day that is no longer active
+  if (activeCacheDateKey !== null && activeCacheDateKey !== dateKey) return
   const existing = readDayCache()
   const next: DayPassageCache =
     existing && existing.dateKey === dateKey
@@ -150,7 +201,7 @@ export async function fetchBsbPassage(
 
   if (dateKey) {
     const cached = getDayCachedPassage(dateKey, reference)
-    if (cached && cached.chapters.length > 0) {
+    if (cached) {
       return cached
     }
   }
@@ -171,8 +222,7 @@ export async function fetchBsbPassage(
       bookId: ref.bookId,
       chapterNumber: ref.chapter,
       chapter: res.chapter,
-      audioLinks: res.thisChapterAudioLinks ?? {},
-      audioTimings: res.thisChapterAudioTimings ?? {},
+      audioLinks: sanitizeAudioLinks(res.thisChapterAudioLinks),
     }
   })
 

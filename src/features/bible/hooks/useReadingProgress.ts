@@ -1,51 +1,110 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
 import { db } from '@/lib/firebase'
 
+const LOCAL_PROGRESS_PREFIX = 'devo:reading_progress:'
+
+function loadLocalProgress(dateKey: string): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_PROGRESS_PREFIX}${dateKey}`)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveLocalProgress(dateKey: string, ids: string[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(`${LOCAL_PROGRESS_PREFIX}${dateKey}`, JSON.stringify(ids))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function useReadingProgress(dateKey: string) {
   const { user } = useAuth()
-  const scopeKey = `${user?.uid ?? ''}:${dateKey}`
-  const [progressState, setProgressState] = useState<{ scopeKey: string; ids: string[] }>({
+  const isLocalOnly = !db
+  const scopeKey = `${user?.uid ?? (isLocalOnly ? 'local' : '')}:${dateKey}`
+  const [progressState, setProgressState] = useState<{ scopeKey: string; ids: string[] }>(() => ({
     scopeKey,
-    ids: [],
-  })
+    ids: isLocalOnly ? loadLocalProgress(dateKey) : [],
+  }))
 
   useEffect(() => {
     if (!db || !user) return
 
     const ref = doc(db, 'users', user.uid, 'readingProgress', dateKey)
-    const unsub = onSnapshot(ref, (snap) => {
-      const nextIds = snap.exists()
-        ? Array.isArray(snap.data().completedPassages)
-          ? (snap.data().completedPassages as string[])
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        const nextIds = snap.exists()
+          ? Array.isArray(snap.data().completedPassages)
+            ? (snap.data().completedPassages as string[])
+            : []
           : []
-        : []
-      setProgressState({ scopeKey, ids: nextIds })
-    })
+        setProgressState({ scopeKey, ids: nextIds })
+      },
+      (err) => {
+        console.error('Failed to sync reading progress:', err)
+      },
+    )
     return unsub
   }, [user, dateKey, scopeKey])
 
-  const completedIds = progressState.scopeKey === scopeKey ? progressState.ids : []
+  const completedIds = useMemo(
+    () =>
+      progressState.scopeKey === scopeKey
+        ? progressState.ids
+        : isLocalOnly
+          ? loadLocalProgress(dateKey)
+          : [],
+    [dateKey, isLocalOnly, progressState.ids, progressState.scopeKey, scopeKey],
+  )
 
-  const togglePassage = async (passageId: string) => {
-    if (!db || !user) return
+  const completedIdsRef = useRef(completedIds)
+  useEffect(() => {
+    completedIdsRef.current = completedIds
+  }, [completedIds])
 
-    const next = completedIds.includes(passageId)
-      ? completedIds.filter((id) => id !== passageId)
-      : [...completedIds, passageId]
+  const togglePassage = useCallback(
+    async (passageId: string) => {
+      const previous = completedIdsRef.current
+      const next = previous.includes(passageId)
+        ? previous.filter((id) => id !== passageId)
+        : [...previous, passageId]
 
-    setProgressState({ scopeKey, ids: next })
+      completedIdsRef.current = next
+      setProgressState({ scopeKey, ids: next })
 
-    await setDoc(
-      doc(db, 'users', user.uid, 'readingProgress', dateKey),
-      {
-        completedPassages: next,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    )
-  }
+      if (isLocalOnly) {
+        saveLocalProgress(dateKey, next)
+        return
+      }
+
+      if (!db || !user) return
+
+      try {
+        await setDoc(
+          doc(db, 'users', user.uid, 'readingProgress', dateKey),
+          {
+            completedPassages: next,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        )
+      } catch (err) {
+        console.error('Failed to persist reading progress:', err)
+        completedIdsRef.current = previous
+        setProgressState({ scopeKey, ids: previous })
+      }
+    },
+    [dateKey, isLocalOnly, scopeKey, user],
+  )
 
   return {
     completedIds,

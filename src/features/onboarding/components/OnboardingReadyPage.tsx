@@ -2,19 +2,13 @@ import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { type ReadingFontFamily, usePreferences } from '@/contexts/preferences-context'
+import {
+  COLOR_PALETTE_LABELS,
+  FONT_FAMILY_LABELS,
+  usePreferences,
+} from '@/contexts/preferences-context'
 import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-
-const FONT_LABELS: Record<ReadingFontFamily, string> = {
-  serif: 'Classic Serif',
-  'modern-serif': 'Modern Serif',
-  'editorial-serif': 'Newsreader',
-  sans: 'Clean Sans',
-  'humanist-sans': 'Source Sans',
-  dyslexic: 'Lexend (Dyslexic)',
-  mono: 'Monospace',
-}
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
@@ -61,8 +55,9 @@ export function OnboardingReadyPage() {
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Appearance</span>
-              <span className="font-medium capitalize">
-                {readingSettings.colorTheme} · {FONT_LABELS[readingSettings.fontFamily]}
+              <span className="font-medium">
+                {COLOR_PALETTE_LABELS[readingSettings.colorTheme]} ·{' '}
+                {FONT_FAMILY_LABELS[readingSettings.fontFamily]}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">

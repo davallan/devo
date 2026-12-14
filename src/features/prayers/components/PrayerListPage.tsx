@@ -15,7 +15,7 @@ import { hapticTap } from '@/lib/haptics'
 export function PrayerListPage() {
   const { readingSettings, updateReadingSettings } = usePreferences()
   const viewMode = readingSettings.prayerViewMode
-  const { prayers, loading, reorderPrayers } = usePrayers()
+  const { prayers, loading, syncError, reorderPrayers } = usePrayers()
 
   const {
     draggingId,
@@ -24,6 +24,8 @@ export function PrayerListPage() {
     handleDragHandlePointerDown,
     handleDragHandlePointerMove,
     handleDragHandlePointerEnd,
+    handleDragHandlePointerCancel,
+    handleDragHandleKeyDown,
   } = usePrayerReorder(prayers, reorderPrayers)
 
   return (
@@ -71,6 +73,14 @@ export function PrayerListPage() {
 
       {loading ? (
         <LoadingSpinner />
+      ) : syncError ? (
+        <Card>
+          <CardContent className="py-8 text-center">
+            <p role="alert" className="text-sm text-destructive">
+              {syncError}
+            </p>
+          </CardContent>
+        </Card>
       ) : viewMode === 'stack' ? (
         <PrayerCardStack prayers={displayed} />
       ) : displayed.length === 0 ? (
@@ -90,11 +100,12 @@ export function PrayerListPage() {
                 item={item}
                 showDragHandle={displayed.length > 1}
                 isDragging={draggingId === item.id}
-                hideBody={draggingId !== null}
                 setRowRef={(el) => setRowRef(item.id, el)}
                 onDragPointerDown={(e) => handleDragHandlePointerDown(e, item.id)}
                 onDragPointerMove={handleDragHandlePointerMove}
                 onDragPointerEnd={handleDragHandlePointerEnd}
+                onDragPointerCancel={handleDragHandlePointerCancel}
+                onDragKeyDown={(e) => handleDragHandleKeyDown(e, item.id)}
               />
             ))}
           </div>

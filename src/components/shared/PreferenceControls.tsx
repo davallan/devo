@@ -2,6 +2,8 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
+  COLOR_PALETTE_LABELS,
+  FONT_FAMILY_LABELS,
   TIMER_GOAL_OPTIONS,
   usePreferences,
   type ColorTheme,
@@ -25,11 +27,11 @@ const COLOR_PALETTES: ReadonlyArray<{
   bg: string
   accent: string
 }> = [
-  { id: 'parchment', label: 'Parchment', bg: '#FAF8F5', accent: '#7C5338' },
-  { id: 'sepia', label: 'Sepia', bg: '#F4ECD8', accent: '#6B4423' },
-  { id: 'sage', label: 'Sage', bg: '#F4F7F4', accent: '#3B6248' },
-  { id: 'slate', label: 'Slate', bg: '#F5F7FA', accent: '#36537A' },
-  { id: 'midnight', label: 'Midnight', bg: '#000000', accent: '#9BB5E0' },
+  { id: 'parchment', label: COLOR_PALETTE_LABELS.parchment, bg: '#FAF8F5', accent: '#7C5338' },
+  { id: 'sepia', label: COLOR_PALETTE_LABELS.sepia, bg: '#F4ECD8', accent: '#6B4423' },
+  { id: 'sage', label: COLOR_PALETTE_LABELS.sage, bg: '#F4F7F4', accent: '#3B6248' },
+  { id: 'slate', label: COLOR_PALETTE_LABELS.slate, bg: '#F5F7FA', accent: '#36537A' },
+  { id: 'midnight', label: COLOR_PALETTE_LABELS.midnight, bg: '#000000', accent: '#9BB5E0' },
 ]
 
 const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
@@ -131,6 +133,7 @@ export function ColorPaletteSelector() {
             <button
               key={id}
               type="button"
+              aria-pressed={selected}
               onClick={() => {
                 hapticTap()
                 void updateReadingSettings({ colorTheme: id })
@@ -185,37 +188,37 @@ const FONT_FAMILIES: ReadonlyArray<{
 }> = [
   {
     id: 'serif',
-    label: 'Classic Serif',
+    label: FONT_FAMILY_LABELS.serif,
     previewFont: '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
   },
   {
     id: 'modern-serif',
-    label: 'Modern Serif',
+    label: FONT_FAMILY_LABELS['modern-serif'],
     previewFont: '"Literata", "Charter", Cambria, Georgia, serif',
   },
   {
     id: 'editorial-serif',
-    label: 'Newsreader',
+    label: FONT_FAMILY_LABELS['editorial-serif'],
     previewFont: '"Newsreader", Georgia, serif',
   },
   {
     id: 'sans',
-    label: 'Clean Sans',
+    label: FONT_FAMILY_LABELS.sans,
     previewFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   },
   {
     id: 'humanist-sans',
-    label: 'Source Sans',
+    label: FONT_FAMILY_LABELS['humanist-sans'],
     previewFont: '"Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   },
   {
     id: 'dyslexic',
-    label: 'Lexend (Dyslexic)',
+    label: FONT_FAMILY_LABELS.dyslexic,
     previewFont: '"Lexend", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   },
   {
     id: 'mono',
-    label: 'Monospace',
+    label: FONT_FAMILY_LABELS.mono,
     previewFont: 'ui-monospace, "SF Mono", Menlo, monospace',
   },
 ]
@@ -275,6 +278,7 @@ export function ReadingTypographyControls() {
               <button
                 key={id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => {
                   hapticTap()
                   void updateReadingSettings({ fontFamily: id })

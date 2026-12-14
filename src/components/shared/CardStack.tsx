@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -48,13 +48,11 @@ export function CardStack<T>({
 
   const stackContainerRef = useRef<HTMLDivElement | null>(null)
   const pointerStartRef = useRef<PointerDragState | null>(null)
-  const exitTimerRef = useRef<number | null>(null)
+  const onCompleteRef = useRef(onComplete)
 
   useEffect(() => {
-    return () => {
-      if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current)
-    }
-  }, [])
+    onCompleteRef.current = onComplete
+  }, [onComplete])
 
   useEffect(() => {
     const el = stackContainerRef.current
@@ -97,22 +95,25 @@ export function CardStack<T>({
     isDraggable(currentItem, currentIndex) &&
     (!isLastCard || Boolean(onComplete))
 
+  useEffect(() => {
+    if (exitDirection === null) return
+    const timer = window.setTimeout(() => {
+      setExitDirection(null)
+      setDragOffset({ x: 0, y: 0 })
+      if (isLastCard) {
+        onCompleteRef.current?.()
+      } else {
+        setRawIndex((prev) => Math.min(prev + 1, totalCards - 1))
+      }
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [exitDirection, isLastCard, totalCards])
+
   const advanceCard = (direction: 1 | -1) => {
     if (exitDirection !== null || !canSwipeCurrent) return
     hapticTap()
     setExitDirection(direction)
     setDragOffset({ x: direction * EXIT_OFFSET_X, y: 0 })
-
-    if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current)
-    exitTimerRef.current = window.setTimeout(() => {
-      setExitDirection(null)
-      setDragOffset({ x: 0, y: 0 })
-      if (isLastCard) {
-        onComplete?.()
-      } else {
-        setRawIndex((prev) => Math.min(prev + 1, totalCards - 1))
-      }
-    }, 200)
   }
 
   const goPrevious = () => {
@@ -122,11 +123,12 @@ export function CardStack<T>({
     setRawIndex((prev) => Math.max(0, prev - 1))
   }
 
-  const resetToStart = () => {
+  const resetToStart = useCallback(() => {
     hapticTap()
+    setExitDirection(null)
     setDragOffset({ x: 0, y: 0 })
     setRawIndex(0)
-  }
+  }, [])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (exitDirection !== null || !canSwipeCurrent) return
@@ -236,6 +238,8 @@ export function CardStack<T>({
             return (
               <Card
                 key={getKey(item, cardIndex)}
+                aria-hidden={!isTop}
+                inert={!isTop}
                 onPointerDown={isTop ? handlePointerDown : undefined}
                 onPointerMove={isTop ? handlePointerMove : undefined}
                 onPointerUp={isTop ? handlePointerEnd : undefined}
@@ -261,8 +265,8 @@ export function CardStack<T>({
           })}
       </div>
 
-      {/* Stack Navigation Controls (desktop) */}
-      <div className="hidden sm:flex items-center justify-between gap-2 px-1">
+      {/* Stack Navigation Controls */}
+      <div className="flex items-center justify-between gap-2 px-1">
         <Button
           type="button"
           variant="outline"

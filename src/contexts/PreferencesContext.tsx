@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
+import { AUDIO_SPEED_OPTIONS } from '@/contexts/passage-audio-context'
 import {
   DEFAULT_READING_SETTINGS,
   DEFAULT_TIMER_GOAL_MINUTES,
@@ -66,10 +67,8 @@ function isPrayerViewMode(val: unknown): val is PrayerViewMode {
   return val === 'list' || val === 'stack'
 }
 
-const VALID_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const
-
 function normalizeAudioPlaybackRate(val: unknown, fallback: number): number {
-  if (typeof val === 'number' && VALID_PLAYBACK_RATES.includes(val as (typeof VALID_PLAYBACK_RATES)[number])) {
+  if (typeof val === 'number' && (AUDIO_SPEED_OPTIONS as readonly number[]).includes(val)) {
     return val
   }
   return fallback
@@ -84,13 +83,34 @@ function clampGoalMinutes(val: unknown): number {
 
 function loadLocalTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light'
-  const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
-  return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
+  } catch {
+    return 'light'
+  }
 }
 
-function loadLegacyNtPsalmsFlag(): boolean {
+function saveLocalTheme(theme: ThemeMode): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function consumeLegacyNtPsalmsFlag(): boolean {
   if (typeof window === 'undefined') return false
-  return window.localStorage.getItem(PLAN_STORAGE_KEY) === 'nt-psalms'
+  try {
+    const raw = window.localStorage.getItem(PLAN_STORAGE_KEY)
+    if (raw !== null) {
+      window.localStorage.removeItem(PLAN_STORAGE_KEY)
+    }
+    return raw === 'nt-psalms'
+  } catch {
+    return false
+  }
 }
 
 function loadLocalGoalMinutes(): number {
@@ -100,6 +120,15 @@ function loadLocalGoalMinutes(): number {
     return raw ? clampGoalMinutes(Number(raw)) : DEFAULT_TIMER_GOAL_MINUTES
   } catch {
     return DEFAULT_TIMER_GOAL_MINUTES
+  }
+}
+
+function saveLocalGoalMinutes(minutes: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(GOAL_MINUTES_STORAGE_KEY, String(minutes))
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -166,11 +195,13 @@ function loadLocalReadingSettings(): ReadingSettings {
   if (typeof window === 'undefined') return DEFAULT_READING_SETTINGS
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
-    const legacyPlan = loadLegacyNtPsalmsFlag() ? 'nt-psalms' : undefined
+    const legacyPlan = consumeLegacyNtPsalmsFlag() ? 'nt-psalms' : undefined
     if (!raw) {
-      return legacyPlan
+      const initial = legacyPlan
         ? mergeReadingSettings(DEFAULT_READING_SETTINGS, {}, legacyPlan)
         : DEFAULT_READING_SETTINGS
+      if (legacyPlan) saveLocalReadingSettings(initial)
+      return initial
     }
     return mergeReadingSettings(
       DEFAULT_READING_SETTINGS,
@@ -183,6 +214,7 @@ function loadLocalReadingSettings(): ReadingSettings {
 }
 
 function saveLocalReadingSettings(settings: ReadingSettings): void {
+  if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
   } catch {
@@ -205,6 +237,10 @@ function syncRootBackground(colorTheme: ColorTheme, isDark: boolean): void {
   if (document.body) {
     document.body.style.backgroundColor = hex
   }
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]')
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', hex)
+  }
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -221,9 +257,27 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [loadedUid, setLoadedUid] = useState<string | null>(null)
   const preferencesLoaded = !db || !user || loadedUid === user.uid
 
+  const readingSettingsRef = useRef(readingSettings)
+  useEffect(() => {
+    readingSettingsRef.current = readingSettings
+  }, [readingSettings])
+
+  // Reset in-memory state on sign-out so the next user never inherits prior-account values
+  useEffect(() => {
+    const handleSignedOut = () => {
+      setThemeState('light')
+      setReadingSettingsState(DEFAULT_READING_SETTINGS)
+      setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
+      setOnboardingCompletedState(false)
+      setLoadedUid(null)
+    }
+    window.addEventListener('devo:signed-out', handleSignedOut)
+    return () => window.removeEventListener('devo:signed-out', handleSignedOut)
+  }, [])
+
   // Apply light/dark/system theme class and color palette
   useEffect(() => {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+    saveLocalTheme(theme)
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -260,8 +314,13 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       prefRef,
       (snap) => {
         if (!snap.exists()) {
+          // Avoid overwriting remote cloud preferences on a transient offline cache miss
+          if (snap.metadata.fromCache) return
+
           setThemeState('light')
+          saveLocalTheme('light')
           setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
+          saveLocalGoalMinutes(DEFAULT_TIMER_GOAL_MINUTES)
           setReadingSettingsState(DEFAULT_READING_SETTINGS)
           saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
           setOnboardingCompletedState(false)
@@ -288,22 +347,20 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         const remoteOnboardingCompleted = data.onboardingCompleted === true
         setOnboardingCompletedState(remoteOnboardingCompleted)
         saveLocalOnboardingCompleted(remoteOnboardingCompleted)
-        setLoadedUid(user.uid)
 
-        if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') {
-          setThemeState(data.theme)
-          window.localStorage.setItem(THEME_STORAGE_KEY, data.theme)
-        }
+        const nextTheme: ThemeMode =
+          data.theme === 'light' || data.theme === 'dark' || data.theme === 'system'
+            ? data.theme
+            : 'light'
+        setThemeState(nextTheme)
+        saveLocalTheme(nextTheme)
 
-        if (typeof data.timerGoalMinutes === 'number') {
-          const clamped = clampGoalMinutes(data.timerGoalMinutes)
-          setTimerGoalMinutesState(clamped)
-          try {
-            window.localStorage.setItem(GOAL_MINUTES_STORAGE_KEY, String(clamped))
-          } catch {
-            // Ignore storage quota errors
-          }
-        }
+        const nextGoal =
+          typeof data.timerGoalMinutes === 'number'
+            ? clampGoalMinutes(data.timerGoalMinutes)
+            : DEFAULT_TIMER_GOAL_MINUTES
+        setTimerGoalMinutesState(nextGoal)
+        saveLocalGoalMinutes(nextGoal)
 
         const remoteReading = data.readingSettings as Partial<ReadingSettings> | undefined
         if (!remoteReading) {
@@ -321,12 +378,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             console.error('Failed to seed reading settings:', err)
           })
         } else {
-          setReadingSettingsState(() => {
-            const merged = mergeReadingSettings(DEFAULT_READING_SETTINGS, remoteReading, data.planId)
-            saveLocalReadingSettings(merged)
-            return merged
-          })
+          const merged = mergeReadingSettings(DEFAULT_READING_SETTINGS, remoteReading, data.planId)
+          saveLocalReadingSettings(merged)
+          setReadingSettingsState(merged)
         }
+
+        setLoadedUid(user.uid)
       },
       (err) => {
         console.error('Failed to sync user preferences:', err)
@@ -335,11 +392,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     )
 
     return unsub
-  }, [user, queryClient])
+  }, [user])
 
-  // Prefetch today's reading passages once auth is ready
+  // Prefetch today's reading passages once auth and preferences are ready
   useEffect(() => {
-    if (authLoading || (isFirebaseConfigured && !user)) return
+    if (authLoading || !preferencesLoaded || (isFirebaseConfigured && !user)) return
     rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), {
       showOt: readingSettings.showOt,
       showWisdom: readingSettings.showWisdom,
@@ -347,6 +404,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     })
   }, [
     authLoading,
+    preferencesLoaded,
     isFirebaseConfigured,
     user,
     queryClient,
@@ -356,86 +414,112 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     readingSettings.showNt,
   ])
 
-  const setTheme = (nextTheme: ThemeMode) => {
-    setThemeState(nextTheme)
-    if (db && user) {
-      void setDoc(
-        userPreferencesDoc(db, user.uid),
-        { theme: nextTheme, updatedAt: serverTimestamp() },
-        { merge: true },
-      ).catch((err) => {
-        console.error('Failed to persist theme:', err)
-      })
-    }
-  }
-
-  const updateReadingSettings = async (patch: Partial<ReadingSettings>) => {
-    const next: ReadingSettings = { ...readingSettings, ...patch }
-    setReadingSettingsState(next)
-    saveLocalReadingSettings(next)
-
-    if (db && user) {
-      try {
-        await setDoc(
+  const setTheme = useCallback(
+    (nextTheme: ThemeMode) => {
+      setThemeState(nextTheme)
+      saveLocalTheme(nextTheme)
+      if (db && user) {
+        void setDoc(
           userPreferencesDoc(db, user.uid),
-          { readingSettings: next, updatedAt: serverTimestamp() },
+          { theme: nextTheme, updatedAt: serverTimestamp() },
           { merge: true },
-        )
-      } catch (err) {
-        console.error('Failed to persist reading settings:', err)
+        ).catch((err) => {
+          console.error('Failed to persist theme:', err)
+        })
       }
-    }
-  }
-
-  const setTimerGoalMinutes = async (minutes: number) => {
-    const clamped = clampGoalMinutes(minutes)
-    setTimerGoalMinutesState(clamped)
-    try {
-      window.localStorage.setItem(GOAL_MINUTES_STORAGE_KEY, String(clamped))
-    } catch {
-      // Ignore storage quota errors
-    }
-    if (db && user) {
-      await setDoc(
-        userPreferencesDoc(db, user.uid),
-        { timerGoalMinutes: clamped, updatedAt: serverTimestamp() },
-        { merge: true },
-      )
-    }
-  }
-
-  const setOnboardingCompleted = async (completed: boolean) => {
-    setOnboardingCompletedState(completed)
-    saveLocalOnboardingCompleted(completed)
-    if (db && user) {
-      try {
-        await setDoc(
-          userPreferencesDoc(db, user.uid),
-          { onboardingCompleted: completed, updatedAt: serverTimestamp() },
-          { merge: true },
-        )
-      } catch (err) {
-        console.error('Failed to persist onboarding status:', err)
-      }
-    }
-  }
-
-  return (
-    <PreferencesContext.Provider
-      value={{
-        theme,
-        setTheme,
-        readingSettings,
-        updateReadingSettings,
-        timerGoalMinutes,
-        setTimerGoalMinutes,
-        goalSeconds: Math.round((timerGoalMinutes * 60) / 3),
-        onboardingCompleted,
-        setOnboardingCompleted,
-        preferencesLoaded,
-      }}
-    >
-      {children}
-    </PreferencesContext.Provider>
+    },
+    [user],
   )
+
+  const updateReadingSettings = useCallback(
+    async (patch: Partial<ReadingSettings>) => {
+      const next = mergeReadingSettings(readingSettingsRef.current, patch)
+      readingSettingsRef.current = next
+      setReadingSettingsState(next)
+      saveLocalReadingSettings(next)
+
+      if (db && user) {
+        try {
+          await setDoc(
+            userPreferencesDoc(db, user.uid),
+            { readingSettings: next, updatedAt: serverTimestamp() },
+            { merge: true },
+          )
+        } catch (err) {
+          console.error('Failed to persist reading settings:', err)
+        }
+      }
+    },
+    [user],
+  )
+
+  const setTimerGoalMinutes = useCallback(
+    async (minutes: number) => {
+      const clamped = clampGoalMinutes(minutes)
+      setTimerGoalMinutesState(clamped)
+      saveLocalGoalMinutes(clamped)
+      if (db && user) {
+        try {
+          await setDoc(
+            userPreferencesDoc(db, user.uid),
+            { timerGoalMinutes: clamped, updatedAt: serverTimestamp() },
+            { merge: true },
+          )
+        } catch (err) {
+          console.error('Failed to persist daily goal:', err)
+        }
+      }
+    },
+    [user],
+  )
+
+  const setOnboardingCompleted = useCallback(
+    async (completed: boolean) => {
+      setOnboardingCompletedState(completed)
+      saveLocalOnboardingCompleted(completed)
+      if (db && user) {
+        try {
+          await setDoc(
+            userPreferencesDoc(db, user.uid),
+            { onboardingCompleted: completed, updatedAt: serverTimestamp() },
+            { merge: true },
+          )
+        } catch (err) {
+          console.error('Failed to persist onboarding status:', err)
+        }
+      }
+    },
+    [user],
+  )
+
+  const goalSeconds = Math.round((timerGoalMinutes * 60) / 3)
+
+  const value = useMemo(
+    () => ({
+      theme,
+      setTheme,
+      readingSettings,
+      updateReadingSettings,
+      timerGoalMinutes,
+      setTimerGoalMinutes,
+      goalSeconds,
+      onboardingCompleted,
+      setOnboardingCompleted,
+      preferencesLoaded,
+    }),
+    [
+      theme,
+      setTheme,
+      readingSettings,
+      updateReadingSettings,
+      timerGoalMinutes,
+      setTimerGoalMinutes,
+      goalSeconds,
+      onboardingCompleted,
+      setOnboardingCompleted,
+      preferencesLoaded,
+    ],
+  )
+
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
 }

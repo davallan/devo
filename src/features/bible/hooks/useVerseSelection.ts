@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   extractVerseAtPoint,
   extractVerseRange,
+  findVerseKeyAtPoint,
   setHoveredVerseHighlight,
   setSelectedVerseHighlight,
   type ExtractedVerse,
@@ -10,7 +11,6 @@ import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 interface UseVerseSelectionOptions {
   passageRef: string | undefined
-  canonical: string | undefined
   onAddQuote: (quote: string) => Promise<void>
 }
 
@@ -22,7 +22,6 @@ interface SelectionState {
 
 export function useVerseSelection({
   passageRef,
-  canonical,
   onAddQuote,
 }: UseVerseSelectionOptions) {
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
@@ -31,14 +30,24 @@ export function useVerseSelection({
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null)
   const [savingQuote, setSavingQuote] = useState(false)
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const activeSelection =
-    passageRef && selectionState?.passageRef === passageRef ? selectionState : null
+    passageRef &&
+    selectionState?.passageRef === passageRef &&
+    selectionState.current.elements.length > 0 &&
+    selectionState.current.elements.every((el) => el.isConnected)
+      ? selectionState
+      : null
   const selectedVerse = activeSelection?.current ?? null
 
   useEffect(() => {
     hoveredRef.current = null
     setHoveredVerseHighlight(null)
+    return () => {
+      hoveredRef.current = null
+      setHoveredVerseHighlight(null)
+    }
   }, [passageRef])
 
   useLayoutEffect(() => {
@@ -75,51 +84,45 @@ export function useVerseSelection({
   }
 
   const handlePassageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!passageContainerRef.current || !canonical) {
+    const container = passageContainerRef.current
+    if (!container || !passageRef) {
       clearHoverHighlight()
       return
     }
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
 
-    const extracted = extractVerseAtPoint(
-      passageContainerRef.current,
-      canonical,
-      e.clientX,
-      e.clientY,
-      e.target,
-      { ignoreSelection: true },
-    )
+    const fastKey = findVerseKeyAtPoint(container, e.clientX, e.clientY, e.target)
+    if (!fastKey) {
+      clearHoverHighlight()
+      return
+    }
+    if (hoveredRef.current === fastKey) return
+
+    const extracted = extractVerseAtPoint(container, e.clientX, e.clientY, e.target, {
+      ignoreSelection: true,
+    })
     if (!extracted) {
       clearHoverHighlight()
       return
     }
-    if (hoveredRef.current !== extracted.reference) {
-      hoveredRef.current = extracted.reference
-      if (activeSelection) {
-        const range = extractVerseRange(
-          passageContainerRef.current,
-          canonical,
-          activeSelection.anchor,
-          extracted,
-        )
-        setHoveredVerseHighlight(range ? range.nodes : extracted.nodes)
-      } else {
-        setHoveredVerseHighlight(extracted.nodes)
-      }
+
+    hoveredRef.current = fastKey
+    if (activeSelection) {
+      const range = extractVerseRange(container, activeSelection.anchor, extracted)
+      setHoveredVerseHighlight(range ? range.nodes : extracted.nodes)
+    } else {
+      setHoveredVerseHighlight(extracted.nodes)
     }
   }
 
   const handlePassageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!passageContainerRef.current || !canonical || !passageRef) return
-    const extracted = extractVerseAtPoint(
-      passageContainerRef.current,
-      canonical,
-      e.clientX,
-      e.clientY,
-      e.target,
-    )
+    const container = passageContainerRef.current
+    if (!container || !passageRef) return
+    const extracted = extractVerseAtPoint(container, e.clientX, e.clientY, e.target)
     if (!extracted) return
     hapticTap()
+    setAddedFeedback(null)
+    setSaveError(null)
 
     if (!activeSelection) {
       setSelectionState({ passageRef, anchor: extracted, current: extracted })
@@ -133,17 +136,13 @@ export function useVerseSelection({
     }
 
     const range =
-      extractVerseRange(
-        passageContainerRef.current,
-        canonical,
-        activeSelection.anchor,
-        extracted,
-      ) ?? extracted
+      extractVerseRange(container, activeSelection.anchor, extracted) ?? extracted
     setSelectionState({ passageRef, anchor: activeSelection.anchor, current: range })
   }
 
   const addSelectedVerseToReflection = async () => {
     if (!selectedVerse || savingQuote) return
+    setSaveError(null)
     setSavingQuote(true)
     try {
       const quote = `> ${selectedVerse.text}\n> — **${selectedVerse.reference}** (BSB)`
@@ -151,6 +150,8 @@ export function useVerseSelection({
       hapticSuccess()
       setAddedFeedback(selectedVerse.reference)
       setSelectionState(null)
+    } catch {
+      setSaveError('Could not save verse to reflection. Please try again.')
     } finally {
       setSavingQuote(false)
     }
@@ -161,10 +162,14 @@ export function useVerseSelection({
     selectedVerse,
     savingQuote,
     addedFeedback,
+    saveError,
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
     addSelectedVerseToReflection,
-    clearSelection: () => setSelectionState(null),
+    clearSelection: () => {
+      setSaveError(null)
+      setSelectionState(null)
+    },
   }
 }
