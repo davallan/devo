@@ -32,7 +32,7 @@ export function BibleReaderPage() {
         : rawDateKey
   const selectedDate = parseDateKey(dateKey)
 
-  const { planId, readingSettings } = usePreferences()
+  const { planId, readingSettings, updateReadingSettings } = usePreferences()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
   const { currentEntry: todayReflection, saveReflection } = useReflections(todayKey)
   const dailyReading = getDailyReading(selectedDate, planId)
@@ -66,7 +66,11 @@ export function BibleReaderPage() {
     isPending: loadingPassage,
     error: passageError,
     refetch: refetchPassage,
-  } = usePassageQuery(dateKey, isBonusDevotional ? undefined : currentPassage?.reference)
+  } = usePassageQuery(
+    dateKey,
+    isBonusDevotional ? undefined : currentPassage?.reference,
+    isBonusDevotional ? undefined : currentPassage?.chapters,
+  )
 
   const errorCode = passageError
     ? passageError instanceof Error
@@ -191,6 +195,7 @@ export function BibleReaderPage() {
         />
       ) : (
         <PassageCard
+          passageKey={`${dateKey}:${activePassageId}`}
           currentPassage={currentPassage}
           passageData={passageData}
           loading={loadingPassage}
@@ -198,13 +203,11 @@ export function BibleReaderPage() {
           isCurrentDone={isCurrentDone}
           nextPassage={nextPassage}
           readingSettings={readingSettings}
+          onUpdateReadingSettings={updateReadingSettings}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}
           onClick={handlePassageClick}
-          onApiKeySaved={() => {
-            rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), planId)
-          }}
           onRetry={() => {
             void refetchPassage()
             rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), planId)

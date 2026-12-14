@@ -27,25 +27,37 @@ export function CopyrightPage() {
 
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">ESV® Bible</CardTitle>
+          <CardTitle className="text-base">Berean Standard Bible (BSB)</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
           <p>
-            Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®),
-            © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission.
-            All rights reserved.
+            The Holy Bible, Berean Standard Bible, BSB is produced in cooperation with Bible Hub,
+            Discovery Bible, OpenBible.com, and the Berean Bible Translation Committee. This text of
+            God’s Word has been dedicated to the public domain (CC0 1.0).
           </p>
           <p>
+            Scripture text and public-domain chapter audio are served via the Free Use Bible API.
+          </p>
+          <div className="flex flex-wrap gap-4">
             <a
-              href="https://www.esv.org"
+              href="https://berean.bible"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
             >
-              www.esv.org
+              berean.bible
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
-          </p>
+            <a
+              href="https://bible.helloao.org"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              bible.helloao.org
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </CardContent>
       </Card>
 

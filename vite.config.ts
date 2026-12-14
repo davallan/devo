@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'Devo — Daily Word & Prayer',
         short_name: 'Devo',
-        description: 'Daily Bible reading schedule with ESV passages and a personal markdown prayer list.',
+        description: 'Daily Bible reading schedule with Berean Standard Bible (BSB) text and audio, plus a personal markdown prayer list.',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'fullscreen',
@@ -46,12 +46,12 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/api\.esv\.org\/v3\/.*/i,
+            urlPattern: /^https:\/\/bible\.helloao\.org\/api\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'esv-passages-cache',
+              cacheName: 'bsb-api-cache',
               expiration: {
-                maxEntries: 200,
+                maxEntries: 400,
                 maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
               },
               cacheableResponse: {

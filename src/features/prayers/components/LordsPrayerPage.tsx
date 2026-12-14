@@ -23,7 +23,7 @@ export function LordsPrayerPage() {
     <div className="space-y-4">
       <PageHeader
         title="The Lord’s Prayer"
-        subtitle="Matthew 6:9–13 (ESV) · A model for daily prayer"
+        subtitle="Matthew 6:9–13 (BSB) · A model for daily prayer"
         onBack={goBackToPrayers}
         backLabel="Back to prayers"
         actions={

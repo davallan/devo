@@ -1,6 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
-import { EsvApiKeyForm } from '@/components/shared/EsvApiKeyForm'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { usePreferences } from '@/contexts/preferences-context'
@@ -27,8 +26,12 @@ export function OnboardingReadyPage() {
       </div>
 
       <Card>
-        <CardContent className="divide-y divide-border p-4">
-          <div className="space-y-2.5 pb-5 text-sm">
+        <CardContent className="p-4">
+          <div className="space-y-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Translation</span>
+              <span className="font-medium">Berean Standard Bible (BSB)</span>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Reading Plan</span>
               <span className="font-medium">{selectedPlan.name}</span>
@@ -49,10 +52,6 @@ export function OnboardingReadyPage() {
               <span className="text-muted-foreground">Color Palette</span>
               <span className="font-medium capitalize">{readingSettings.colorTheme}</span>
             </div>
-          </div>
-
-          <div className="pt-5">
-            <EsvApiKeyForm variant="settings" />
           </div>
         </CardContent>
       </Card>

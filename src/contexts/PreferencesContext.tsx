@@ -17,7 +17,6 @@ import {
 } from '@/contexts/preferences-context'
 import type { ReadingPlan } from '@/features/bible/data/readingPlan'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
-import { setStoredEsvApiKey } from '@/features/bible/lib/esvApi'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
@@ -58,6 +57,15 @@ function isReadingLineSpacing(val: unknown): val is ReadingLineSpacing {
 
 function isPrayerViewMode(val: unknown): val is PrayerViewMode {
   return val === 'list' || val === 'stack'
+}
+
+const VALID_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const
+
+function normalizeAudioPlaybackRate(val: unknown, fallback: number): number {
+  if (typeof val === 'number' && VALID_PLAYBACK_RATES.includes(val as (typeof VALID_PLAYBACK_RATES)[number])) {
+    return val
+  }
+  return fallback
 }
 
 function clampGoalMinutes(val: unknown): number {
@@ -126,6 +134,8 @@ function mergeReadingSettings(
       typeof patch.showSpurgeonDevotional === 'boolean'
         ? patch.showSpurgeonDevotional
         : base.showSpurgeonDevotional,
+    audioReader: typeof patch.audioReader === 'string' ? patch.audioReader : base.audioReader,
+    audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
   }
 }
 
@@ -226,7 +236,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
           setOnboardingCompletedState(false)
           saveLocalOnboardingCompleted(false)
-          setStoredEsvApiKey('')
           setLoadedUid(user.uid)
           void setDoc(
             prefRef,
@@ -292,13 +301,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             saveLocalReadingSettings(merged)
             return merged
           })
-        }
-
-        if (typeof data.esvApiKey === 'string' && data.esvApiKey.trim()) {
-          setStoredEsvApiKey(data.esvApiKey)
-          void queryClient.invalidateQueries({ queryKey: ['esv-passage'] })
-        } else {
-          setStoredEsvApiKey('')
         }
       },
       (err) => {

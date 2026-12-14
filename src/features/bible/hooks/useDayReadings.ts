@@ -1,16 +1,19 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
-import { getDailyReading, type ReadingPlan } from '@/features/bible/data/readingPlan'
-import { ensureDayCache, fetchEsvPassage, getStoredEsvApiKey } from '@/features/bible/lib/esvApi'
+import { type ChapterRef, getDailyReading, type ReadingPlan } from '@/features/bible/data/readingPlan'
+import {
+  ensureDayCache,
+  fetchBsbChapterAudioTimings,
+  fetchBsbPassage,
+} from '@/features/bible/lib/bsbApi'
 import { formatDateKey } from '@/lib/date'
 
-export function esvPassageQueryKey(dateKey: string, reference: string) {
-  return ['esv-passage', dateKey, reference] as const
+export function bsbPassageQueryKey(dateKey: string, reference: string) {
+  return ['bsb-passage', dateKey, reference] as const
 }
 
 /**
- * Rebuilds the ESV passage cache for the given date and plan, evicting any
- * previously cached days so we stay within ESV.org caching limits while
- * prefetching all of the day's passages to avoid repeated API calls.
+ * Rebuilds the BSB passage cache for the given date and plan, evicting any
+ * previously cached days while prefetching all of the day's passages.
  */
 export function rebuildDayReadingsCache(
   queryClient: QueryClient,
@@ -22,16 +25,16 @@ export function rebuildDayReadingsCache(
 
   ensureDayCache(dateKey)
   queryClient.removeQueries({
-    queryKey: ['esv-passage'],
+    queryKey: ['bsb-passage'],
     predicate: (query) => query.queryKey[1] !== dateKey,
   })
 
-  if (!getStoredEsvApiKey()) return
-
   for (const passage of dailyReading.passages) {
+    if (!passage.chapters || passage.chapters.length === 0) continue
+    const chapters = passage.chapters
     void queryClient.prefetchQuery({
-      queryKey: esvPassageQueryKey(dateKey, passage.reference),
-      queryFn: () => fetchEsvPassage(passage.reference, dateKey),
+      queryKey: bsbPassageQueryKey(dateKey, passage.reference),
+      queryFn: () => fetchBsbPassage(passage.reference, chapters, dateKey),
       staleTime: Infinity,
       gcTime: Infinity,
     })
@@ -39,23 +42,42 @@ export function rebuildDayReadingsCache(
 }
 
 /**
- * Queries a single ESV passage for the active day, reusing any prefetched or
+ * Queries a single BSB passage for the active day, reusing any prefetched or
  * day-cached response without issuing duplicate API requests.
  */
-export function usePassageQuery(dateKey: string, reference: string | undefined) {
+export function usePassageQuery(
+  dateKey: string,
+  reference: string | undefined,
+  chapters: ChapterRef[] | undefined,
+) {
   return useQuery({
-    queryKey: esvPassageQueryKey(dateKey, reference ?? ''),
-    queryFn: () => fetchEsvPassage(reference!, dateKey),
-    enabled: Boolean(reference),
+    queryKey: bsbPassageQueryKey(dateKey, reference ?? ''),
+    queryFn: () => fetchBsbPassage(reference!, chapters!, dateKey),
+    enabled: Boolean(reference && chapters && chapters.length > 0),
     staleTime: Infinity,
     gcTime: Infinity,
     refetchOnWindowFocus: false,
-    retry: (failureCount, error) => {
-      const msg = error instanceof Error ? error.message : ''
-      if (msg === 'ESV_API_KEY_MISSING' || msg === 'ESV_API_KEY_INVALID') {
-        return false
-      }
-      return failureCount < 1
-    },
+    retry: 1,
+  })
+}
+
+/**
+ * Queries verse-level audio timings for a single chapter and reader when available.
+ * Timings are an optional progressive enhancement for follow-along highlighting.
+ */
+export function useChapterAudioTimingsQuery(
+  bookId: string | undefined,
+  chapter: number | undefined,
+  reader: string | undefined,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['bsb-audio-timings', bookId ?? '', chapter ?? 0, reader ?? ''] as const,
+    queryFn: () => fetchBsbChapterAudioTimings(bookId!, chapter!, reader!),
+    enabled: Boolean(enabled && bookId && chapter && reader),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: 0,
   })
 }

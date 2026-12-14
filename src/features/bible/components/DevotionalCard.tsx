@@ -76,10 +76,10 @@ export function DevotionalCard({
 
             <div
               className={cn(
-                'esv-passage',
-                `esv-font-${readingSettings.fontFamily}`,
-                `esv-size-${readingSettings.fontSize}`,
-                `esv-spacing-${readingSettings.lineSpacing}`,
+                'bible-passage',
+                `bible-font-${readingSettings.fontFamily}`,
+                `bible-size-${readingSettings.fontSize}`,
+                `bible-spacing-${readingSettings.lineSpacing}`,
               )}
             >
               <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground/90">

@@ -64,7 +64,7 @@ export function useVerseSelection({
       const gap = 8
       const bottomReserved = window.innerWidth < 640 ? 72 : margin
 
-      const marks = passageContainerRef.current?.querySelectorAll('mark.esv-verse-highlight')
+      const marks = passageContainerRef.current?.querySelectorAll('mark.bible-verse-highlight')
       let anchorTop = verseMenu.y - 12
       let anchorBottom = verseMenu.y + 12
 
@@ -204,7 +204,7 @@ export function useVerseSelection({
     if (!verseMenu || savingQuote) return
     setSavingQuote(true)
     try {
-      const quote = `> ${verseMenu.verse.text}\n> — **${verseMenu.verse.reference}** (ESV)`
+      const quote = `> ${verseMenu.verse.text}\n> — **${verseMenu.verse.reference}** (BSB)`
       await onAddQuote(quote)
       hapticSuccess()
       setAddedFeedback(verseMenu.verse.reference)

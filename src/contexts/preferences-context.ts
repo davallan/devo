@@ -17,6 +17,8 @@ export interface ReadingSettings {
   showVerseNumbers: boolean
   prayerViewMode: PrayerViewMode
   showSpurgeonDevotional: boolean
+  audioReader: string
+  audioPlaybackRate: number
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -28,6 +30,8 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showVerseNumbers: true,
   prayerViewMode: 'list',
   showSpurgeonDevotional: false,
+  audioReader: '',
+  audioPlaybackRate: 1,
 }
 
 export const DEFAULT_TIMER_GOAL_MINUTES = 15
