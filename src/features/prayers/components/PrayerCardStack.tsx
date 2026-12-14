@@ -52,8 +52,8 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
                 </span>
                 <h3 className="font-serif text-lg font-semibold text-foreground">
                   {prayers.length === 0
-                    ? 'Lift up your first prayer'
-                    : 'Add another prayer request'}
+                    ? 'Add your first prayer'
+                    : 'Add another prayer'}
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Write a new prayer to add it to your stack.
