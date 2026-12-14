@@ -6,11 +6,10 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
-  RotateCw,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { type AudioTrack, formatAudioTime } from '@/features/bible/hooks/usePassageAudio'
+import type { AudioTrack } from '@/features/bible/hooks/usePassageAudio'
 import { hapticTap } from '@/lib/haptics'
 
 interface PassageAudioPlayerProps {
@@ -61,7 +60,7 @@ export function PassageAudioPlayer({
     <div
       role="region"
       aria-label="Passage audio player"
-      className="sticky top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-40 mb-5 rounded-xl border bg-card/95 px-3 py-2.5 shadow-md backdrop-blur-md"
+      className="mb-5 rounded-xl border bg-muted/40 px-3 py-2.5"
     >
       <div className="flex items-center gap-1.5">
         <Button
@@ -113,26 +112,6 @@ export function PassageAudioPlayer({
           }}
           className="h-[3px] min-w-0 flex-1 cursor-pointer appearance-none rounded-full border-0 outline-none focus:outline-none focus-visible:outline-none disabled:opacity-50 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-0.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-0.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-primary"
         />
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0 text-muted-foreground"
-          onClick={() => {
-            hapticTap()
-            onSkipBy(15)
-          }}
-          aria-label="Forward 15 seconds"
-          title="Forward 15s"
-        >
-          <RotateCw className="h-3.5 w-3.5" />
-        </Button>
-
-        <span className="shrink-0 pl-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-          {formatAudioTime(currentTime)}
-          {maxDuration > 0 ? ` / ${formatAudioTime(maxDuration)}` : ''}
-        </span>
 
         <Button
           type="button"

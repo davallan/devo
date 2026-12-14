@@ -1,8 +1,10 @@
 import type React from 'react'
+import { useEffect } from 'react'
 import { Headphones, Pause, RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { usePassageAudioDock } from '@/contexts/passage-audio-context'
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { BsbPassageContent } from '@/features/bible/components/BsbPassageContent'
 import { PassageAudioPlayer } from '@/features/bible/components/PassageAudioPlayer'
@@ -48,12 +50,30 @@ export function PassageCard({
   onNextPassage,
   onCompleteToday,
 }: PassageCardProps) {
+  const { setDockAudio } = usePassageAudioDock()
   const audio = usePassageAudio({
     passage: passageData,
     passageKey,
     preferredReader: readingSettings.audioReader,
     playbackRate: readingSettings.audioPlaybackRate,
   })
+
+  useEffect(() => {
+    if (!audio.isOpen) {
+      setDockAudio(null)
+      return
+    }
+    setDockAudio({
+      isOpen: true,
+      isPlaying: audio.isPlaying,
+      isLoading: audio.isLoading,
+      onTogglePlayPause: audio.togglePlayPause,
+    })
+  }, [audio.isOpen, audio.isPlaying, audio.isLoading, audio.togglePlayPause, setDockAudio])
+
+  useEffect(() => {
+    return () => setDockAudio(null)
+  }, [setDockAudio])
 
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">

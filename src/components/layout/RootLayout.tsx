@@ -1,6 +1,7 @@
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { useAuth } from '@/contexts/auth-context'
+import { PassageAudioProvider } from '@/contexts/PassageAudioContext'
 import { TimersProvider } from '@/contexts/TimersContext'
 import { AuthScreen } from '@/features/auth/components/AuthScreen'
 
@@ -17,7 +18,9 @@ export function RootLayout() {
 
   return (
     <TimersProvider>
-      <AppShell />
+      <PassageAudioProvider>
+        <AppShell />
+      </PassageAudioProvider>
     </TimersProvider>
   )
 }

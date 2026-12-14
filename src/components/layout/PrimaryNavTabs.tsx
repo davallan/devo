@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, HeartHandshake, NotebookPen } from 'lucide-react'
+import { BookOpen, HeartHandshake, Loader2, NotebookPen, Pause, Play } from 'lucide-react'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { usePassageAudioDock } from '@/contexts/passage-audio-context'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,7 @@ interface PrimaryNavTabsProps {
 export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabsProps) {
   const isFloating = variant === 'floating'
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { dockAudio } = usePassageAudioDock()
   const activePath =
     PRIMARY_NAV_ITEMS.find(({ value }) => pathname === value || pathname.startsWith(`${value}/`))
       ?.value ?? null
@@ -35,7 +37,7 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
       size={isFloating ? 'md' : 'sm'}
       className={cn(
         isFloating
-          ? 'pointer-events-auto w-full max-w-xs rounded-xl border border-border/80 bg-muted/90 shadow-lg backdrop-blur-md'
+          ? 'pointer-events-auto min-w-0 flex-1 max-w-xs rounded-xl border border-border/80 bg-muted/90 shadow-lg backdrop-blur-md'
           : 'hidden sm:flex',
         className,
       )}
@@ -55,8 +57,27 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
   if (!isFloating) return control
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-2.5 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
       {control}
+      {dockAudio?.isOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            hapticTap()
+            dockAudio.onTogglePlayPause()
+          }}
+          aria-label={dockAudio.isPlaying ? 'Pause audio' : 'Play audio'}
+          className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90"
+        >
+          {dockAudio.isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : dockAudio.isPlaying ? (
+            <Pause className="h-4 w-4" />
+          ) : (
+            <Play className="h-4 w-4 translate-x-[1px]" />
+          )}
+        </button>
+      )}
     </div>
   )
 }
