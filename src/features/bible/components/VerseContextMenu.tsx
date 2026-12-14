@@ -1,99 +1,81 @@
-import type React from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Loader2, NotebookPen, TextSelect } from 'lucide-react'
+import { Check, Loader2, NotebookPen, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 
 interface VerseContextMenuProps {
-  verseMenu: { verse: ExtractedVerse; x: number; y: number } | null
-  verseMenuRef: React.RefObject<HTMLDivElement | null>
-  rangeAnchor: ExtractedVerse | null
+  selectedVerse: ExtractedVerse | null
   savingQuote: boolean
   addedFeedback: string | null
-  onDismissMenu: () => void
   onAddToReflection: () => void
-  onStartRangeSelection: () => void
-  onCancelRange: () => void
+  onClearSelection: () => void
 }
 
 export function VerseContextMenu({
-  verseMenu,
-  verseMenuRef,
-  rangeAnchor,
+  selectedVerse,
   savingQuote,
   addedFeedback,
-  onDismissMenu,
   onAddToReflection,
-  onStartRangeSelection,
-  onCancelRange,
+  onClearSelection,
 }: VerseContextMenuProps) {
   return (
     <>
-      {verseMenu &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] dark:bg-black/50"
-              onClick={onDismissMenu}
-              aria-hidden="true"
-            />
-            <div
-              ref={verseMenuRef}
-              role="menu"
-              aria-label={`Actions for ${verseMenu.verse.reference}`}
-              className="fixed z-50 w-72 rounded-xl border border-foreground/15 bg-popover p-2 text-popover-foreground shadow-xl ring-1 ring-black/5 dark:border-white/15 dark:ring-white/10"
-              style={{ left: 12, top: 12, visibility: 'hidden' }}
-            >
-              <div className="mb-1.5 border-b px-2 pb-1.5">
-                <p className="text-xs font-semibold text-primary">{verseMenu.verse.reference}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                  {verseMenu.verse.text}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={savingQuote}
-                onClick={onAddToReflection}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
-              >
-                {savingQuote ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
-                ) : (
-                  <NotebookPen className="h-4 w-4 shrink-0 text-primary" />
-                )}
-                <span>Add quote to today’s reflection</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={savingQuote}
-                onClick={onStartRangeSelection}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 cursor-pointer"
-              >
-                <TextSelect className="h-4 w-4 shrink-0" />
-                <span>Select verse range…</span>
-              </button>
-            </div>
-          </>,
-          document.body,
-        )}
-
-      {rangeAnchor &&
+      {selectedVerse &&
         createPortal(
           <div
-            role="status"
-            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background shadow-xl ring-1 ring-black/10 dark:ring-white/15 sm:bottom-6"
+            role="region"
+            aria-label={`Selected ${selectedVerse.reference}`}
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-primary/40 bg-popover/95 p-3 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md sm:bottom-6 sm:flex-row sm:items-center sm:justify-between sm:px-3 sm:py-2"
           >
-            <span className="whitespace-nowrap">
-              Tap end verse (from <strong className="font-semibold">{rangeAnchor.reference}</strong>)
-            </span>
-            <button
-              type="button"
-              onClick={onCancelRange}
-              className="text-background/75 underline underline-offset-2 hover:text-background cursor-pointer"
-            >
-              Cancel
-            </button>
+            <div className="flex min-w-0 items-start justify-between gap-2 sm:flex-1 sm:items-center">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-primary">
+                  {selectedVerse.reference}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Tap another verse to extend range
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={savingQuote}
+                onClick={onClearSelection}
+                aria-label="Cancel verse selection"
+                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground sm:hidden"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingQuote}
+                onClick={onAddToReflection}
+                className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+              >
+                {savingQuote ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <NotebookPen className="h-3.5 w-3.5" />
+                )}
+                <span>Add to reflection</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={savingQuote}
+                onClick={onClearSelection}
+                aria-label="Cancel verse selection"
+                className="hidden h-8 w-8 text-muted-foreground sm:inline-flex"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
           </div>,
           document.body,
         )}
@@ -102,10 +84,10 @@ export function VerseContextMenu({
         createPortal(
           <div
             role="status"
-            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
           >
-            <Check className="h-3.5 w-3.5 text-primary" />
-            <span>Added {addedFeedback} to today’s reflection</span>
+            <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="truncate">Added {addedFeedback} to today’s reflection</span>
           </div>,
           document.body,
         )}

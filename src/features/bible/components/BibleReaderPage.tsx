@@ -84,18 +84,14 @@ export function BibleReaderPage() {
 
   const {
     passageContainerRef,
-    verseMenuRef,
-    verseMenu,
-    rangeAnchor,
+    selectedVerse,
     savingQuote,
     addedFeedback,
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    startRangeSelection,
     addSelectedVerseToReflection,
-    dismissVerseMenu,
-    cancelRangeSelection,
+    clearSelection,
   } = useVerseSelection({
     passageRef: currentPassage?.reference,
     canonical: passageData?.canonical,
@@ -222,15 +218,11 @@ export function BibleReaderPage() {
       )}
 
       <VerseContextMenu
-        verseMenu={verseMenu}
-        verseMenuRef={verseMenuRef}
-        rangeAnchor={rangeAnchor}
+        selectedVerse={selectedVerse}
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
-        onDismissMenu={dismissVerseMenu}
         onAddToReflection={() => void addSelectedVerseToReflection()}
-        onStartRangeSelection={startRangeSelection}
-        onCancelRange={cancelRangeSelection}
+        onClearSelection={clearSelection}
       />
     </div>
   )

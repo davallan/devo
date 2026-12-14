@@ -160,7 +160,7 @@ export function PassageCard({
                 readingSettings.redLetters && 'bible-red-letter',
               )}
             >
-              <BsbPassageContent passage={passageData} activeAudioVerse={audio.activeVerse} />
+              <BsbPassageContent passage={passageData} />
             </div>
 
             <PassageFooterAction

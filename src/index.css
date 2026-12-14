@@ -452,22 +452,12 @@
   margin-right: 0.35em;
 }
 
-.bible-passage mark.bible-verse-highlight {
+.bible-passage .bible-verse-selected {
   background-color: color-mix(in oklch, var(--primary) 18%, transparent);
-  color: inherit;
   border-radius: 0.2em;
   padding-block: 0.08em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-}
-
-.bible-passage .bible-verse-playing {
-  background-color: color-mix(in oklch, var(--primary) 12%, transparent);
-  border-radius: 0.2em;
-  padding-block: 0.08em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  transition: background-color 180ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {

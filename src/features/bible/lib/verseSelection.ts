@@ -2,6 +2,7 @@ export interface ExtractedVerse {
   reference: string
   text: string
   nodes: Text[]
+  elements: HTMLElement[]
   book: string
   chapter: number
   verse: number
@@ -35,6 +36,7 @@ interface ParsedVerseSegment {
   verse: number
   chunks: string[]
   nodes: Text[]
+  elements: HTMLElement[]
   matched: boolean
 }
 
@@ -82,6 +84,7 @@ function collectVerseSegments(
         verse,
         chunks: [],
         nodes: [],
+        elements: [],
         matched: false,
       }
       byKey.set(key, segment)
@@ -89,6 +92,7 @@ function collectVerseSegments(
     } else if (segment.chunks.length > 0) {
       segment.chunks.push(' ')
     }
+    segment.elements.push(el)
 
     if (
       matchTarget &&
@@ -155,6 +159,7 @@ export function extractVerseAtPoint(
     reference: formatVerseRangeReference(hit, hit),
     text: cleanText,
     nodes: hit.nodes,
+    elements: hit.elements,
     book: hit.book,
     chapter: hit.chapter,
     verse: hit.verse,
@@ -196,6 +201,7 @@ export function extractVerseRange(
     reference: formatVerseRangeReference(first, last),
     text: cleanText,
     nodes: slice.flatMap((s) => s.nodes),
+    elements: slice.flatMap((s) => s.elements),
     book: first.book,
     chapter: first.chapter,
     verse: first.verse,
@@ -203,27 +209,17 @@ export function extractVerseRange(
 }
 
 /**
- * Temporarily wraps a verse's text nodes in `<mark class="bible-verse-highlight">`
- * and returns a cleanup function that restores the original DOM.
+ * Applies `.bible-verse-selected` to a verse's `.bible-verse` elements without mutating text nodes,
+ * and returns a cleanup function that removes the class.
  */
-export function highlightVerseNodes(nodes: Text[]): () => void {
-  const marks: HTMLElement[] = []
-
-  for (const textNode of nodes) {
-    if (!textNode.isConnected || !textNode.textContent) continue
-    const mark = document.createElement('mark')
-    mark.className = 'bible-verse-highlight'
-    textNode.parentNode?.insertBefore(mark, textNode)
-    mark.appendChild(textNode)
-    marks.push(mark)
+export function setSelectedVerseHighlight(elements: HTMLElement[]): () => void {
+  for (const el of elements) {
+    el.classList.add('bible-verse-selected')
   }
 
   return () => {
-    for (const mark of marks) {
-      const parent = mark.parentNode
-      if (!parent) continue
-      mark.replaceWith(...mark.childNodes)
-      parent.normalize()
+    for (const el of elements) {
+      el.classList.remove('bible-verse-selected')
     }
   }
 }

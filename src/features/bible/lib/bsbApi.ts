@@ -19,12 +19,6 @@ export interface BsbPassageResult {
   chapters: BsbChapterData[]
 }
 
-export interface VerseAudioTiming {
-  verse: number
-  startTime: number
-  endTime?: number
-}
-
 const READER_LABELS: Record<string, string> = {
   souer: 'Bob Souer',
   hays: 'Barry Hays',
@@ -192,24 +186,4 @@ export async function fetchBsbPassage(
   }
 
   return result
-}
-
-/** Fetches verse-by-verse audio start timestamps for a chapter when available. */
-export async function fetchBsbChapterAudioTimings(
-  bookId: string,
-  chapter: number,
-  reader: string,
-): Promise<VerseAudioTiming[]> {
-  const response = await bibleApi.getTranslationBookChapterAudioTimings(
-    BSB_TRANSLATION_ID,
-    bookId,
-    chapter,
-    reader,
-  )
-  const verseTimes = Array.isArray(response?.verses) ? response.verses : []
-  return verseTimes.map((startTime, idx) => ({
-    verse: idx + 1,
-    startTime,
-    endTime: idx + 1 < verseTimes.length ? verseTimes[idx + 1] : undefined,
-  }))
 }

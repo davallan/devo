@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useChapterAudioTimingsQuery } from '@/features/bible/hooks/useDayReadings'
 import {
   type BsbPassageResult,
   getAudioReaderLabel,
@@ -14,13 +13,6 @@ export interface AudioTrack {
   chapterNumber: number
   label: string
   audioLinks: Record<string, string>
-  audioTimings: Record<string, string>
-}
-
-export interface ActiveAudioVerse {
-  bookId: string
-  chapter: number
-  verse: number
 }
 
 export function formatAudioTime(seconds: number): string {
@@ -93,7 +85,6 @@ export function usePassageAudio({
         chapterNumber: ch.chapterNumber,
         label: `${ch.bookName} ${ch.chapterNumber}`,
         audioLinks: ch.audioLinks,
-        audioTimings: ch.audioTimings,
       }))
   }, [passage])
 
@@ -105,35 +96,6 @@ export function usePassageAudio({
   const activeUrl =
     activeTrack && activeReader ? (activeTrack.audioLinks[activeReader] ?? null) : null
   const hasAudio = tracks.length > 0
-
-  const hasTimingFile = Boolean(
-    state.isOpen && activeTrack && activeReader && activeTrack.audioTimings[activeReader],
-  )
-
-  const { data: timings } = useChapterAudioTimingsQuery(
-    activeTrack?.bookId,
-    activeTrack?.chapterNumber,
-    activeReader ?? undefined,
-    hasTimingFile,
-  )
-
-  const activeVerse = useMemo<ActiveAudioVerse | null>(() => {
-    if (!state.isOpen || !activeTrack || !timings || timings.length === 0) return null
-    let matchedVerse: number | null = null
-    for (const item of timings) {
-      if (state.currentTime >= item.startTime) {
-        matchedVerse = item.verse
-      } else {
-        break
-      }
-    }
-    if (matchedVerse === null) return null
-    return {
-      bookId: activeTrack.bookId,
-      chapter: activeTrack.chapterNumber,
-      verse: matchedVerse,
-    }
-  }, [state.isOpen, state.currentTime, activeTrack, timings])
 
   // Stop and clear audio element when switching date/passage or unmounting
   useEffect(() => {
@@ -399,7 +361,6 @@ export function usePassageAudio({
     tracks,
     activeTrackIndex,
     activeTrack,
-    activeVerse,
     audioElementProps,
     openAndPlay,
     togglePlayPause,

@@ -2,7 +2,6 @@ import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { type ChapterRef, getDailyReading, type ReadingPlan } from '@/features/bible/data/readingPlan'
 import {
   ensureDayCache,
-  fetchBsbChapterAudioTimings,
   fetchBsbPassage,
 } from '@/features/bible/lib/bsbApi'
 import { formatDateKey } from '@/lib/date'
@@ -58,26 +57,5 @@ export function usePassageQuery(
     gcTime: Infinity,
     refetchOnWindowFocus: false,
     retry: 1,
-  })
-}
-
-/**
- * Queries verse-level audio timings for a single chapter and reader when available.
- * Timings are an optional progressive enhancement for follow-along highlighting.
- */
-export function useChapterAudioTimingsQuery(
-  bookId: string | undefined,
-  chapter: number | undefined,
-  reader: string | undefined,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: ['bsb-audio-timings', bookId ?? '', chapter ?? 0, reader ?? ''] as const,
-    queryFn: () => fetchBsbChapterAudioTimings(bookId!, chapter!, reader!),
-    enabled: Boolean(enabled && bookId && chapter && reader),
-    staleTime: Infinity,
-    gcTime: Infinity,
-    refetchOnWindowFocus: false,
-    retry: 0,
   })
 }

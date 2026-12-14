@@ -6,11 +6,9 @@ import type {
   FormattedText,
 } from 'free-use-bible-api'
 import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbApi'
-import { cn } from '@/lib/utils'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
-  activeAudioVerse?: { bookId: string; chapter: number; verse: number } | null
 }
 
 interface TextRun {
@@ -240,27 +238,17 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
   return blocks
 }
 
-function renderVerseSlices(
-  slices: VerseSlice[],
-  ch: BsbChapterData,
-  activeAudioVerse?: { bookId: string; chapter: number; verse: number } | null,
-) {
-  return slices.map((slice, idx) => {
-    const isPlaying =
-      activeAudioVerse?.bookId === ch.bookId &&
-      activeAudioVerse?.chapter === ch.chapterNumber &&
-      activeAudioVerse?.verse === slice.verseNumber
-
-    return (
-      <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
-        {idx > 0 && ' '}
-        <span
-          className={cn('bible-verse', isPlaying && 'bible-verse-playing')}
-          data-book={ch.bookName}
-          data-book-id={ch.bookId}
-          data-chapter={ch.chapterNumber}
-          data-verse={slice.verseNumber}
-        >
+function renderVerseSlices(slices: VerseSlice[], ch: BsbChapterData) {
+  return slices.map((slice, idx) => (
+    <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
+      {idx > 0 && ' '}
+      <span
+        className="bible-verse"
+        data-book={ch.bookName}
+        data-book-id={ch.bookId}
+        data-chapter={ch.chapterNumber}
+        data-verse={slice.verseNumber}
+      >
           {slice.isFirstSliceOfVerse &&
             (slice.verseNumber === 1 ? (
               <span className="chapter-num">{ch.chapterNumber}</span>
@@ -278,12 +266,11 @@ function renderVerseSlices(
           )}
         </span>
       </Fragment>
-    )
-  })
+  ))
 }
 
 /** Renders structured BSB chapters with prose, poetry, headings, red-letter text, and verse spans. */
-export function BsbPassageContent({ passage, activeAudioVerse }: BsbPassageContentProps) {
+export function BsbPassageContent({ passage }: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
   const hasMultipleBooks = distinctBooks.size > 1
 
@@ -314,11 +301,11 @@ export function BsbPassageContent({ passage, activeAudioVerse }: BsbPassageConte
                     </p>
                   )
                 case 'prose':
-                  return <p key={key}>{renderVerseSlices(block.verses, ch, activeAudioVerse)}</p>
+                  return <p key={key}>{renderVerseSlices(block.verses, ch)}</p>
                 case 'poem':
                   return (
                     <p key={key} className="bible-poem" data-poem-level={block.level}>
-                      {renderVerseSlices(block.verses, ch, activeAudioVerse)}
+                      {renderVerseSlices(block.verses, ch)}
                     </p>
                   )
               }

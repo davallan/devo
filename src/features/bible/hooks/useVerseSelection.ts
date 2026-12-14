@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   extractVerseAtPoint,
   extractVerseRange,
-  highlightVerseNodes,
   setHoveredVerseHighlight,
+  setSelectedVerseHighlight,
   type ExtractedVerse,
 } from '@/features/bible/lib/verseSelection'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
@@ -14,16 +14,10 @@ interface UseVerseSelectionOptions {
   onAddQuote: (quote: string) => Promise<void>
 }
 
-interface MenuState {
+interface SelectionState {
   passageRef: string
-  verse: ExtractedVerse
-  x: number
-  y: number
-}
-
-interface AnchorState {
-  passageRef: string
-  verse: ExtractedVerse
+  anchor: ExtractedVerse
+  current: ExtractedVerse
 }
 
 export function useVerseSelection({
@@ -32,17 +26,15 @@ export function useVerseSelection({
   onAddQuote,
 }: UseVerseSelectionOptions) {
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
-  const verseMenuRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
 
-  const [menuState, setMenuState] = useState<MenuState | null>(null)
-  const [anchorState, setAnchorState] = useState<AnchorState | null>(null)
+  const [selectionState, setSelectionState] = useState<SelectionState | null>(null)
   const [savingQuote, setSavingQuote] = useState(false)
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null)
 
-  const verseMenu = passageRef && menuState?.passageRef === passageRef ? menuState : null
-  const rangeAnchor =
-    passageRef && anchorState?.passageRef === passageRef ? anchorState.verse : null
+  const activeSelection =
+    passageRef && selectionState?.passageRef === passageRef ? selectionState : null
+  const selectedVerse = activeSelection?.current ?? null
 
   useEffect(() => {
     hoveredRef.current = null
@@ -50,72 +42,24 @@ export function useVerseSelection({
   }, [passageRef])
 
   useLayoutEffect(() => {
-    const highlightedVerse = verseMenu?.verse ?? rangeAnchor
-    if (!highlightedVerse) return
+    if (!selectedVerse) return
 
     hoveredRef.current = null
     setHoveredVerseHighlight(null)
-    const removeHighlight = highlightVerseNodes(highlightedVerse.nodes)
-
-    if (verseMenu && verseMenuRef.current) {
-      const menuEl = verseMenuRef.current
-      const menuRect = menuEl.getBoundingClientRect()
-      const margin = 12
-      const gap = 8
-      const bottomReserved = window.innerWidth < 640 ? 72 : margin
-
-      const marks = passageContainerRef.current?.querySelectorAll('mark.bible-verse-highlight')
-      let anchorTop = verseMenu.y - 12
-      let anchorBottom = verseMenu.y + 12
-
-      if (marks && marks.length > 0) {
-        anchorTop = Infinity
-        anchorBottom = -Infinity
-        for (const mark of marks) {
-          const r = mark.getBoundingClientRect()
-          if (r.width === 0 && r.height === 0) continue
-          anchorTop = Math.min(anchorTop, r.top)
-          anchorBottom = Math.max(anchorBottom, r.bottom)
-        }
-        if (!Number.isFinite(anchorTop)) {
-          anchorTop = verseMenu.y - 12
-          anchorBottom = verseMenu.y + 12
-        }
-      }
-
-      const fitsBelow = anchorBottom + gap + menuRect.height <= window.innerHeight - bottomReserved
-      const top = fitsBelow
-        ? anchorBottom + gap
-        : Math.max(margin, anchorTop - gap - menuRect.height)
-
-      const left = Math.min(
-        Math.max(margin, verseMenu.x - menuRect.width / 2),
-        window.innerWidth - menuRect.width - margin,
-      )
-
-      menuEl.style.left = `${left}px`
-      menuEl.style.top = `${top}px`
-      menuEl.style.visibility = 'visible'
-    }
+    const removeHighlight = setSelectedVerseHighlight(selectedVerse.elements)
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMenuState(null)
-        setAnchorState(null)
+        setSelectionState(null)
       }
-    }
-    const onScroll = () => {
-      if (verseMenu) setMenuState(null)
     }
 
     window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       removeHighlight()
       window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onScroll)
     }
-  }, [verseMenu, rangeAnchor])
+  }, [selectedVerse])
 
   useEffect(() => {
     if (!addedFeedback) return
@@ -131,7 +75,7 @@ export function useVerseSelection({
   }
 
   const handlePassageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (verseMenu || !passageContainerRef.current || !canonical) {
+    if (!passageContainerRef.current || !canonical) {
       clearHoverHighlight()
       return
     }
@@ -151,11 +95,11 @@ export function useVerseSelection({
     }
     if (hoveredRef.current !== extracted.reference) {
       hoveredRef.current = extracted.reference
-      if (rangeAnchor) {
+      if (activeSelection) {
         const range = extractVerseRange(
           passageContainerRef.current,
           canonical,
-          rangeAnchor,
+          activeSelection.anchor,
           extracted,
         )
         setHoveredVerseHighlight(range ? range.nodes : extracted.nodes)
@@ -177,38 +121,36 @@ export function useVerseSelection({
     if (!extracted) return
     hapticTap()
 
-    if (rangeAnchor) {
-      const range =
-        extractVerseRange(
-          passageContainerRef.current,
-          canonical,
-          rangeAnchor,
-          extracted,
-        ) ?? extracted
-      setAnchorState(null)
-      setMenuState({ passageRef, verse: range, x: e.clientX, y: e.clientY })
+    if (!activeSelection) {
+      setSelectionState({ passageRef, anchor: extracted, current: extracted })
       return
     }
 
-    setMenuState({ passageRef, verse: extracted, x: e.clientX, y: e.clientY })
-  }
+    const isSingleVerse = activeSelection.anchor.reference === activeSelection.current.reference
+    if (isSingleVerse && extracted.reference === activeSelection.anchor.reference) {
+      setSelectionState(null)
+      return
+    }
 
-  const startRangeSelection = () => {
-    if (!verseMenu || !passageRef) return
-    hapticTap()
-    setAnchorState({ passageRef, verse: verseMenu.verse })
-    setMenuState(null)
+    const range =
+      extractVerseRange(
+        passageContainerRef.current,
+        canonical,
+        activeSelection.anchor,
+        extracted,
+      ) ?? extracted
+    setSelectionState({ passageRef, anchor: activeSelection.anchor, current: range })
   }
 
   const addSelectedVerseToReflection = async () => {
-    if (!verseMenu || savingQuote) return
+    if (!selectedVerse || savingQuote) return
     setSavingQuote(true)
     try {
-      const quote = `> ${verseMenu.verse.text}\n> — **${verseMenu.verse.reference}** (BSB)`
+      const quote = `> ${selectedVerse.text}\n> — **${selectedVerse.reference}** (BSB)`
       await onAddQuote(quote)
       hapticSuccess()
-      setAddedFeedback(verseMenu.verse.reference)
-      setMenuState(null)
+      setAddedFeedback(selectedVerse.reference)
+      setSelectionState(null)
     } finally {
       setSavingQuote(false)
     }
@@ -216,17 +158,13 @@ export function useVerseSelection({
 
   return {
     passageContainerRef,
-    verseMenuRef,
-    verseMenu,
-    rangeAnchor,
+    selectedVerse,
     savingQuote,
     addedFeedback,
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    startRangeSelection,
     addSelectedVerseToReflection,
-    dismissVerseMenu: () => setMenuState(null),
-    cancelRangeSelection: () => setAnchorState(null),
+    clearSelection: () => setSelectionState(null),
   }
 }
