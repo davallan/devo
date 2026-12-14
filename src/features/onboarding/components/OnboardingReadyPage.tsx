@@ -2,15 +2,27 @@ import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { usePreferences } from '@/contexts/preferences-context'
+import { type ReadingFontFamily, usePreferences } from '@/contexts/preferences-context'
 import { READING_PLANS } from '@/features/bible/data/readingPlan'
+import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
+
+const FONT_LABELS: Record<ReadingFontFamily, string> = {
+  serif: 'Classic Serif',
+  'modern-serif': 'Modern Serif',
+  'editorial-serif': 'Newsreader',
+  sans: 'Clean Sans',
+  'humanist-sans': 'Source Sans',
+  dyslexic: 'Lexend (Dyslexic)',
+  mono: 'Monospace',
+}
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
   const { planId, readingSettings, timerGoalMinutes, setOnboardingCompleted } = usePreferences()
 
   const selectedPlan = READING_PLANS.find((plan) => plan.id === planId) ?? READING_PLANS[0]
+  const narratorName = getAudioReaderLabel(readingSettings.audioReader || 'souer')
 
   return (
     <div className="space-y-6 py-2">
@@ -49,8 +61,16 @@ export function OnboardingReadyPage() {
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Color Palette</span>
-              <span className="font-medium capitalize">{readingSettings.colorTheme}</span>
+              <span className="text-muted-foreground">Appearance</span>
+              <span className="font-medium capitalize">
+                {readingSettings.colorTheme} · {FONT_LABELS[readingSettings.fontFamily]}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Audio</span>
+              <span className="font-medium">
+                {narratorName} · {readingSettings.audioPlaybackRate}×
+              </span>
             </div>
           </div>
         </CardContent>
@@ -62,7 +82,7 @@ export function OnboardingReadyPage() {
           variant="outline"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/practice' })
+            void navigate({ to: '/onboarding/audio' })
           }}
         >
           <ArrowLeft className="h-4 w-4" />

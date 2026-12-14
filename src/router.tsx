@@ -8,9 +8,10 @@ import {
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
+import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
 import { OnboardingLayout } from '@/features/onboarding/components/OnboardingLayout'
 import { OnboardingPlanPage } from '@/features/onboarding/components/OnboardingPlanPage'
-import { OnboardingPracticePage } from '@/features/onboarding/components/OnboardingPracticePage'
+import { OnboardingReadingPage } from '@/features/onboarding/components/OnboardingReadingPage'
 import { OnboardingReadyPage } from '@/features/onboarding/components/OnboardingReadyPage'
 import { OnboardingWelcomePage } from '@/features/onboarding/components/OnboardingWelcomePage'
 import { LordsPrayerPage } from '@/features/prayers/components/LordsPrayerPage'
@@ -137,10 +138,16 @@ const onboardingPlanRoute = createRoute({
   component: OnboardingPlanPage,
 })
 
-const onboardingPracticeRoute = createRoute({
+const onboardingReadingRoute = createRoute({
   getParentRoute: () => onboardingRoute,
-  path: 'practice',
-  component: OnboardingPracticePage,
+  path: 'reading',
+  component: OnboardingReadingPage,
+})
+
+const onboardingAudioRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'audio',
+  component: OnboardingAudioPage,
 })
 
 const onboardingReadyRoute = createRoute({
@@ -168,7 +175,8 @@ const routeTree = rootRoute.addChildren([
     onboardingIndexRoute,
     onboardingWelcomeRoute,
     onboardingPlanRoute,
-    onboardingPracticeRoute,
+    onboardingReadingRoute,
+    onboardingAudioRoute,
     onboardingReadyRoute,
   ]),
   catchAllRoute,

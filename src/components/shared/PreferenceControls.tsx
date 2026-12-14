@@ -5,6 +5,9 @@ import {
   TIMER_GOAL_OPTIONS,
   usePreferences,
   type ColorTheme,
+  type ReadingFontFamily,
+  type ReadingFontSize,
+  type ReadingLineSpacing,
   type ThemeMode,
 } from '@/contexts/preferences-context'
 import { READING_PLANS } from '@/features/bible/data/readingPlan'
@@ -164,6 +167,181 @@ export function DailyGoalSelector() {
       <p className="text-xs text-muted-foreground">
         {timerGoalMinutes} min total ({perTabMinutes} min each for Read, Reflect, and Pray)
       </p>
+    </div>
+  )
+}
+
+const FONT_FAMILIES: ReadonlyArray<{
+  id: ReadingFontFamily
+  label: string
+  previewFont: string
+}> = [
+  {
+    id: 'serif',
+    label: 'Classic Serif',
+    previewFont: '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
+  },
+  {
+    id: 'modern-serif',
+    label: 'Modern Serif',
+    previewFont: '"Literata", "Charter", Cambria, Georgia, serif',
+  },
+  {
+    id: 'editorial-serif',
+    label: 'Newsreader',
+    previewFont: '"Newsreader", Georgia, serif',
+  },
+  {
+    id: 'sans',
+    label: 'Clean Sans',
+    previewFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+  {
+    id: 'humanist-sans',
+    label: 'Source Sans',
+    previewFont: '"Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+  {
+    id: 'dyslexic',
+    label: 'Lexend (Dyslexic)',
+    previewFont: '"Lexend", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+  {
+    id: 'mono',
+    label: 'Monospace',
+    previewFont: 'ui-monospace, "SF Mono", Menlo, monospace',
+  },
+]
+
+const FONT_SIZES: ReadonlyArray<SegmentedControlOption<ReadingFontSize>> = [
+  { value: 'sm', label: 'Small' },
+  { value: 'base', label: 'Medium' },
+  { value: 'lg', label: 'Large' },
+]
+
+const LINE_SPACINGS: ReadonlyArray<SegmentedControlOption<ReadingLineSpacing>> = [
+  { value: 'compact', label: 'Compact' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'relaxed', label: 'Relaxed' },
+]
+
+function TypographyToggleRow({
+  label,
+  description,
+  checked,
+  onCheckedChange,
+}: {
+  label: string
+  description?: string
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+      <div className="space-y-0.5">
+        <span className="block text-sm">{label}</span>
+        {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
+      </div>
+      <Checkbox
+        checked={checked}
+        onCheckedChange={(val) => {
+          hapticTap()
+          onCheckedChange(Boolean(val))
+        }}
+      />
+    </label>
+  )
+}
+
+/** Selects reading font, size, spacing, verse numbers, and red letters with a live Scripture preview. */
+export function ReadingTypographyControls() {
+  const { readingSettings, updateReadingSettings } = usePreferences()
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2.5">
+        <span className="block text-sm font-medium leading-none">Reading Font</span>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {FONT_FAMILIES.map(({ id, label, previewFont }) => {
+            const selected = readingSettings.fontFamily === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  hapticTap()
+                  void updateReadingSettings({ fontFamily: id })
+                }}
+                className={cn(
+                  'flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-2 text-center transition-colors',
+                  selected
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'text-foreground hover:bg-accent/50',
+                )}
+              >
+                <span
+                  className="text-sm font-semibold leading-tight"
+                  style={{ fontFamily: previewFont }}
+                >
+                  Aa
+                </span>
+                <span className="text-[11px] leading-tight opacity-90">{label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div
+        className={cn(
+          'rounded-lg border bg-muted/35 px-3.5 py-3',
+          'bible-passage',
+          `bible-font-${readingSettings.fontFamily}`,
+          `bible-size-${readingSettings.fontSize}`,
+          `bible-spacing-${readingSettings.lineSpacing}`,
+          !readingSettings.showVerseNumbers && 'bible-hide-verses',
+          readingSettings.redLetters && 'bible-red-letter',
+        )}
+      >
+        <p className="!mb-0">
+          <span className="verse-num">1</span>When Jesus saw the crowds, He went up on the
+          mountain and sat down. His disciples came to Him,{' '}
+          <span className="verse-num">2</span>and He began to teach them, saying:{' '}
+          <span className="verse-num">3</span>
+          <span className="words-of-christ">
+            “Blessed are the poor in spirit, for theirs is the kingdom of heaven.”
+          </span>
+        </p>
+      </div>
+
+      <SegmentedControl
+        label="Font Size"
+        options={FONT_SIZES}
+        value={readingSettings.fontSize}
+        onChange={(fontSize) => void updateReadingSettings({ fontSize })}
+      />
+
+      <SegmentedControl
+        label="Line Spacing"
+        options={LINE_SPACINGS}
+        value={readingSettings.lineSpacing}
+        onChange={(lineSpacing) => void updateReadingSettings({ lineSpacing })}
+      />
+
+      <div className="space-y-2 pt-1">
+        <TypographyToggleRow
+          label="Verse Numbers"
+          description="Display chapter and verse numbers"
+          checked={readingSettings.showVerseNumbers}
+          onCheckedChange={(showVerseNumbers) => void updateReadingSettings({ showVerseNumbers })}
+        />
+        <TypographyToggleRow
+          label="Red Letters"
+          description="Highlight the words of Christ"
+          checked={readingSettings.redLetters}
+          onCheckedChange={(redLetters) => void updateReadingSettings({ redLetters })}
+        />
+      </div>
     </div>
   )
 }

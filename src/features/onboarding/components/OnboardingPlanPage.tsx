@@ -1,6 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { DailyDevotionalToggle, ReadingPlanSelector } from '@/components/shared/PreferenceControls'
+import {
+  DailyDevotionalToggle,
+  DailyGoalSelector,
+  ReadingPlanSelector,
+} from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { hapticTap } from '@/lib/haptics'
@@ -11,9 +15,9 @@ export function OnboardingPlanPage() {
   return (
     <div className="space-y-6 py-2">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Choose Your Plan</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; Daily Rhythm</h1>
         <p className="text-sm text-muted-foreground">
-          Pick a daily Scripture pace and optional devotional. You can change this anytime in Settings.
+          Choose your Scripture plan, optional devotional, and daily practice goal. You can change these anytime in Settings.
         </p>
       </div>
 
@@ -22,8 +26,11 @@ export function OnboardingPlanPage() {
           <div className="pb-5">
             <ReadingPlanSelector />
           </div>
-          <div className="pt-5">
+          <div className="py-5">
             <DailyDevotionalToggle />
+          </div>
+          <div className="pt-5">
+            <DailyGoalSelector />
           </div>
         </CardContent>
       </Card>
@@ -46,7 +53,7 @@ export function OnboardingPlanPage() {
           className="flex-1 sm:flex-initial"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/practice' })
+            void navigate({ to: '/onboarding/reading' })
           }}
         >
           Continue

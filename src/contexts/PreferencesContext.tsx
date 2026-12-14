@@ -39,7 +39,15 @@ function isColorTheme(val: unknown): val is ColorTheme {
 }
 
 function isReadingFontFamily(val: unknown): val is ReadingFontFamily {
-  return val === 'serif' || val === 'modern-serif' || val === 'sans' || val === 'mono'
+  return (
+    val === 'serif' ||
+    val === 'modern-serif' ||
+    val === 'editorial-serif' ||
+    val === 'sans' ||
+    val === 'humanist-sans' ||
+    val === 'dyslexic' ||
+    val === 'mono'
+  )
 }
 
 function isReadingFontSize(val: unknown): val is ReadingFontSize {

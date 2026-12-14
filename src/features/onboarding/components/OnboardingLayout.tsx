@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
 const ONBOARDING_STEPS = [
   '/onboarding/welcome',
   '/onboarding/plan',
-  '/onboarding/practice',
+  '/onboarding/reading',
+  '/onboarding/audio',
   '/onboarding/ready',
 ] as const
 

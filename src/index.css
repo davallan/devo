@@ -261,9 +261,24 @@
   --reading-font: "Literata", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
 }
 
+[data-reading-font="editorial-serif"],
+.bible-font-editorial-serif {
+  --reading-font: "Newsreader", Georgia, serif;
+}
+
 [data-reading-font="sans"],
 .bible-font-sans {
   --reading-font: var(--font-sans);
+}
+
+[data-reading-font="humanist-sans"],
+.bible-font-humanist-sans {
+  --reading-font: "Source Sans 3", var(--font-sans);
+}
+
+[data-reading-font="dyslexic"],
+.bible-font-dyslexic {
+  --reading-font: "Lexend", var(--font-sans);
 }
 
 [data-reading-font="mono"],
