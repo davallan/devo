@@ -23,19 +23,22 @@ export interface SpurgeonDayDevotional {
 function parseEntry(entry: SpurgeonRawEntry | undefined): SpurgeonReading | null {
   if (!entry) return null
 
-  const blocks = entry.body
-    .split(/\r?\n\s*\r?\n/)
-    .map((block) => block.replace(/\s+/g, ' ').trim())
+  const rawBlocks = entry.body.split(/\r?\n\s*\r?\n/)
+  const headerLines = (rawBlocks[0] ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
 
-  // First block is "<Month> <Day> — Morning/Evening Reading", second block is the keyverse
-  const heading = blocks[0] ?? (entry.time === 'am' ? 'Morning Reading' : 'Evening Reading')
-  const bodyBlocks = blocks.slice(2)
+  const heading = headerLines[0] ?? (entry.time === 'am' ? 'Morning Reading' : 'Evening Reading')
+  const paragraphs = rawBlocks
+    .slice(1)
+    .map((block) => block.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
 
   return {
     heading,
     keyverse: entry.keyverse.replace(/\s+/g, ' ').trim(),
-    paragraphs: bodyBlocks.length > 0 ? bodyBlocks : blocks.slice(1),
+    paragraphs,
   }
 }
 
