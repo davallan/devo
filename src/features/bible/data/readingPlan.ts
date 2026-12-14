@@ -1,21 +1,10 @@
-export interface ReadingPlan {
-  id: 'bible-year' | 'nt-psalms'
-  name: string
-  description: string
-}
+export type ReadingTrackId = 'ot' | 'wisdom' | 'nt' | 'devotional'
 
-export const READING_PLANS: ReadingPlan[] = [
-  {
-    id: 'bible-year',
-    name: 'Bible in a Year',
-    description: 'Old Testament, Psalms & Proverbs, and New Testament daily (365 days)',
-  },
-  {
-    id: 'nt-psalms',
-    name: 'New Testament & Psalms',
-    description: 'A lighter daily pace through the New Testament, Psalms, and Proverbs (365 days)',
-  },
-]
+export interface DailyTracksConfig {
+  showOt: boolean
+  showWisdom: boolean
+  showNt: boolean
+}
 
 interface BookSpec {
   name: string
@@ -198,51 +187,41 @@ export function getDayOfYear(date: Date): number {
   return Math.min(365, Math.max(1, Math.floor(diff / oneDay)))
 }
 
-export function getDailyReading(date: Date, planId: ReadingPlan['id'] = 'bible-year'): DailyReading {
+export function getDailyReading(
+  date: Date,
+  tracks: DailyTracksConfig = { showOt: true, showWisdom: true, showNt: true },
+): DailyReading {
   const day = getDayOfYear(date)
   const idx = day - 1
 
-  if (planId === 'nt-psalms') {
-    return {
-      dayOfYear: day,
-      passages: [
-        {
-          id: 'nt',
-          label: 'New Testament',
-          reference: ntStream[idx].reference,
-          chapters: ntStream[idx].chapters,
-        },
-        {
-          id: 'wisdom',
-          label: 'Psalms & Proverbs',
-          reference: wisdomStream[idx].reference,
-          chapters: wisdomStream[idx].chapters,
-        },
-      ],
-    }
+  const passages: DailyPassage[] = []
+  if (tracks.showOt) {
+    passages.push({
+      id: 'ot',
+      label: 'Old Testament',
+      reference: otStream[idx].reference,
+      chapters: otStream[idx].chapters,
+    })
+  }
+  if (tracks.showWisdom) {
+    passages.push({
+      id: 'wisdom',
+      label: 'Psalms & Proverbs',
+      reference: wisdomStream[idx].reference,
+      chapters: wisdomStream[idx].chapters,
+    })
+  }
+  if (tracks.showNt) {
+    passages.push({
+      id: 'nt',
+      label: 'New Testament',
+      reference: ntStream[idx].reference,
+      chapters: ntStream[idx].chapters,
+    })
   }
 
   return {
     dayOfYear: day,
-    passages: [
-      {
-        id: 'ot',
-        label: 'Old Testament',
-        reference: otStream[idx].reference,
-        chapters: otStream[idx].chapters,
-      },
-      {
-        id: 'wisdom',
-        label: 'Psalms & Proverbs',
-        reference: wisdomStream[idx].reference,
-        chapters: wisdomStream[idx].chapters,
-      },
-      {
-        id: 'nt',
-        label: 'New Testament',
-        reference: ntStream[idx].reference,
-        chapters: ntStream[idx].chapters,
-      },
-    ],
+    passages,
   }
 }

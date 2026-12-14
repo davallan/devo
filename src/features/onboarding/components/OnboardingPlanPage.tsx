@@ -1,10 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import {
-  DailyDevotionalToggle,
-  DailyGoalSelector,
-  ReadingPlanSelector,
-} from '@/components/shared/PreferenceControls'
+import { DailyGoalSelector, ReadingTracksSelector } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { hapticTap } from '@/lib/haptics'
@@ -17,17 +13,14 @@ export function OnboardingPlanPage() {
       <div className="space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; Daily Rhythm</h1>
         <p className="text-sm text-muted-foreground">
-          Choose your Scripture plan, optional devotional, and daily practice goal. You can change these anytime in Settings.
+          Everyone reads from the same daily schedule. Pick any combination of readings and set your daily goal.
         </p>
       </div>
 
       <Card>
         <CardContent className="divide-y divide-border p-4">
           <div className="pb-5">
-            <ReadingPlanSelector />
-          </div>
-          <div className="py-5">
-            <DailyDevotionalToggle />
+            <ReadingTracksSelector />
           </div>
           <div className="pt-5">
             <DailyGoalSelector />

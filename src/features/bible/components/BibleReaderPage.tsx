@@ -1,17 +1,25 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { DateNavigator } from '@/components/shared/DateNavigator'
+import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendarDialog'
+import { useActiveDate } from '@/contexts/active-date-context'
+import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { DevotionalCard } from '@/features/bible/components/DevotionalCard'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
-import { rebuildDayReadingsCache, usePassageQuery } from '@/features/bible/hooks/useDayReadings'
+import {
+  bsbPassageQueryKey,
+  rebuildDayReadingsCache,
+  usePassageQuery,
+} from '@/features/bible/hooks/useDayReadings'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useSpurgeonDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
+import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
@@ -23,19 +31,32 @@ export function BibleReaderPage() {
   const todayKey = useTodayDateKey()
   const yesterdayKey = shiftDateKey(todayKey, -1)
   const tomorrowKey = shiftDateKey(todayKey, 1)
-  const rawDateKey = search.date ?? todayKey
-  const dateKey =
-    rawDateKey < yesterdayKey
-      ? yesterdayKey
-      : rawDateKey > tomorrowKey
-        ? tomorrowKey
-        : rawDateKey
+  const { activeDateKey, setActiveDateKey } = useActiveDate()
+  const [calendarOpen, setCalendarOpen] = useState(false)
+
+  const rawDateKey = search.date ?? activeDateKey
+  const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
   const selectedDate = parseDateKey(dateKey)
 
-  const { planId, readingSettings } = usePreferences()
+  useEffect(() => {
+    if (search.date) {
+      setActiveDateKey(search.date > tomorrowKey ? tomorrowKey : search.date)
+    }
+  }, [search.date, tomorrowKey, setActiveDateKey])
+
+  const { readingSettings } = usePreferences()
+  const audio = usePassageAudio()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
-  const { currentEntry: todayReflection, saveReflection } = useReflections(todayKey)
-  const dailyReading = getDailyReading(selectedDate, planId)
+  const { currentEntry: activeReflection, recentEntries, saveReflection } = useReflections(dateKey)
+  const filledDateKeys = useMemo(
+    () => new Set(recentEntries.map((entry) => entry.dateKey)),
+    [recentEntries],
+  )
+  const dailyReading = getDailyReading(selectedDate, {
+    showOt: readingSettings.showOt,
+    showWisdom: readingSettings.showWisdom,
+    showNt: readingSettings.showNt,
+  })
   const passages = useMemo(
     () =>
       readingSettings.showSpurgeonDevotional
@@ -79,8 +100,18 @@ export function BibleReaderPage() {
     : null
 
   useEffect(() => {
-    rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), planId)
-  }, [queryClient, dateKey, planId])
+    rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), {
+      showOt: readingSettings.showOt,
+      showWisdom: readingSettings.showWisdom,
+      showNt: readingSettings.showNt,
+    })
+  }, [
+    queryClient,
+    dateKey,
+    readingSettings.showOt,
+    readingSettings.showWisdom,
+    readingSettings.showNt,
+  ])
 
   const {
     passageContainerRef,
@@ -96,13 +127,15 @@ export function BibleReaderPage() {
     passageRef: currentPassage?.reference,
     canonical: passageData?.canonical,
     onAddQuote: async (quote) => {
-      const existing = (todayReflection?.body || todayReflection?.title || '').trim()
+      const existing = (activeReflection?.body || activeReflection?.title || '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
-      await saveReflection(todayKey, todayReflection?.title ?? '', nextBody)
+      await saveReflection(dateKey, activeReflection?.title ?? '', nextBody)
     },
   })
 
   const setDateSearch = (nextDateKey: string | undefined) => {
+    const resolved = nextDateKey ?? todayKey
+    setActiveDateKey(resolved)
     void navigate({
       search: (prev) => ({
         ...prev,
@@ -143,6 +176,13 @@ export function BibleReaderPage() {
       void togglePassage(currentPassage.id)
     }
     if (nextPassage) {
+      if (audio.isOpen && nextPassage.chapters && nextPassage.chapters.length > 0) {
+        const nextKey = `${dateKey}:${nextPassage.id}`
+        const cached = queryClient.getQueryData<BsbPassageResult>(
+          bsbPassageQueryKey(dateKey, nextPassage.reference),
+        )
+        audio.requestAutoplayForPassage(nextKey, cached)
+      }
       selectPassage(nextPassage.id)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
@@ -153,17 +193,33 @@ export function BibleReaderPage() {
       ? "Yesterday's Reading"
       : dateKey === tomorrowKey
         ? "Tomorrow's Reading"
-        : "Today's Reading"
+        : dateKey === todayKey
+          ? "Today's Reading"
+          : 'Reading'
 
   return (
     <div className="space-y-4">
       <DateNavigator
         dateKey={dateKey}
         title={dateHeading}
-        canGoPrev={dateKey > yesterdayKey}
+        canGoPrev
         canGoNext={dateKey < tomorrowKey}
+        showJumpToToday={dateKey < yesterdayKey}
+        onJumpToToday={() => setDateSearch(todayKey)}
+        onOpenCalendar={() => setCalendarOpen(true)}
         subtitle={formatDisplayDate(selectedDate)}
-        onShiftDay={(delta) => setDateSearch(shiftDateKey(dateKey, delta))}
+        onShiftDay={(delta) => {
+          if (delta < 0) {
+            if (dateKey > yesterdayKey) {
+              setDateSearch(shiftDateKey(dateKey, -1))
+            } else {
+              setCalendarOpen(true)
+            }
+          } else {
+            const next = shiftDateKey(dateKey, 1)
+            setDateSearch(next > tomorrowKey ? tomorrowKey : next)
+          }
+        }}
       />
 
       <PassageSelector
@@ -205,7 +261,11 @@ export function BibleReaderPage() {
           onClick={handlePassageClick}
           onRetry={() => {
             void refetchPassage()
-            rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), planId)
+            rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), {
+              showOt: readingSettings.showOt,
+              showWisdom: readingSettings.showWisdom,
+              showNt: readingSettings.showNt,
+            })
           }}
           onNextPassage={handleGoToNextPassage}
           onCompleteToday={() => {
@@ -223,6 +283,15 @@ export function BibleReaderPage() {
         addedFeedback={addedFeedback}
         onAddToReflection={() => void addSelectedVerseToReflection()}
         onClearSelection={clearSelection}
+      />
+
+      <ReflectionCalendarDialog
+        open={calendarOpen}
+        onOpenChange={setCalendarOpen}
+        selectedDateKey={dateKey}
+        todayKey={todayKey}
+        filledDateKeys={filledDateKeys}
+        onSelectDate={(nextDateKey) => setDateSearch(nextDateKey)}
       />
     </div>
   )

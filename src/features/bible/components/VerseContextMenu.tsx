@@ -87,7 +87,7 @@ export function VerseContextMenu({
             className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
           >
             <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">Added {addedFeedback} to today’s reflection</span>
+            <span className="truncate">Added {addedFeedback} to reflection</span>
           </div>,
           document.body,
         )}

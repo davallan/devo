@@ -18,8 +18,17 @@ export function PassageSelector({
   onSelectPassage,
   onTogglePassage,
 }: PassageSelectorProps) {
+  const gridColsClass =
+    passages.length <= 1
+      ? 'sm:grid-cols-1'
+      : passages.length === 2
+        ? 'sm:grid-cols-2'
+        : passages.length === 4
+          ? 'sm:grid-cols-2 md:grid-cols-4'
+          : 'sm:grid-cols-3'
+
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <div className={cn('grid grid-cols-1 gap-2', gridColsClass)}>
       {passages.map((p) => {
         const isSelected = activePassageId === p.id
         const isDone = completedIds.includes(p.id)

@@ -10,7 +10,6 @@ import {
   type ReadingLineSpacing,
   type ThemeMode,
 } from '@/contexts/preferences-context'
-import { READING_PLANS } from '@/features/bible/data/readingPlan'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -38,60 +37,68 @@ const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_O
   label: `${mins} min`,
 }))
 
-/** Lets the user choose between available Bible reading plans. */
-export function ReadingPlanSelector() {
-  const { planId, setPlanId } = usePreferences()
+const DAILY_TRACK_OPTIONS = [
+  {
+    key: 'showOt',
+    label: 'Old Testament',
+    description: 'Genesis through Malachi (1 year)',
+  },
+  {
+    key: 'showWisdom',
+    label: 'Psalms & Proverbs',
+    description: 'Daily wisdom and prayer (1 year)',
+  },
+  {
+    key: 'showNt',
+    label: 'New Testament',
+    description: 'Matthew through Revelation (1 year)',
+  },
+  {
+    key: 'showSpurgeonDevotional',
+    label: 'Spurgeon’s Morning & Evening',
+    description: 'Charles Spurgeon’s daily devotional',
+  },
+] as const
 
-  return (
-    <div className="space-y-2.5">
-      <span className="block text-sm font-medium leading-none">Scripture Reading</span>
-      <div className="space-y-2">
-        {READING_PLANS.map((plan) => (
-          <button
-            key={plan.id}
-            type="button"
-            onClick={() => {
-              hapticTap()
-              void setPlanId(plan.id)
-            }}
-            className={cn(
-              'w-full rounded-lg border p-3 text-left transition-colors cursor-pointer',
-              planId === plan.id ? 'border-primary bg-primary/5' : 'hover:bg-accent/50',
-            )}
-          >
-            <div className="space-y-0.5">
-              <div className="text-sm font-medium">{plan.name}</div>
-              <div className="text-xs text-muted-foreground">{plan.description}</div>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** Toggles inclusion of Spurgeon's Morning & Evening devotional in daily reading. */
-export function DailyDevotionalToggle() {
+/** Lets the user choose any combination of OT, Psalms & Proverbs, NT, and Devotional for their daily reading. */
+export function ReadingTracksSelector() {
   const { readingSettings, updateReadingSettings } = usePreferences()
+  const enabledCount = DAILY_TRACK_OPTIONS.filter((opt) => readingSettings[opt.key]).length
 
   return (
     <div className="space-y-2.5">
-      <span className="block text-sm font-medium leading-none">Devotional</span>
-      <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer">
-        <div className="space-y-0.5">
-          <span className="block text-sm font-medium">Spurgeon’s Morning &amp; Evening</span>
-          <p className="text-xs text-muted-foreground">
-            Include Charles Spurgeon’s daily morning and evening devotional
-          </p>
-        </div>
-        <Checkbox
-          checked={readingSettings.showSpurgeonDevotional}
-          onCheckedChange={(val) => {
-            hapticTap()
-            void updateReadingSettings({ showSpurgeonDevotional: Boolean(val) })
-          }}
-        />
-      </label>
+      <span className="block text-sm font-medium leading-none">Daily Readings</span>
+      <div className="space-y-2">
+        {DAILY_TRACK_OPTIONS.map((track) => {
+          const checked = readingSettings[track.key]
+          const isLastEnabled = checked && enabledCount <= 1
+          return (
+            <label
+              key={track.key}
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors',
+                isLastEnabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent/30',
+                checked && 'border-primary/40 bg-primary/5',
+              )}
+            >
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium">{track.label}</span>
+                <p className="text-xs text-muted-foreground">{track.description}</p>
+              </div>
+              <Checkbox
+                checked={checked}
+                disabled={isLastEnabled}
+                onCheckedChange={(val) => {
+                  const nextVal = Boolean(val)
+                  if (!nextVal && isLastEnabled) return
+                  hapticTap()
+                  void updateReadingSettings({ [track.key]: nextVal })
+                }}
+              />
+            </label>
+          )
+        })}
+      </div>
     </div>
   )
 }

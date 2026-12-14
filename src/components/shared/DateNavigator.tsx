@@ -1,5 +1,5 @@
 import type React from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDisplayDate, parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -10,6 +10,9 @@ interface DateNavigatorProps {
   subtitle: React.ReactNode
   canGoPrev?: boolean
   canGoNext?: boolean
+  showJumpToToday?: boolean
+  onJumpToToday?: () => void
+  onOpenCalendar?: () => void
   onShiftDay: (delta: number) => void
 }
 
@@ -19,6 +22,9 @@ export function DateNavigator({
   subtitle,
   canGoPrev = true,
   canGoNext = true,
+  showJumpToToday = false,
+  onJumpToToday,
+  onOpenCalendar,
   onShiftDay,
 }: DateNavigatorProps) {
   const heading = title ?? formatDisplayDate(parseDateKey(dateKey))
@@ -43,7 +49,34 @@ export function DateNavigator({
 
       <div className="flex flex-col items-center gap-0.5 text-center">
         <h1 className="font-serif text-xl font-semibold leading-tight tracking-tight">{heading}</h1>
-        <span className="text-xs text-muted-foreground">{subtitle}</span>
+        {onOpenCalendar ? (
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap()
+              onOpenCalendar()
+            }}
+            aria-label="Open calendar"
+            className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span>{subtitle}</span>
+            <Calendar className="h-3 w-3 opacity-70" />
+          </button>
+        ) : (
+          <span className="text-xs text-muted-foreground">{subtitle}</span>
+        )}
+        {showJumpToToday && onJumpToToday && (
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap()
+              onJumpToToday()
+            }}
+            className="mt-0.5 cursor-pointer text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Jump to Today
+          </button>
+        )}
       </div>
 
       {canGoNext ? (

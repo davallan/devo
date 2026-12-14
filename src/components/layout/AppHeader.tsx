@@ -3,7 +3,9 @@ import { Settings } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
+import { useActiveDate } from '@/contexts/active-date-context'
 import { useTimers } from '@/contexts/timers-context'
+import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -13,6 +15,9 @@ export function AppHeader() {
   const canGoBack = useCanGoBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { timers, activeTimerTab, isTimerActive, goalSeconds } = useTimers()
+  const { activeDateKey } = useActiveDate()
+  const todayKey = useTodayDateKey()
+  const readSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
 
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
   const activeSeconds = activeTimerTab ? timers[activeTimerTab] : 0
@@ -35,6 +40,7 @@ export function AppHeader() {
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link
           to="/read"
+          search={readSearch}
           onClick={() => hapticTap()}
           className="flex items-center gap-2"
         >

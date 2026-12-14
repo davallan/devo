@@ -1,21 +1,48 @@
 import { createContext, useContext } from 'react'
+import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 
-export interface PassageAudioDockState {
-  isOpen: boolean
-  isPlaying: boolean
-  isLoading: boolean
-  onTogglePlayPause: () => void
+export const AUDIO_SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const
+
+export interface AudioTrack {
+  bookName: string
+  bookId: string
+  chapterNumber: number
+  label: string
+  audioLinks: Record<string, string>
 }
 
 export interface PassageAudioContextValue {
-  dockAudio: PassageAudioDockState | null
-  setDockAudio: (state: PassageAudioDockState | null) => void
+  isOpen: boolean
+  passageKey: string | null
+  tracks: AudioTrack[]
+  activeTrackIndex: number
+  activeTrack: AudioTrack | null
+  isPlaying: boolean
+  isLoading: boolean
+  currentTime: number
+  duration: number
+  error: string | null
+  pendingAutoplayKey: string | null
+  startPassage: (passage: BsbPassageResult, passageKey: string) => void
+  requestAutoplayForPassage: (
+    nextPassageKey: string,
+    cachedPassage?: BsbPassageResult | null,
+  ) => void
+  consumePendingAutoplay: (passage: BsbPassageResult, passageKey: string) => void
+  togglePlayPause: () => void
+  pause: () => void
+  close: () => void
+  prevTrack: () => void
+  nextTrack: () => void
+  seek: (seconds: number) => void
+  skipBy: (deltaSeconds: number) => void
+  retry: () => void
 }
 
 export const PassageAudioContext = createContext<PassageAudioContextValue | undefined>(undefined)
 
-export function usePassageAudioDock() {
+export function usePassageAudio() {
   const ctx = useContext(PassageAudioContext)
-  if (!ctx) throw new Error('usePassageAudioDock must be used within a PassageAudioProvider')
+  if (!ctx) throw new Error('usePassageAudio must be used within a PassageAudioProvider')
   return ctx
 }

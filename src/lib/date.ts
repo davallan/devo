@@ -28,10 +28,12 @@ export function shiftDateKey(dateKey: string, deltaDays: number): string {
 }
 
 export function formatDisplayDate(date: Date): string {
+  const sameYear = date.getFullYear() === new Date().getFullYear()
   return date.toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
   })
 }
 

@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { AudioTrack } from '@/features/bible/hooks/usePassageAudio'
+import type { AudioTrack } from '@/contexts/passage-audio-context'
 import { hapticTap } from '@/lib/haptics'
 
 interface PassageAudioPlayerProps {

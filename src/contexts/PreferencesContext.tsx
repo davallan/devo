@@ -15,7 +15,6 @@ import {
   type ReadingSettings,
   type ThemeMode,
 } from '@/contexts/preferences-context'
-import type { ReadingPlan } from '@/features/bible/data/readingPlan'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
@@ -89,10 +88,9 @@ function loadLocalTheme(): ThemeMode {
   return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
 }
 
-function loadLocalPlanId(): ReadingPlan['id'] {
-  if (typeof window === 'undefined') return 'bible-year'
-  const saved = window.localStorage.getItem(PLAN_STORAGE_KEY)
-  return saved === 'nt-psalms' ? 'nt-psalms' : 'bible-year'
+function loadLegacyNtPsalmsFlag(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.localStorage.getItem(PLAN_STORAGE_KEY) === 'nt-psalms'
 }
 
 function loadLocalGoalMinutes(): number {
@@ -126,8 +124,15 @@ function saveLocalOnboardingCompleted(completed: boolean): void {
 function mergeReadingSettings(
   base: ReadingSettings,
   patch: Partial<ReadingSettings>,
+  legacyPlanId?: unknown,
 ): ReadingSettings {
-  return {
+  const hasExplicitTracks =
+    typeof patch.showOt === 'boolean' ||
+    typeof patch.showWisdom === 'boolean' ||
+    typeof patch.showNt === 'boolean'
+  const fallbackShowOt = !hasExplicitTracks && legacyPlanId === 'nt-psalms' ? false : base.showOt
+
+  const merged: ReadingSettings = {
     colorTheme: isColorTheme(patch.colorTheme) ? patch.colorTheme : base.colorTheme,
     fontFamily: isReadingFontFamily(patch.fontFamily) ? patch.fontFamily : base.fontFamily,
     fontSize: normalizeReadingFontSize(patch.fontSize, base.fontSize),
@@ -138,6 +143,9 @@ function mergeReadingSettings(
     prayerViewMode: isPrayerViewMode(patch.prayerViewMode)
       ? patch.prayerViewMode
       : base.prayerViewMode,
+    showOt: typeof patch.showOt === 'boolean' ? patch.showOt : fallbackShowOt,
+    showWisdom: typeof patch.showWisdom === 'boolean' ? patch.showWisdom : base.showWisdom,
+    showNt: typeof patch.showNt === 'boolean' ? patch.showNt : base.showNt,
     showSpurgeonDevotional:
       typeof patch.showSpurgeonDevotional === 'boolean'
         ? patch.showSpurgeonDevotional
@@ -145,14 +153,30 @@ function mergeReadingSettings(
     audioReader: typeof patch.audioReader === 'string' ? patch.audioReader : base.audioReader,
     audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
   }
+
+  // Guarantee at least one daily track remains enabled
+  if (!merged.showOt && !merged.showWisdom && !merged.showNt && !merged.showSpurgeonDevotional) {
+    merged.showNt = true
+  }
+
+  return merged
 }
 
 function loadLocalReadingSettings(): ReadingSettings {
   if (typeof window === 'undefined') return DEFAULT_READING_SETTINGS
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
-    if (!raw) return DEFAULT_READING_SETTINGS
-    return mergeReadingSettings(DEFAULT_READING_SETTINGS, JSON.parse(raw) as Partial<ReadingSettings>)
+    const legacyPlan = loadLegacyNtPsalmsFlag() ? 'nt-psalms' : undefined
+    if (!raw) {
+      return legacyPlan
+        ? mergeReadingSettings(DEFAULT_READING_SETTINGS, {}, legacyPlan)
+        : DEFAULT_READING_SETTINGS
+    }
+    return mergeReadingSettings(
+      DEFAULT_READING_SETTINGS,
+      JSON.parse(raw) as Partial<ReadingSettings>,
+      legacyPlan,
+    )
   } catch {
     return DEFAULT_READING_SETTINGS
   }
@@ -189,7 +213,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const todayKey = useTodayDateKey()
 
   const [theme, setThemeState] = useState<ThemeMode>(loadLocalTheme)
-  const [planId, setPlanIdState] = useState<ReadingPlan['id']>(loadLocalPlanId)
   const [readingSettings, setReadingSettingsState] = useState<ReadingSettings>(loadLocalReadingSettings)
   const [timerGoalMinutes, setTimerGoalMinutesState] = useState<number>(loadLocalGoalMinutes)
   const [onboardingCompleted, setOnboardingCompletedState] = useState<boolean>(
@@ -238,7 +261,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       (snap) => {
         if (!snap.exists()) {
           setThemeState('light')
-          setPlanIdState('bible-year')
           setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
           setReadingSettingsState(DEFAULT_READING_SETTINGS)
           saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
@@ -249,7 +271,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             prefRef,
             {
               theme: 'light',
-              planId: 'bible-year',
               timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
               readingSettings: DEFAULT_READING_SETTINGS,
               onboardingCompleted: false,
@@ -274,11 +295,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           window.localStorage.setItem(THEME_STORAGE_KEY, data.theme)
         }
 
-        if (data.planId === 'bible-year' || data.planId === 'nt-psalms') {
-          setPlanIdState(data.planId)
-          window.localStorage.setItem(PLAN_STORAGE_KEY, data.planId)
-        }
-
         if (typeof data.timerGoalMinutes === 'number') {
           const clamped = clampGoalMinutes(data.timerGoalMinutes)
           setTimerGoalMinutesState(clamped)
@@ -291,12 +307,13 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
         const remoteReading = data.readingSettings as Partial<ReadingSettings> | undefined
         if (!remoteReading) {
-          setReadingSettingsState(DEFAULT_READING_SETTINGS)
-          saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
+          const seeded = mergeReadingSettings(DEFAULT_READING_SETTINGS, {}, data.planId)
+          setReadingSettingsState(seeded)
+          saveLocalReadingSettings(seeded)
           void setDoc(
             prefRef,
             {
-              readingSettings: DEFAULT_READING_SETTINGS,
+              readingSettings: seeded,
               updatedAt: serverTimestamp(),
             },
             { merge: true },
@@ -305,7 +322,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           })
         } else {
           setReadingSettingsState(() => {
-            const merged = mergeReadingSettings(DEFAULT_READING_SETTINGS, remoteReading)
+            const merged = mergeReadingSettings(DEFAULT_READING_SETTINGS, remoteReading, data.planId)
             saveLocalReadingSettings(merged)
             return merged
           })
@@ -323,8 +340,21 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   // Prefetch today's reading passages once auth is ready
   useEffect(() => {
     if (authLoading || (isFirebaseConfigured && !user)) return
-    rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), planId)
-  }, [authLoading, isFirebaseConfigured, user, queryClient, todayKey, planId])
+    rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), {
+      showOt: readingSettings.showOt,
+      showWisdom: readingSettings.showWisdom,
+      showNt: readingSettings.showNt,
+    })
+  }, [
+    authLoading,
+    isFirebaseConfigured,
+    user,
+    queryClient,
+    todayKey,
+    readingSettings.showOt,
+    readingSettings.showWisdom,
+    readingSettings.showNt,
+  ])
 
   const setTheme = (nextTheme: ThemeMode) => {
     setThemeState(nextTheme)
@@ -336,19 +366,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       ).catch((err) => {
         console.error('Failed to persist theme:', err)
       })
-    }
-  }
-
-  const setPlanId = async (nextPlan: ReadingPlan['id']) => {
-    setPlanIdState(nextPlan)
-    window.localStorage.setItem(PLAN_STORAGE_KEY, nextPlan)
-
-    if (db && user) {
-      await setDoc(
-        userPreferencesDoc(db, user.uid),
-        { planId: nextPlan, updatedAt: serverTimestamp() },
-        { merge: true },
-      )
     }
   }
 
@@ -408,8 +425,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       value={{
         theme,
         setTheme,
-        planId,
-        setPlanId,
         readingSettings,
         updateReadingSettings,
         timerGoalMinutes,

@@ -1,5 +1,9 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
-import { type ChapterRef, getDailyReading, type ReadingPlan } from '@/features/bible/data/readingPlan'
+import {
+  type ChapterRef,
+  type DailyTracksConfig,
+  getDailyReading,
+} from '@/features/bible/data/readingPlan'
 import {
   ensureDayCache,
   fetchBsbPassage,
@@ -11,16 +15,16 @@ export function bsbPassageQueryKey(dateKey: string, reference: string) {
 }
 
 /**
- * Rebuilds the BSB passage cache for the given date and plan, evicting any
+ * Rebuilds the BSB passage cache for the given date and enabled tracks, evicting any
  * previously cached days while prefetching all of the day's passages.
  */
 export function rebuildDayReadingsCache(
   queryClient: QueryClient,
   date: Date,
-  planId: ReadingPlan['id'],
+  tracks: DailyTracksConfig,
 ): void {
   const dateKey = formatDateKey(date)
-  const dailyReading = getDailyReading(date, planId)
+  const dailyReading = getDailyReading(date, tracks)
 
   ensureDayCache(dateKey)
   queryClient.removeQueries({

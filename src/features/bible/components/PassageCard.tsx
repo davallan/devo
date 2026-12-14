@@ -4,13 +4,12 @@ import { Headphones, Pause, RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { usePassageAudioDock } from '@/contexts/passage-audio-context'
+import { usePassageAudio } from '@/contexts/passage-audio-context'
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { BsbPassageContent } from '@/features/bible/components/BsbPassageContent'
 import { PassageAudioPlayer } from '@/features/bible/components/PassageAudioPlayer'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import type { DailyPassage } from '@/features/bible/data/readingPlan'
-import { usePassageAudio } from '@/features/bible/hooks/usePassageAudio'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -50,36 +49,23 @@ export function PassageCard({
   onNextPassage,
   onCompleteToday,
 }: PassageCardProps) {
-  const { setDockAudio } = usePassageAudioDock()
-  const audio = usePassageAudio({
-    passage: passageData,
-    passageKey,
-    preferredReader: readingSettings.audioReader,
-    playbackRate: readingSettings.audioPlaybackRate,
-  })
+  const audio = usePassageAudio()
 
   useEffect(() => {
-    if (!audio.isOpen) {
-      setDockAudio(null)
-      return
+    if (passageData && audio.pendingAutoplayKey === passageKey) {
+      audio.consumePendingAutoplay(passageData, passageKey)
     }
-    setDockAudio({
-      isOpen: true,
-      isPlaying: audio.isPlaying,
-      isLoading: audio.isLoading,
-      onTogglePlayPause: audio.togglePlayPause,
-    })
-  }, [audio.isOpen, audio.isPlaying, audio.isLoading, audio.togglePlayPause, setDockAudio])
+  }, [passageData, passageKey, audio])
 
-  useEffect(() => {
-    return () => setDockAudio(null)
-  }, [setDockAudio])
+  const hasAudio = Boolean(
+    passageData?.chapters.some((ch) => Object.keys(ch.audioLinks).length > 0),
+  )
+  const isCurrentAudioOpen = audio.isOpen && audio.passageKey === passageKey
+  const isCurrentAudioPlaying = isCurrentAudioOpen && audio.isPlaying
 
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
       <CardContent className="px-4 py-5 sm:p-7">
-        <audio {...audio.audioElementProps} />
-
         {loading ? (
           <LoadingSpinner
             label={`Loading ${currentPassage?.reference ?? 'passage'}…`}
@@ -100,33 +86,35 @@ export function PassageCard({
                 <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
                 <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
               </div>
-              {audio.hasAudio && (
+              {hasAudio && (
                 <Button
                   type="button"
-                  variant={audio.isOpen ? 'secondary' : 'outline'}
+                  variant={isCurrentAudioOpen ? 'secondary' : 'outline'}
                   size="sm"
                   className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
                   onClick={() => {
                     hapticTap()
-                    if (!audio.isOpen) {
-                      audio.openAndPlay()
+                    if (!isCurrentAudioOpen) {
+                      audio.startPassage(passageData, passageKey)
                     } else {
                       audio.togglePlayPause()
                     }
                   }}
-                  aria-label={audio.isOpen && audio.isPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
+                  aria-label={
+                    isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
+                  }
                 >
-                  {audio.isOpen && audio.isPlaying ? (
+                  {isCurrentAudioPlaying ? (
                     <Pause className="h-3.5 w-3.5" />
                   ) : (
                     <Headphones className="h-3.5 w-3.5" />
                   )}
-                  <span>{audio.isOpen && audio.isPlaying ? 'Pause' : 'Listen'}</span>
+                  <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
                 </Button>
               )}
             </div>
 
-            {audio.isOpen && (
+            {isCurrentAudioOpen && (
               <PassageAudioPlayer
                 tracks={audio.tracks}
                 activeTrackIndex={audio.activeTrackIndex}

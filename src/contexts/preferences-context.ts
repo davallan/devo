@@ -1,5 +1,4 @@
 import { createContext, useContext } from 'react'
-import type { ReadingPlan } from '@/features/bible/data/readingPlan'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ReadingFontSize = 'sm' | 'base' | 'lg'
@@ -23,6 +22,9 @@ export interface ReadingSettings {
   redLetters: boolean
   showVerseNumbers: boolean
   prayerViewMode: PrayerViewMode
+  showOt: boolean
+  showWisdom: boolean
+  showNt: boolean
   showSpurgeonDevotional: boolean
   audioReader: string
   audioPlaybackRate: number
@@ -36,6 +38,9 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   redLetters: false,
   showVerseNumbers: true,
   prayerViewMode: 'list',
+  showOt: true,
+  showWisdom: true,
+  showNt: true,
   showSpurgeonDevotional: false,
   audioReader: '',
   audioPlaybackRate: 1,
@@ -47,8 +52,6 @@ export const TIMER_GOAL_OPTIONS = [15, 30, 45, 60] as const
 export interface PreferencesContextValue {
   theme: ThemeMode
   setTheme: (theme: ThemeMode) => void
-  planId: ReadingPlan['id']
-  setPlanId: (planId: ReadingPlan['id']) => Promise<void>
   readingSettings: ReadingSettings
   updateReadingSettings: (patch: Partial<ReadingSettings>) => Promise<void>
   timerGoalMinutes: number

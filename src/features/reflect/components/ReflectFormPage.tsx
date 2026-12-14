@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Loader2, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
+import { useActiveDate } from '@/contexts/active-date-context'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey } from '@/lib/date'
@@ -113,7 +114,14 @@ export function ReflectFormPage() {
   const search = useSearch({ from: '/reflect/edit' })
   const navigate = useNavigate()
   const todayKey = useTodayDateKey()
-  const dateKey = search.date ?? todayKey
+  const { activeDateKey, setActiveDateKey } = useActiveDate()
+  const dateKey = search.date ?? activeDateKey
+
+  useEffect(() => {
+    if (search.date) {
+      setActiveDateKey(search.date)
+    }
+  }, [search.date, setActiveDateKey])
 
   const { currentEntry, loading, saveReflection, deleteReflection } = useReflections(dateKey)
   const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
@@ -123,6 +131,7 @@ export function ReflectFormPage() {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur()
     }
+    setActiveDateKey(dateKey)
     void navigate({
       to: '/reflect',
       search: { date: dateKey === todayKey ? undefined : dateKey },

@@ -1,10 +1,13 @@
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { NotebookPen } from 'lucide-react'
 import { DateNavigator } from '@/components/shared/DateNavigator'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
+import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendarDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { useActiveDate } from '@/contexts/active-date-context'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
@@ -16,10 +19,25 @@ export function ReflectJournalPage() {
   const todayKey = useTodayDateKey()
   const yesterdayKey = shiftDateKey(todayKey, -1)
   const tomorrowKey = shiftDateKey(todayKey, 1)
-  const dateKey = search.date ?? todayKey
+  const { activeDateKey, setActiveDateKey } = useActiveDate()
+  const [calendarOpen, setCalendarOpen] = useState(false)
+
+  const rawDateKey = search.date ?? activeDateKey
+  const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
+
+  useEffect(() => {
+    if (search.date) {
+      setActiveDateKey(search.date > tomorrowKey ? tomorrowKey : search.date)
+    }
+  }, [search.date, tomorrowKey, setActiveDateKey])
 
   const { currentEntry, recentEntries, loading } = useReflections(dateKey)
   const existingBody = currentEntry ? currentEntry.body || currentEntry.title : ''
+
+  const filledDateKeys = useMemo(
+    () => new Set(recentEntries.map((entry) => entry.dateKey)),
+    [recentEntries],
+  )
 
   const dateHeading =
     dateKey === yesterdayKey
@@ -30,20 +48,11 @@ export function ReflectJournalPage() {
           ? "Tomorrow's Reflection"
           : 'Reflection'
 
-  const prevTarget = recentEntries.find((entry) => entry.dateKey < dateKey)?.dateKey ?? null
-  const nextEntryKey =
-    [...recentEntries].reverse().find((entry) => entry.dateKey > dateKey)?.dateKey ?? null
-  const nextTarget =
-    nextEntryKey && nextEntryKey <= todayKey
-      ? nextEntryKey
-      : dateKey < todayKey
-        ? todayKey
-        : nextEntryKey
-
-  const setDateSearch = (nextDateKey: string | undefined) => {
+  const selectDate = (nextDateKey: string) => {
+    setActiveDateKey(nextDateKey)
     void navigate({
       search: {
-        date: nextDateKey && nextDateKey !== todayKey ? nextDateKey : undefined,
+        date: nextDateKey !== todayKey ? nextDateKey : undefined,
       },
     })
   }
@@ -55,12 +64,23 @@ export function ReflectJournalPage() {
       <DateNavigator
         dateKey={dateKey}
         title={dateHeading}
-        canGoPrev={prevTarget !== null}
-        canGoNext={nextTarget !== null}
+        canGoPrev
+        canGoNext={dateKey < todayKey}
+        showJumpToToday={dateKey < yesterdayKey}
+        onJumpToToday={() => selectDate(todayKey)}
+        onOpenCalendar={() => setCalendarOpen(true)}
         subtitle={formatDisplayDate(parseDateKey(dateKey))}
         onShiftDay={(delta) => {
-          const target = delta < 0 ? prevTarget : nextTarget
-          if (target) setDateSearch(target)
+          if (delta < 0) {
+            if (dateKey > yesterdayKey) {
+              selectDate(shiftDateKey(dateKey, -1))
+            } else {
+              setCalendarOpen(true)
+            }
+          } else {
+            const next = shiftDateKey(dateKey, 1)
+            selectDate(next > todayKey ? todayKey : next)
+          }
         }}
       />
 
@@ -82,7 +102,9 @@ export function ReflectJournalPage() {
           ) : (
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
               <p className="text-sm text-muted-foreground">
-                What stood out in today’s reading?
+                {dateKey === todayKey
+                  ? 'What stood out in today’s reading?'
+                  : 'No reflection written for this day.'}
               </p>
               <Button asChild onClick={() => hapticTap()}>
                 <Link to="/reflect/edit" search={editSearch}>
@@ -94,6 +116,15 @@ export function ReflectJournalPage() {
           )}
         </CardContent>
       </Card>
+
+      <ReflectionCalendarDialog
+        open={calendarOpen}
+        onOpenChange={setCalendarOpen}
+        selectedDateKey={dateKey}
+        todayKey={todayKey}
+        filledDateKeys={filledDateKeys}
+        onSelectDate={selectDate}
+      />
     </div>
   )
 }

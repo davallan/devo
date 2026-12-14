@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Square, Volume2 } from 'lucide-react'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { AUDIO_SPEED_OPTIONS, usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { AUDIO_SPEED_OPTIONS } from '@/features/bible/hooks/usePassageAudio'
 import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -38,6 +38,7 @@ const SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = AUDIO_SPEED
 /** Lets the user choose narrator and playback speed with a live John 3:16 audio preview. */
 export function AudioPreferenceControls() {
   const { readingSettings, updateReadingSettings } = usePreferences()
+  const { pause: pausePassageAudio } = usePassageAudio()
   const selectedReader: BsbAudioReader =
     readingSettings.audioReader === 'hays' || readingSettings.audioReader === 'david'
       ? readingSettings.audioReader
@@ -76,6 +77,7 @@ export function AudioPreferenceControls() {
   }
 
   const playSample = (reader: BsbAudioReader, rate: number) => {
+    pausePassageAudio()
     const audio = audioRef.current
     if (!audio) return
     const sample = JOHN_3_16_SAMPLES[reader]

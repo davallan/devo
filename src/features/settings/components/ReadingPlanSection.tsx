@@ -1,4 +1,4 @@
-import { DailyDevotionalToggle, ReadingPlanSelector } from '@/components/shared/PreferenceControls'
+import { ReadingTracksSelector } from '@/components/shared/PreferenceControls'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export function ReadingPlanSection() {
@@ -6,16 +6,12 @@ export function ReadingPlanSection() {
     <Card>
       <CardHeader className="pb-6">
         <CardTitle className="text-base">Reading Schedule</CardTitle>
-        <CardDescription>Choose your daily Bible reading plan.</CardDescription>
+        <CardDescription>
+          Everyone follows the same daily schedule. Choose which readings to include.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="divide-y divide-border">
-        <div className="pb-5">
-          <ReadingPlanSelector />
-        </div>
-
-        <div className="pt-5">
-          <DailyDevotionalToggle />
-        </div>
+      <CardContent>
+        <ReadingTracksSelector />
       </CardContent>
     </Card>
   )

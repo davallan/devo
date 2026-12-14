@@ -3,7 +3,6 @@ import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { type ReadingFontFamily, usePreferences } from '@/contexts/preferences-context'
-import { READING_PLANS } from '@/features/bible/data/readingPlan'
 import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
@@ -19,9 +18,15 @@ const FONT_LABELS: Record<ReadingFontFamily, string> = {
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
-  const { planId, readingSettings, timerGoalMinutes, setOnboardingCompleted } = usePreferences()
+  const { readingSettings, timerGoalMinutes, setOnboardingCompleted } = usePreferences()
 
-  const selectedPlan = READING_PLANS.find((plan) => plan.id === planId) ?? READING_PLANS[0]
+  const enabledTracks = [
+    readingSettings.showOt && 'OT',
+    readingSettings.showWisdom && 'Psalms & Proverbs',
+    readingSettings.showNt && 'NT',
+    readingSettings.showSpurgeonDevotional && 'Devotional',
+  ].filter(Boolean) as string[]
+
   const narratorName = getAudioReaderLabel(readingSettings.audioReader || 'souer')
 
   return (
@@ -44,15 +49,9 @@ export function OnboardingReadyPage() {
               <span className="text-muted-foreground">Translation</span>
               <span className="font-medium">Berean Standard Bible (BSB)</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Reading Plan</span>
-              <span className="font-medium">{selectedPlan.name}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Devotional</span>
-              <span className="font-medium">
-                {readingSettings.showSpurgeonDevotional ? 'Morning & Evening' : 'Off'}
-              </span>
+            <div className="flex items-center justify-between gap-4">
+              <span className="shrink-0 text-muted-foreground">Daily Readings</span>
+              <span className="text-right font-medium">{enabledTracks.join(', ')}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Daily Goal</span>
