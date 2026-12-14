@@ -8,6 +8,7 @@ import {
   DEFAULT_TIMER_GOAL_MINUTES,
   PreferencesContext,
   TIMER_GOAL_OPTIONS,
+  type AppLogoVariant,
   type ColorTheme,
   type PrayerViewMode,
   type ReadingFontFamily,
@@ -65,6 +66,10 @@ function isReadingLineSpacing(val: unknown): val is ReadingLineSpacing {
 
 function isPrayerViewMode(val: unknown): val is PrayerViewMode {
   return val === 'list' || val === 'stack'
+}
+
+function isAppLogoVariant(val: unknown): val is AppLogoVariant {
+  return val === 'classic' || val === 'alt'
 }
 
 function normalizeAudioPlaybackRate(val: unknown, fallback: number): number {
@@ -181,6 +186,7 @@ function mergeReadingSettings(
         : base.showSpurgeonDevotional,
     audioReader: typeof patch.audioReader === 'string' ? patch.audioReader : base.audioReader,
     audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
+    logoVariant: isAppLogoVariant(patch.logoVariant) ? patch.logoVariant : base.logoVariant,
   }
 
   // Guarantee at least one daily track remains enabled

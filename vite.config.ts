@@ -10,13 +10,19 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: [
+        'favicon.svg',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png',
+      ],
       manifest: {
         name: 'Devo — Daily Word & Prayer',
         short_name: 'Devo',
         description: 'Daily Bible reading schedule with Berean Standard Bible (BSB) text and audio, plus a personal markdown prayer list.',
-        theme_color: '#000000',
-        background_color: '#000000',
+        theme_color: '#FAF8F5',
+        background_color: '#FAF8F5',
         display: 'fullscreen',
         orientation: 'portrait',
         scope: '/',
@@ -33,7 +39,7 @@ export default defineConfig({
             type: 'image/png',
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

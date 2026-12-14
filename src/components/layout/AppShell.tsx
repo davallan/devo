@@ -20,6 +20,9 @@ export function AppShell() {
   const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
+  const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
+  const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
+  const hideFloatingNav = isFormRoute || isOnboardingRoute || isBibleRoute || isSettingsRoute
   const needsOnboardingRedirect =
     preferencesLoaded && !onboardingCompleted && !isOnboardingRoute && pathname !== '/copyright'
 
@@ -44,7 +47,7 @@ export function AppShell() {
       <main
         className={cn(
           'mx-auto w-full max-w-2xl flex-1 px-3 pt-4 sm:px-4 sm:py-5 sm:pb-10',
-          isOnboardingRoute
+          hideFloatingNav
             ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
             : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]',
         )}
@@ -57,7 +60,7 @@ export function AppShell() {
         </div>
       </main>
 
-      {!isFormRoute && !isOnboardingRoute && <PrimaryNavTabs variant="floating" />}
+      {!hideFloatingNav && <PrimaryNavTabs variant="floating" />}
     </div>
   )
 }

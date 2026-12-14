@@ -13,6 +13,7 @@ export type ReadingFontFamily =
   | 'mono'
 export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
 export type PrayerViewMode = 'list' | 'stack'
+export type AppLogoVariant = 'classic' | 'alt'
 
 export interface ReadingSettings {
   colorTheme: ColorTheme
@@ -28,6 +29,7 @@ export interface ReadingSettings {
   showSpurgeonDevotional: boolean
   audioReader: string
   audioPlaybackRate: number
+  logoVariant: AppLogoVariant
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showSpurgeonDevotional: false,
   audioReader: '',
   audioPlaybackRate: 1,
+  logoVariant: 'classic',
 }
 
 export const COLOR_PALETTE_LABELS: Record<ColorTheme, string> = {
