@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { ArrowRight, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
@@ -25,6 +25,8 @@ const TESTAMENT_OPTIONS: ReadonlyArray<{ value: Testament; label: string }> = [
 ]
 
 export function BibleBrowsePage() {
+  const router = useRouter()
+  const canGoBack = useCanGoBack()
   const search = useSearch({ from: '/bible/browse' })
   const navigate = useNavigate()
 
@@ -65,20 +67,22 @@ export function BibleBrowsePage() {
     window.scrollTo({ top: 0 })
   }
 
-  const handleBackToReader = () => {
-    void navigate({
-      to: '/bible',
-      search: { book: currentBook.bookId, chapter: currentChapter },
-    })
-  }
-
-  const handleBackToBooks = () => {
-    void navigate({
-      to: '/bible/browse',
-      search: { book: currentBook.bookId, chapter: currentChapter },
-      replace: true,
-    })
-    window.scrollTo({ top: 0 })
+  const handleBack = () => {
+    if (canGoBack) {
+      router.history.back()
+    } else if (view === 'chapters') {
+      void navigate({
+        to: '/bible/browse',
+        search: { book: currentBook.bookId, chapter: currentChapter },
+        replace: true,
+      })
+      window.scrollTo({ top: 0 })
+    } else {
+      void navigate({
+        to: '/bible',
+        search: { book: currentBook.bookId, chapter: currentChapter },
+      })
+    }
   }
 
   const handleBookClick = (book: BibleBook) => {
@@ -101,8 +105,8 @@ export function BibleBrowsePage() {
         <PageHeader
           title={selectedBook.name}
           subtitle={`${selectedBook.chapters} chapters`}
-          onBack={handleBackToBooks}
-          backLabel="Back to books"
+          onBack={handleBack}
+          backLabel={canGoBack ? 'Back' : 'Back to books'}
         />
 
         <Card>
@@ -140,8 +144,8 @@ export function BibleBrowsePage() {
       <PageHeader
         title="Bible"
         subtitle="Berean Standard Bible"
-        onBack={handleBackToReader}
-        backLabel={`Back to ${currentBook.name} ${currentChapter}`}
+        onBack={handleBack}
+        backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
       />
 
       <div className="space-y-3">

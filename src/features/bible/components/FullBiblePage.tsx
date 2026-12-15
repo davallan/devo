@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -143,12 +143,9 @@ export function FullBiblePage() {
             type="button"
             onClick={() => openBrowse('books')}
             aria-label="Choose Bible book and chapter"
-            className="inline-flex cursor-pointer items-center gap-1 font-serif text-xl font-semibold leading-tight tracking-tight transition-colors hover:text-primary"
+            className="cursor-pointer font-serif text-xl font-semibold leading-tight tracking-tight transition-colors hover:text-primary"
           >
-            <span>
-              {book.name} {chapter}
-            </span>
-            <ChevronDown className="h-4 w-4 opacity-70" />
+            {book.name} {chapter}
           </button>
 
           {book.chapters > 1 ? (
