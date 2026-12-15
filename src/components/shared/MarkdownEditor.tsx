@@ -1,12 +1,20 @@
 import { useMemo } from 'react'
-import { $createHeadingNode, $createQuoteNode } from '@lexical/rich-text'
+import {
+  $createHeadingNode,
+  $createQuoteNode,
+  $isHeadingNode,
+  $isQuoteNode,
+  type QuoteNode,
+} from '@lexical/rich-text'
 import {
   applyFormat$,
   applyListType$,
   convertSelectionToNode$,
+  createRootEditorSubscription$,
   currentBlockType$,
   currentFormat$,
   currentListType$,
+  activeEditor$,
   headingsPlugin,
   IS_BOLD,
   IS_ITALIC,
@@ -14,14 +22,110 @@ import {
   markdownShortcutPlugin,
   MDXEditor,
   quotePlugin,
+  realmPlugin,
   toolbarPlugin,
   useCellValue,
   usePublisher,
 } from '@mdxeditor/editor'
-import { $createParagraphNode } from 'lexical'
+import {
+  $createParagraphNode,
+  $getSelection,
+  $isLineBreakNode,
+  $isParagraphNode,
+  $isRangeSelection,
+  $isTextNode,
+  COMMAND_PRIORITY_HIGH,
+  KEY_ENTER_COMMAND,
+  type LexicalNode,
+} from 'lexical'
 import { Bold, Heading1, Heading2, Heading3, Italic, List, Quote } from 'lucide-react'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+
+function findQuoteParent(node: LexicalNode | null): QuoteNode | null {
+  let current: LexicalNode | null = node
+  while (current) {
+    if ($isQuoteNode(current)) return current
+    current = current.getParent()
+  }
+  return null
+}
+
+function isAtEndOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: QuoteNode): boolean {
+  if ($isTextNode(anchorNode)) {
+    if (offset < anchorNode.getTextContentSize()) return false
+  } else if ($isParagraphNode(anchorNode) || $isQuoteNode(anchorNode)) {
+    if (offset < anchorNode.getChildrenSize()) return false
+  }
+
+  let current: LexicalNode | null = anchorNode
+  while (current && current !== quoteNode) {
+    if (current.getNextSibling() !== null) return false
+    current = current.getParent()
+  }
+  return current === quoteNode
+}
+
+const quoteBreakoutPlugin = realmPlugin({
+  init(realm) {
+    realm.pub(createRootEditorSubscription$, (editor) => {
+      return editor.registerCommand(
+        KEY_ENTER_COMMAND,
+        (event) => {
+          if (event?.shiftKey) return false
+
+          const selection = $getSelection()
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+            return false
+          }
+
+          const anchorNode = selection.anchor.getNode()
+          const quoteNode = findQuoteParent(anchorNode)
+          if (!quoteNode) return false
+
+          // Empty quote: convert directly to a normal paragraph
+          if (quoteNode.getTextContent().trim() === '') {
+            event?.preventDefault()
+            const paragraph = $createParagraphNode()
+            quoteNode.replace(paragraph)
+            paragraph.select()
+            return true
+          }
+
+          // Empty paragraph inside a quote (e.g. from loaded markdown): exit the quote
+          let parentParagraph: LexicalNode | null = anchorNode
+          while (parentParagraph && parentParagraph !== quoteNode && !$isParagraphNode(parentParagraph)) {
+            parentParagraph = parentParagraph.getParent()
+          }
+          if ($isParagraphNode(parentParagraph) && parentParagraph.getTextContent().trim() === '') {
+            event?.preventDefault()
+            parentParagraph.remove()
+            const paragraph = $createParagraphNode()
+            quoteNode.insertAfter(paragraph)
+            paragraph.select()
+            return true
+          }
+
+          // Pressing Enter at the end of a quote breaks out to a normal paragraph below
+          if (isAtEndOfQuote(anchorNode, selection.anchor.offset, quoteNode)) {
+            event?.preventDefault()
+            const lastChild = quoteNode.getLastChild()
+            if ($isLineBreakNode(lastChild)) {
+              lastChild.remove()
+            }
+            const paragraph = $createParagraphNode()
+            quoteNode.insertAfter(paragraph)
+            paragraph.select()
+            return true
+          }
+
+          return false
+        },
+        COMMAND_PRIORITY_HIGH,
+      )
+    })
+  },
+})
 
 export interface MarkdownEditorProps {
   value: string
@@ -73,7 +177,8 @@ function ToolbarIconButton({ active, label, onClick, children }: ToolbarIconButt
   )
 }
 
-function EditorToolbar({ isRich }: { isRich: boolean }) {
+function EditorToolbar() {
+  const activeEditor = useCellValue(activeEditor$)
   const currentBlockType = useCellValue(currentBlockType$)
   const convertSelectionToNode = usePublisher(convertSelectionToNode$)
   const currentFormat = useCellValue(currentFormat$)
@@ -83,6 +188,86 @@ function EditorToolbar({ isRich }: { isRich: boolean }) {
 
   const isBullet = currentListType === 'bullet'
   const isQuote = currentBlockType === 'quote'
+
+  const handleToggleQuote = () => {
+    if (!activeEditor) return
+
+    activeEditor.update(() => {
+      const selection = $getSelection()
+      if (!$isRangeSelection(selection)) return
+
+      if (isQuote) {
+        const quoteNodes = new Set<QuoteNode>()
+        for (const node of selection.getNodes()) {
+          const quote = findQuoteParent(node)
+          if (quote) quoteNodes.add(quote)
+        }
+        if (quoteNodes.size === 0) {
+          const quote = findQuoteParent(selection.anchor.getNode())
+          if (quote) quoteNodes.add(quote)
+        }
+
+        for (const quote of quoteNodes) {
+          const children = quote.getChildren()
+          if (children.length === 0) {
+            const paragraph = $createParagraphNode()
+            quote.replace(paragraph)
+            paragraph.select()
+          } else if (children.every((child) => $isParagraphNode(child))) {
+            const firstChild = children[0]
+            for (const child of children) {
+              quote.insertBefore(child)
+            }
+            quote.remove()
+            if (selection.anchor.getNode() === quote) {
+              firstChild.selectEnd()
+            }
+          } else {
+            quote.replace($createParagraphNode(), true)
+          }
+        }
+        return
+      }
+
+      // Wrap selected top-level blocks in a QuoteNode containing ParagraphNode(s)
+      // so MDXEditor exports valid `blockquote > paragraph` markdown on save.
+      const topLevelBlocks = new Set<LexicalNode>()
+      for (const node of selection.getNodes()) {
+        const topLevel = node.getTopLevelElement()
+        if (topLevel && !findQuoteParent(topLevel)) {
+          topLevelBlocks.add(topLevel)
+        }
+      }
+      if (topLevelBlocks.size === 0) {
+        const topLevel = selection.anchor.getNode().getTopLevelElement()
+        if (topLevel && !findQuoteParent(topLevel)) {
+          topLevelBlocks.add(topLevel)
+        }
+      }
+
+      const blocks = Array.from(topLevelBlocks)
+      if (blocks.length === 0) return
+
+      const quote = $createQuoteNode()
+      blocks[0].insertBefore(quote)
+      for (const block of blocks) {
+        if ($isHeadingNode(block)) {
+          const paragraph = $createParagraphNode()
+          block.replace(paragraph, true)
+          quote.append(paragraph)
+        } else if ($isParagraphNode(block)) {
+          quote.append(block)
+        } else {
+          const paragraph = $createParagraphNode()
+          block.replace(paragraph, true)
+          quote.append(paragraph)
+        }
+      }
+    })
+    setTimeout(() => {
+      activeEditor.focus()
+    })
+  }
 
   return (
     <div
@@ -132,17 +317,13 @@ function EditorToolbar({ isRich }: { isRich: boolean }) {
         <List className="h-3.5 w-3.5" />
       </ToolbarIconButton>
 
-      {isRich && (
-        <ToolbarIconButton
-          active={isQuote}
-          label="Quote"
-          onClick={() =>
-            convertSelectionToNode(() => (isQuote ? $createParagraphNode() : $createQuoteNode()))
-          }
-        >
-          <Quote className="h-3.5 w-3.5" />
-        </ToolbarIconButton>
-      )}
+      <ToolbarIconButton
+        active={isQuote}
+        label="Quote"
+        onClick={handleToggleQuote}
+      >
+        <Quote className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
     </div>
   )
 }
@@ -155,28 +336,26 @@ function EditorToolbar({ isRich }: { isRich: boolean }) {
 export function MarkdownEditor({
   value,
   onChange,
-  variant = 'basic',
   placeholder,
   autoFocus = false,
   fillHeight = false,
   className,
 }: MarkdownEditorProps) {
-  const isRich = variant === 'rich'
-
-  const plugins = useMemo(() => {
-    const basePlugins = [
+  const plugins = useMemo(
+    () => [
+      quotePlugin(),
+      quoteBreakoutPlugin(),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3] }),
       listsPlugin(),
       markdownShortcutPlugin(),
       toolbarPlugin({
         toolbarPosition: 'bottom',
         toolbarClassName: 'devo-mdx-toolbar',
-        toolbarContents: () => <EditorToolbar isRich={isRich} />,
+        toolbarContents: () => <EditorToolbar />,
       }),
-    ]
-
-    return isRich ? [quotePlugin(), ...basePlugins] : basePlugins
-  }, [isRich])
+    ],
+    [],
+  )
 
   return (
     <div

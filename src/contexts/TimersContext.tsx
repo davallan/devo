@@ -234,6 +234,66 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore, uid])
 
+  const isWakeLockNeeded =
+    isTimerActive && activeTimerTab !== null && record[activeTimerTab] < goalSeconds
+
+  // Keep the screen awake while a tab timer is actively counting
+  useEffect(() => {
+    if (!isWakeLockNeeded || typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
+      return
+    }
+
+    let cancelled = false
+    let sentinel: WakeLockSentinel | null = null
+
+    const releaseWakeLock = async () => {
+      if (!sentinel) return
+      const current = sentinel
+      sentinel = null
+      try {
+        await current.release()
+      } catch {
+        // Ignore release errors if already released
+      }
+    }
+
+    const requestWakeLock = async () => {
+      if (cancelled || document.visibilityState !== 'visible' || sentinel) return
+      try {
+        const acquired = await navigator.wakeLock.request('screen')
+        if (cancelled) {
+          await acquired.release().catch(() => undefined)
+          return
+        }
+        sentinel = acquired
+        acquired.addEventListener('release', () => {
+          if (sentinel === acquired) {
+            sentinel = null
+          }
+        })
+      } catch {
+        // Wake lock request can fail (e.g., low battery, unsupported context, permission denied)
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void requestWakeLock()
+      } else {
+        void releaseWakeLock()
+      }
+    }
+
+    void requestWakeLock()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      void releaseWakeLock()
+    }
+  }, [isWakeLockNeeded])
+
   const resetTodayTimers = useCallback(async () => {
     const todayKey = getTodayDateKey()
     const resetUid = user?.uid ?? 'local'
