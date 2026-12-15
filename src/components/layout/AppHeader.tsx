@@ -130,7 +130,7 @@ export function AppHeader() {
   useEffect(() => {
     if (!menuOpen && !progressOpen) return
 
-    const handlePointerDown = (e: PointerEvent) => {
+    const handleDocumentClick = (e: MouseEvent) => {
       if (!(e.target instanceof Node)) return
       if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
         setMenuOpen(false)
@@ -154,10 +154,10 @@ export function AppHeader() {
       }
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('click', handleDocumentClick, true)
     window.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('click', handleDocumentClick, true)
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [menuOpen, progressOpen])
