@@ -85,7 +85,6 @@ export function OnboardingReadyPage() {
 
         <Button
           type="button"
-          className="flex-1 sm:flex-initial"
           onClick={() => {
             hapticSuccess()
             void setOnboardingCompleted(true)

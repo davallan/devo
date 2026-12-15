@@ -38,7 +38,6 @@ export function OnboardingAudioPage() {
 
         <Button
           type="button"
-          className="flex-1 sm:flex-initial"
           onClick={() => {
             hapticTap()
             void navigate({ to: '/onboarding/ready' })

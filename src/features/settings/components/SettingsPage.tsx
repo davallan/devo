@@ -68,6 +68,7 @@ export function SettingsPage() {
           <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={() => {
               hapticTap()
               void navigate({ to: '/onboarding/welcome' })
@@ -90,6 +91,7 @@ export function SettingsPage() {
           <Button
             type="button"
             variant="outline"
+            size="sm"
             disabled={refreshingPwa}
             onClick={() => void handleResetPwaCache()}
           >

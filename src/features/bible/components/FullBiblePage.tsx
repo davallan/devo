@@ -202,6 +202,7 @@ export function FullBiblePage() {
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 className="min-w-0 max-w-full"
                 onClick={() => {
                   hapticTap()
@@ -220,6 +221,7 @@ export function FullBiblePage() {
             {nextTarget && (
               <Button
                 type="button"
+                size="sm"
                 className="min-w-0 max-w-full"
                 onClick={() => {
                   hapticTap()

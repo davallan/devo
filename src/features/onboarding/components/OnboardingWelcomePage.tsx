@@ -58,7 +58,6 @@ export function OnboardingWelcomePage() {
 
       <Button
         type="button"
-        size="lg"
         className="w-full"
         onClick={() => {
           hapticTap()

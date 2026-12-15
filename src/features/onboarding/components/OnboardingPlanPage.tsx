@@ -43,7 +43,6 @@ export function OnboardingPlanPage() {
 
         <Button
           type="button"
-          className="flex-1 sm:flex-initial"
           onClick={() => {
             hapticTap()
             void navigate({ to: '/onboarding/reading' })
