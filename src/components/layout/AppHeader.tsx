@@ -43,6 +43,72 @@ function formatTimer(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
+interface ProgressSummaryContentProps {
+  timers: Record<'read' | 'reflect' | 'pray', number>
+  goalSeconds: number
+  activeTimerTab: 'read' | 'reflect' | 'pray' | null
+  isTimerActive: boolean
+  completedCount: number
+}
+
+function ProgressSummaryContent({
+  timers,
+  goalSeconds,
+  activeTimerTab,
+  isTimerActive,
+  completedCount,
+}: ProgressSummaryContentProps) {
+  return (
+    <>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="font-serif text-sm font-semibold">Today’s Practice</span>
+        <span className="text-xs text-muted-foreground">{completedCount}/3 complete</span>
+      </div>
+
+      <div className="space-y-2.5">
+        {PROGRESS_RINGS.map(({ id, label, ringLabel }) => {
+          const seconds = Math.min(timers[id], goalSeconds)
+          const pct =
+            goalSeconds > 0 ? Math.min(100, Math.round((timers[id] / goalSeconds) * 100)) : 0
+          const isDone = timers[id] >= goalSeconds
+          const isCurrent = isTimerActive && activeTimerTab === id
+          return (
+            <div key={id} className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span>{label}</span>
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    · {ringLabel}
+                  </span>
+                  {isDone && (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-label="Goal met" />
+                  )}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  {formatTimer(seconds)} / {formatTimer(goalSeconds)}
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-[width] duration-500',
+                    isDone || isCurrent ? 'bg-primary' : 'bg-primary/70',
+                  )}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="mt-3 border-t pt-2.5 text-[11px] text-muted-foreground">
+        Tracks active time on each tab.
+      </div>
+    </>
+  )
+}
+
 export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { timers, activeTimerTab, isTimerActive, goalSeconds } = useTimers()
@@ -58,6 +124,7 @@ export function AppHeader() {
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const progressContainerRef = useRef<HTMLDivElement | null>(null)
+  const mobileProgressRef = useRef<HTMLDivElement | null>(null)
   const progressTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
@@ -68,11 +135,9 @@ export function AppHeader() {
       if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
         setMenuOpen(false)
       }
-      if (
-        progressOpen &&
-        progressContainerRef.current &&
-        !progressContainerRef.current.contains(e.target)
-      ) {
+      const insideProgressPopover = progressContainerRef.current?.contains(e.target) ?? false
+      const insideMobileProgress = mobileProgressRef.current?.contains(e.target) ?? false
+      if (progressOpen && !insideProgressPopover && !insideMobileProgress) {
         setProgressOpen(false)
       }
     }
@@ -223,66 +288,25 @@ export function AppHeader() {
               </svg>
             </button>
 
-            {progressOpen && (
-              <div
-                role="dialog"
-                aria-label="Daily practice progress"
-                className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg"
-              >
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="font-serif text-sm font-semibold">Today’s Practice</span>
-                  <span className="text-xs text-muted-foreground">
-                    {completedCount}/3 complete
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {PROGRESS_RINGS.map(({ id, label, ringLabel }) => {
-                    const seconds = Math.min(timers[id], goalSeconds)
-                    const pct =
-                      goalSeconds > 0
-                        ? Math.min(100, Math.round((timers[id] / goalSeconds) * 100))
-                        : 0
-                    const isDone = timers[id] >= goalSeconds
-                    const isCurrent = isTimerActive && activeTimerTab === id
-                    return (
-                      <div key={id} className="space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="flex items-center gap-1.5 font-medium">
-                            <span>{label}</span>
-                            <span className="text-[11px] font-normal text-muted-foreground">
-                              · {ringLabel}
-                            </span>
-                            {isDone && (
-                              <CheckCircle2
-                                className="h-3.5 w-3.5 text-primary"
-                                aria-label="Goal met"
-                              />
-                            )}
-                          </span>
-                          <span className="tabular-nums text-muted-foreground">
-                            {formatTimer(seconds)} / {formatTimer(goalSeconds)}
-                          </span>
-                        </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-[width] duration-500',
-                              isDone || isCurrent ? 'bg-primary' : 'bg-primary/70',
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-3 border-t pt-2.5 text-[11px] text-muted-foreground">
-                  Tracks active time on each tab.
-                </div>
-              </div>
-            )}
+            <div
+              role="dialog"
+              aria-label="Daily practice progress"
+              aria-hidden={!progressOpen}
+              className={cn(
+                'absolute right-0 top-full z-40 mt-2 hidden w-64 origin-top-right rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-out sm:block',
+                progressOpen
+                  ? 'translate-y-0 scale-100 opacity-100'
+                  : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
+              )}
+            >
+              <ProgressSummaryContent
+                timers={timers}
+                goalSeconds={goalSeconds}
+                activeTimerTab={activeTimerTab}
+                isTimerActive={isTimerActive}
+                completedCount={completedCount}
+              />
+            </div>
           </div>
 
           <div ref={menuContainerRef} className="relative">
@@ -363,6 +387,33 @@ export function AppHeader() {
                 </Link>
               </div>
             )}
+          </div>
+        </div>
+      </div>
+
+      <div
+        ref={mobileProgressRef}
+        role="region"
+        aria-label="Daily practice progress"
+        aria-hidden={!progressOpen}
+        className={cn(
+          'grid transition-[grid-template-rows,opacity] duration-200 ease-out sm:hidden',
+          progressOpen
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'pointer-events-none grid-rows-[0fr] opacity-0',
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="border-t border-border/60 px-4 pb-3.5 pt-2.5">
+            <div className="mx-auto max-w-2xl">
+              <ProgressSummaryContent
+                timers={timers}
+                goalSeconds={goalSeconds}
+                activeTimerTab={activeTimerTab}
+                isTimerActive={isTimerActive}
+                completedCount={completedCount}
+              />
+            </div>
           </div>
         </div>
       </div>
