@@ -9,6 +9,13 @@ export interface AudioTrack {
   chapterNumber: number
   label: string
   audioLinks: Record<string, string>
+  audioTimingReaders?: string[]
+}
+
+export interface ActiveAudioVerse {
+  bookId: string
+  chapterNumber: number
+  verse: number
 }
 
 export interface PassageAudioContextValue {
@@ -40,6 +47,7 @@ export interface PassageAudioContextValue {
 export interface PassageAudioProgressContextValue {
   currentTime: number
   duration: number
+  activeVerse: ActiveAudioVerse | null
 }
 
 export const PassageAudioContext = createContext<PassageAudioContextValue | undefined>(undefined)

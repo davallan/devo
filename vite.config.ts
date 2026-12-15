@@ -65,6 +65,20 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/BSB-publishing\/bsb-align\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'bsb-align-timings-cache',
+              expiration: {
+                maxEntries: 400,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
         ],
       },
     }),

@@ -33,6 +33,7 @@ export interface BsbChapterData {
   chapterNumber: number
   chapter: ApiTranslationBookChapter['chapter']
   audioLinks: Record<string, string>
+  audioTimingReaders?: string[]
 }
 
 export interface BsbPassageResult {
@@ -79,7 +80,8 @@ export function resolveReaderForChapter(
 const LEGACY_ESV_PREFIX = 'devo:esv:v1:'
 const LEGACY_ESV_DAY_CACHE_KEY = 'devo:esv:day_cache:v1'
 const LEGACY_ESV_KEY_STORAGE = 'devo:esv_api_key'
-const DAY_CACHE_KEY = 'devo:bsb:day_cache:v1'
+const DAY_CACHE_KEY = 'devo:bsb:day_cache:v2'
+const LEGACY_DAY_CACHE_KEY = 'devo:bsb:day_cache:v1'
 
 interface DayPassageCache {
   dateKey: string
@@ -95,6 +97,7 @@ function clearLegacyEsvStorage(): void {
   try {
     window.localStorage.removeItem(LEGACY_ESV_DAY_CACHE_KEY)
     window.localStorage.removeItem(LEGACY_ESV_KEY_STORAGE)
+    window.localStorage.removeItem(LEGACY_DAY_CACHE_KEY)
     const keysToRemove: string[] = []
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i)
@@ -174,6 +177,9 @@ function getDayCachedPassage(dateKey: string, reference: string): BsbPassageResu
     chapters: entry.chapters.map((ch) => ({
       ...ch,
       audioLinks: sanitizeAudioLinks(ch.audioLinks),
+      audioTimingReaders: Array.isArray(ch.audioTimingReaders)
+        ? ch.audioTimingReaders.filter((r): r is string => typeof r === 'string')
+        : [],
     })),
   }
 }
@@ -223,6 +229,10 @@ export async function fetchBsbPassage(
       chapterNumber: ref.chapter,
       chapter: res.chapter,
       audioLinks: sanitizeAudioLinks(res.thisChapterAudioLinks),
+      audioTimingReaders:
+        res.thisChapterAudioTimings && typeof res.thisChapterAudioTimings === 'object'
+          ? Object.keys(res.thisChapterAudioTimings)
+          : [],
     }
   })
 
@@ -236,4 +246,90 @@ export async function fetchBsbPassage(
   }
 
   return result
+}
+
+export interface VerseTiming {
+  verse: number
+  start: number
+}
+
+interface BsbAlignWordsFile {
+  verses?: Record<string, Array<{ start?: unknown }>>
+}
+
+const BSB_ALIGN_BASE_URL =
+  'https://raw.githubusercontent.com/BSB-publishing/bsb-align/main/output'
+
+async function fetchBsbAlignTimings(
+  bookId: string,
+  chapterNumber: number,
+): Promise<VerseTiming[] | null> {
+  const safeBookId = bookId.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  if (!safeBookId || !Number.isInteger(chapterNumber) || chapterNumber < 1) return null
+
+  const chapterPad = String(chapterNumber).padStart(3, '0')
+  const url = `${BSB_ALIGN_BASE_URL}/${safeBookId}/${safeBookId}_${chapterPad}_words.json`
+
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return null
+    const data = (await response.json()) as BsbAlignWordsFile
+    if (!data?.verses || typeof data.verses !== 'object') return null
+
+    const timings: VerseTiming[] = []
+    for (const [verseKey, words] of Object.entries(data.verses)) {
+      const verse = Number.parseInt(verseKey, 10)
+      if (!Number.isInteger(verse) || verse < 1 || !Array.isArray(words) || words.length === 0) {
+        continue
+      }
+      const firstStart = words[0]?.start
+      if (typeof firstStart === 'number' && Number.isFinite(firstStart) && firstStart >= 0) {
+        timings.push({ verse, start: firstStart })
+      }
+    }
+
+    if (timings.length === 0) return null
+    timings.sort((a, b) => a.verse - b.verse)
+    return timings
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Fetches per-verse audio start times (in seconds) for a chapter and reader.
+ * Uses the Free Use Bible API when available, and falls back to BSB-publishing/bsb-align
+ * for the Hays narration. Returns `null` if unavailable (never approximates).
+ */
+export async function fetchChapterAudioTimings(
+  bookId: string,
+  chapterNumber: number,
+  reader: string,
+  hasApiTimings: boolean,
+): Promise<VerseTiming[] | null> {
+  if (hasApiTimings) {
+    try {
+      const res = await bibleApi.getTranslationBookChapterAudioTimings(
+        BSB_TRANSLATION_ID,
+        bookId,
+        chapterNumber,
+        reader,
+      )
+      if (
+        Array.isArray(res?.verses) &&
+        res.verses.length > 0 &&
+        res.verses.every((sec) => typeof sec === 'number' && Number.isFinite(sec) && sec >= 0)
+      ) {
+        return res.verses.map((start, idx) => ({ verse: idx + 1, start }))
+      }
+    } catch {
+      // Fall through to bsb-align fallback if eligible
+    }
+  }
+
+  if (reader.toLowerCase() === 'hays') {
+    return fetchBsbAlignTimings(bookId, chapterNumber)
+  }
+
+  return null
 }
