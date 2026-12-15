@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils'
 
 const PROGRESS_RINGS = [
   { id: 'read', label: 'Read', ringLabel: 'Outer', radius: 12.2 },
-  { id: 'reflect', label: 'Reflect', ringLabel: 'Middle', radius: 8.4 },
-  { id: 'pray', label: 'Pray', ringLabel: 'Inner', radius: 4.6 },
+  { id: 'reflect', label: 'Reflect', ringLabel: 'Middle', radius: 8.5 },
+  { id: 'pray', label: 'Pray', ringLabel: 'Inner', radius: 4.8 },
 ] as const
 
 function formatTimer(seconds: number): string {
@@ -113,7 +113,7 @@ export function AppHeader() {
               aria-haspopup="dialog"
               aria-expanded={progressOpen}
             >
-              <svg viewBox="0 0 28 28" className="h-7 w-7 -rotate-90" aria-hidden="true">
+              <svg viewBox="0 0 28 28" className="h-6 w-6 -rotate-90" aria-hidden="true">
                 {PROGRESS_RINGS.map(({ id, radius }) => {
                   const circumference = 2 * Math.PI * radius
                   const ratio =
@@ -129,7 +129,7 @@ export function AppHeader() {
                         r={radius}
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth={2.5}
+                        strokeWidth={2}
                         className="text-muted-foreground/20"
                       />
                       {filledLength > 0 && (
@@ -139,7 +139,7 @@ export function AppHeader() {
                           r={radius}
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth={2.5}
+                          strokeWidth={2}
                           strokeLinecap="round"
                           strokeDasharray={`${filledLength} ${circumference}`}
                           className={cn(

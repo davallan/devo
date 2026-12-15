@@ -54,7 +54,7 @@ export function PassageSelector({
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {p.label}
               </p>
-              <p className={cn('truncate text-sm font-medium', isDone && 'line-through opacity-60')}>
+              <p className={cn('truncate text-sm font-medium', isDone && 'opacity-60')}>
                 {p.reference}
               </p>
             </button>

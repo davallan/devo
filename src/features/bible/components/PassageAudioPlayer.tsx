@@ -106,7 +106,7 @@ export function PassageAudioPlayer({
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="relative flex h-6 min-w-0 flex-1 items-center rounded-md focus-within:ring-2 focus-within:ring-ring">
+        <div className="relative flex h-6 min-w-0 flex-1 items-center">
           <div
             aria-hidden="true"
             className="pointer-events-none h-[3px] rounded-full bg-primary"
