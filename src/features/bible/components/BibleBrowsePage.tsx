@@ -5,12 +5,12 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { usePreferences } from '@/contexts/preferences-context'
 import {
   BIBLE_BOOKS,
   type BibleBook,
   clampChapter,
   getBibleBook,
-  loadLastBiblePosition,
   NT_BOOKS,
   OT_BOOKS,
   parseBibleReferenceQuery,
@@ -29,10 +29,10 @@ export function BibleBrowsePage() {
   const canGoBack = useCanGoBack()
   const search = useSearch({ from: '/bible/browse' })
   const navigate = useNavigate()
+  const { biblePosition } = usePreferences()
 
-  const lastPosition = loadLastBiblePosition()
-  const currentBook = getBibleBook(lastPosition.bookId) ?? BIBLE_BOOKS[0]
-  const currentChapter = clampChapter(currentBook, lastPosition.chapter)
+  const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
+  const currentChapter = clampChapter(currentBook, biblePosition.chapter)
 
   const selectedBook = getBibleBook(search.book) ?? currentBook
   const view: 'books' | 'chapters' =

@@ -17,6 +17,12 @@ import {
   type ReadingSettings,
   type ThemeMode,
 } from '@/contexts/preferences-context'
+import {
+  type BiblePosition,
+  loadLastBiblePosition,
+  normalizeBiblePosition,
+  saveLastBiblePosition,
+} from '@/features/bible/data/bibleBooks'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
@@ -260,6 +266,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [onboardingCompleted, setOnboardingCompletedState] = useState<boolean>(
     loadLocalOnboardingCompleted,
   )
+  const [biblePosition, setBiblePositionState] = useState<BiblePosition>(loadLastBiblePosition)
   const [loadedUid, setLoadedUid] = useState<string | null>(null)
   const preferencesLoaded = !db || !user || loadedUid === user.uid
 
@@ -275,6 +282,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       setReadingSettingsState(DEFAULT_READING_SETTINGS)
       setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
       setOnboardingCompletedState(false)
+      setBiblePositionState(normalizeBiblePosition(null))
       setLoadedUid(null)
     }
     window.addEventListener('devo:signed-out', handleSignedOut)
@@ -331,6 +339,9 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           saveLocalReadingSettings(DEFAULT_READING_SETTINGS)
           setOnboardingCompletedState(false)
           saveLocalOnboardingCompleted(false)
+          const defaultBiblePos = normalizeBiblePosition(null)
+          setBiblePositionState(defaultBiblePos)
+          saveLastBiblePosition(defaultBiblePos.bookId, defaultBiblePos.chapter)
           setLoadedUid(user.uid)
           void setDoc(
             prefRef,
@@ -353,6 +364,10 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         const remoteOnboardingCompleted = data.onboardingCompleted === true
         setOnboardingCompletedState(remoteOnboardingCompleted)
         saveLocalOnboardingCompleted(remoteOnboardingCompleted)
+
+        const nextBiblePos = normalizeBiblePosition(data.biblePosition)
+        setBiblePositionState(nextBiblePos)
+        saveLastBiblePosition(nextBiblePos.bookId, nextBiblePos.chapter)
 
         const nextTheme: ThemeMode =
           data.theme === 'light' || data.theme === 'dark' || data.theme === 'system'
@@ -498,6 +513,28 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     [user],
   )
 
+  const setBiblePosition = useCallback(
+    (bookId: string, chapter: number) => {
+      const normalized = normalizeBiblePosition({ bookId, chapter })
+      setBiblePositionState((prev) =>
+        prev.bookId === normalized.bookId && prev.chapter === normalized.chapter
+          ? prev
+          : normalized,
+      )
+      saveLastBiblePosition(normalized.bookId, normalized.chapter)
+      if (db && user) {
+        void setDoc(
+          userPreferencesDoc(db, user.uid),
+          { biblePosition: normalized, updatedAt: serverTimestamp() },
+          { merge: true },
+        ).catch((err) => {
+          console.error('Failed to persist Bible position:', err)
+        })
+      }
+    },
+    [user],
+  )
+
   const goalSeconds = Math.round((timerGoalMinutes * 60) / 3)
 
   const value = useMemo(
@@ -511,6 +548,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       goalSeconds,
       onboardingCompleted,
       setOnboardingCompleted,
+      biblePosition,
+      setBiblePosition,
       preferencesLoaded,
     }),
     [
@@ -523,6 +562,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       goalSeconds,
       onboardingCompleted,
       setOnboardingCompleted,
+      biblePosition,
+      setBiblePosition,
       preferencesLoaded,
     ],
   )

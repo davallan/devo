@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { BiblePosition } from '@/features/bible/data/bibleBooks'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ReadingFontSize = 'sm' | 'base' | 'lg'
@@ -80,6 +81,8 @@ export interface PreferencesContextValue {
   goalSeconds: number
   onboardingCompleted: boolean
   setOnboardingCompleted: (completed: boolean) => Promise<void>
+  biblePosition: BiblePosition
+  setBiblePosition: (bookId: string, chapter: number) => void
   preferencesLoaded: boolean
 }
 

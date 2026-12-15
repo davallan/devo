@@ -175,19 +175,25 @@ export function parseBibleReferenceQuery(
   return { book: matchedBook, chapter: clampChapter(matchedBook, chapterNum) }
 }
 
+/** Validates and normalizes an unknown position payload, falling back to Genesis 1. */
+export function normalizeBiblePosition(raw: unknown): BiblePosition {
+  if (!raw || typeof raw !== 'object') return DEFAULT_BIBLE_POSITION
+  const candidate = raw as Partial<BiblePosition>
+  const book = getBibleBook(typeof candidate.bookId === 'string' ? candidate.bookId : undefined)
+  if (!book) return DEFAULT_BIBLE_POSITION
+  return {
+    bookId: book.bookId,
+    chapter: clampChapter(book, candidate.chapter),
+  }
+}
+
 /** Loads the user's last-read full Bible position from localStorage, defaulting to Genesis 1. */
 export function loadLastBiblePosition(): BiblePosition {
   if (typeof window === 'undefined') return DEFAULT_BIBLE_POSITION
   try {
     const raw = window.localStorage.getItem(LAST_POSITION_STORAGE_KEY)
     if (!raw) return DEFAULT_BIBLE_POSITION
-    const parsed = JSON.parse(raw) as Partial<BiblePosition>
-    const book = getBibleBook(parsed.bookId)
-    if (!book) return DEFAULT_BIBLE_POSITION
-    return {
-      bookId: book.bookId,
-      chapter: clampChapter(book, parsed.chapter),
-    }
+    return normalizeBiblePosition(JSON.parse(raw))
   } catch {
     return DEFAULT_BIBLE_POSITION
   }

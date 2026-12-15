@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -14,8 +14,6 @@ import {
   clampChapter,
   getAdjacentChapter,
   getBibleBook,
-  loadLastBiblePosition,
-  saveLastBiblePosition,
 } from '@/features/bible/data/bibleBooks'
 import {
   bibleChapterQueryKey,
@@ -31,19 +29,20 @@ export function FullBiblePage() {
   const search = useSearch({ from: '/bible/' })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { readingSettings } = usePreferences()
+  const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
   const { isOpen: isAudioOpen, requestAutoplayForPassage } = usePassageAudio()
   const { activeDateKey } = useActiveDate()
   const { currentEntry: activeReflection, saveReflection } = useReflections(activeDateKey)
 
-  const fallbackPosition = useMemo(() => loadLastBiblePosition(), [])
   const searchBook = getBibleBook(search.book)
-  const book = searchBook ?? getBibleBook(fallbackPosition.bookId) ?? BIBLE_BOOKS[0]
-  const chapter = clampChapter(book, searchBook ? search.chapter : fallbackPosition.chapter)
+  const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
+  const chapter = clampChapter(book, searchBook ? search.chapter : biblePosition.chapter)
 
   useEffect(() => {
-    saveLastBiblePosition(book.bookId, chapter)
-  }, [book.bookId, chapter])
+    if (biblePosition.bookId !== book.bookId || biblePosition.chapter !== chapter) {
+      setBiblePosition(book.bookId, chapter)
+    }
+  }, [biblePosition.bookId, biblePosition.chapter, book.bookId, chapter, setBiblePosition])
 
   useEffect(() => {
     prefetchAdjacentChapters(queryClient, book.bookId, chapter)
