@@ -11,6 +11,8 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
+const CHAIN_STEP_DELAY_MS = 250
+
 const PROGRESS_RINGS = [
   {
     id: 'read',
@@ -137,43 +139,51 @@ export function AppHeader() {
                   <mask id="chain-mask-read" maskUnits="userSpaceOnUse">
                     <rect x={0} y={0} width={36} height={14} fill="white" />
                     <path
-                      d="M 15 11 A 4 4 0 0 1 11 7"
+                      d="M 16.5 11 L 15 11 A 4 4 0 0 1 11.54 9"
                       fill="none"
                       stroke="black"
-                      strokeWidth={4.2}
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
                     />
                   </mask>
                   <mask id="chain-mask-reflect" maskUnits="userSpaceOnUse">
                     <rect x={0} y={0} width={36} height={14} fill="white" />
                     <path
-                      d="M 11 3 A 4 4 0 0 1 15 7"
+                      d="M 9.5 3 L 11 3 A 4 4 0 0 1 14.46 5"
                       fill="none"
                       stroke="black"
-                      strokeWidth={4.2}
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
                     />
                     <path
-                      d="M 25 11 A 4 4 0 0 1 21 7"
+                      d="M 26.5 11 L 25 11 A 4 4 0 0 1 21.54 9"
                       fill="none"
                       stroke="black"
-                      strokeWidth={4.2}
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
                     />
                   </mask>
                   <mask id="chain-mask-pray" maskUnits="userSpaceOnUse">
                     <rect x={0} y={0} width={36} height={14} fill="white" />
                     <path
-                      d="M 21 3 A 4 4 0 0 1 25 7"
+                      d="M 19.5 3 L 21 3 A 4 4 0 0 1 24.46 5"
                       fill="none"
                       stroke="black"
-                      strokeWidth={4.2}
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
                     />
                   </mask>
                 </defs>
 
-                {PROGRESS_RINGS.map(({ id, d, maskId }) => {
+                {PROGRESS_RINGS.map(({ id, d, maskId }, index) => {
                   const pct =
                     goalSeconds > 0
                       ? Math.min(100, Math.max(0, (timers[id] / goalSeconds) * 100))
                       : 0
+                  const precedingFilled = PROGRESS_RINGS.slice(0, index).filter(
+                    (ring) => goalSeconds > 0 && timers[ring.id] > 0,
+                  ).length
+                  const delayMs = precedingFilled * CHAIN_STEP_DELAY_MS
                   const isDone = pct >= 100
                   const isCurrent = isTimerActive && activeTimerTab === id
                   return (
@@ -195,7 +205,12 @@ export function AppHeader() {
                           strokeWidth={2.1}
                           strokeLinecap="round"
                           strokeDasharray={`${pct} 100`}
-                          style={{ '--chain-pct': String(pct) } as React.CSSProperties}
+                          style={
+                            {
+                              '--chain-pct': String(pct),
+                              animationDelay: `${delayMs}ms`,
+                            } as React.CSSProperties
+                          }
                           className={cn(
                             'animate-chain-fill transition-[stroke-dasharray] duration-500',
                             isDone || isCurrent ? 'text-primary' : 'text-primary/70',
