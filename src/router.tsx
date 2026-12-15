@@ -22,7 +22,9 @@ import { PrayerListPage } from '@/features/prayers/components/PrayerListPage'
 import { ReflectFormPage } from '@/features/reflect/components/ReflectFormPage'
 import { ReflectJournalPage } from '@/features/reflect/components/ReflectJournalPage'
 import { CopyrightPage } from '@/features/settings/components/CopyrightPage'
+import { PrivacyPolicyPage } from '@/features/settings/components/PrivacyPolicyPage'
 import { SettingsPage } from '@/features/settings/components/SettingsPage'
+import { TermsOfUsePage } from '@/features/settings/components/TermsOfUsePage'
 import { isValidDateKey } from '@/lib/date'
 import { queryClient } from '@/lib/queryClient'
 
@@ -159,6 +161,18 @@ const copyrightRoute = createRoute({
   component: CopyrightPage,
 })
 
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/privacy',
+  component: PrivacyPolicyPage,
+})
+
+const termsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/terms',
+  component: TermsOfUsePage,
+})
+
 const onboardingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/onboarding',
@@ -219,6 +233,8 @@ const routeTree = rootRoute.addChildren([
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,
   copyrightRoute,
+  privacyRoute,
+  termsRoute,
   onboardingRoute.addChildren([
     onboardingIndexRoute,
     onboardingWelcomeRoute,

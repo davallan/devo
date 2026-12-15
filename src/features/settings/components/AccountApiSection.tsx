@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Loader2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -60,6 +61,13 @@ export function AccountApiSection() {
             {error}
           </p>
         )}
+        <p className="pt-1 text-xs text-muted-foreground">
+          How your data is stored and protected:{' '}
+          <Link to="/privacy" className="font-medium text-primary underline underline-offset-4">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </CardContent>
     </Card>
   )

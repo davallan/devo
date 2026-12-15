@@ -105,12 +105,26 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <div className="flex justify-center pt-1">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
+        <Link
+          to="/privacy"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <span>Privacy Policy</span>
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+        <Link
+          to="/terms"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <span>Terms of Use</span>
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
         <Link
           to="/copyright"
           className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
-          <span>Copyright &amp; Scripture Attribution</span>
+          <span>Copyright &amp; Attribution</span>
           <ChevronRight className="h-3.5 w-3.5" />
         </Link>
       </div>

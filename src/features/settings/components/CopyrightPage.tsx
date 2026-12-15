@@ -17,7 +17,7 @@ export function CopyrightPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-6 pt-4 sm:pt-6">
       <PageHeader
         title="Copyright"
         subtitle="Scripture and devotional attribution"

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/auth-context'
 import { cn } from '@/lib/utils'
@@ -63,15 +65,22 @@ export function AuthScreen() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    if (mode === 'signup' && password !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
+    if (mode === 'signup') {
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.')
+        return
+      }
+      if (!acceptedPolicies) {
+        setError('Please agree to the Terms of Use and Privacy Policy to create an account.')
+        return
+      }
     }
     setSubmitting(true)
     try {
@@ -89,6 +98,10 @@ export function AuthScreen() {
 
   const handleGoogle = async () => {
     setError(null)
+    if (mode === 'signup' && !acceptedPolicies) {
+      setError('Please agree to the Terms of Use and Privacy Policy to create an account.')
+      return
+    }
     setSubmitting(true)
     try {
       await signInWithGoogle()
@@ -159,6 +172,33 @@ export function AuthScreen() {
               )}
             </div>
 
+            {mode === 'signup' && (
+              <label className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground cursor-pointer">
+                <Checkbox
+                  checked={acceptedPolicies}
+                  onCheckedChange={(checked) => setAcceptedPolicies(checked === true)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link
+                    to="/terms"
+                    className="text-foreground underline underline-offset-4 hover:text-primary"
+                  >
+                    Terms of Use
+                  </Link>{' '}
+                  and{' '}
+                  <Link
+                    to="/privacy"
+                    className="text-foreground underline underline-offset-4 hover:text-primary"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+            )}
+
             {error && (
               <p role="alert" className="text-xs text-destructive">
                 {error}
@@ -192,12 +232,27 @@ export function AuthScreen() {
               onClick={() => {
                 setMode(mode === 'signin' ? 'signup' : 'signin')
                 setConfirmPassword('')
+                setAcceptedPolicies(false)
                 setError(null)
               }}
             >
               {mode === 'signin' ? 'Sign up' : 'Sign in'}
             </button>
           </p>
+
+          {mode === 'signin' && (
+            <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+              By signing in, you agree to our{' '}
+              <Link to="/terms" className="text-foreground underline underline-offset-4 hover:text-primary">
+                Terms of Use
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-foreground underline underline-offset-4 hover:text-primary">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

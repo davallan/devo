@@ -1,3 +1,4 @@
+import { Outlet, useRouterState } from '@tanstack/react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { useAuth } from '@/contexts/auth-context'
@@ -6,14 +7,26 @@ import { PassageAudioProvider } from '@/contexts/PassageAudioContext'
 import { TimersProvider } from '@/contexts/TimersContext'
 import { AuthScreen } from '@/features/auth/components/AuthScreen'
 
+const PUBLIC_LEGAL_PATHS = new Set(['/privacy', '/terms', '/copyright'])
+
 export function RootLayout() {
   const { user, loading, isFirebaseConfigured } = useAuth()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   if (loading) {
     return <LoadingSpinner fullScreen />
   }
 
   if (isFirebaseConfigured && !user) {
+    if (PUBLIC_LEGAL_PATHS.has(pathname)) {
+      return (
+        <div className="min-h-screen bg-background px-3 py-8 text-foreground pt-safe sm:px-4 sm:py-10">
+          <div className="mx-auto w-full max-w-2xl">
+            <Outlet />
+          </div>
+        </div>
+      )
+    }
     return <AuthScreen />
   }
 
