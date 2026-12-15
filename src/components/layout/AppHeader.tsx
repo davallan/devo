@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookMarked, CheckCircle2, Menu, Settings } from 'lucide-react'
+import { BookMarked, BookOpen, CheckCircle2, Menu, Settings } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -317,21 +317,34 @@ export function AppHeader() {
                 aria-label="More navigation"
                 className="absolute right-0 top-full z-40 mt-2 w-48 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
               >
-                <Link
-                  to="/bible"
-                  role="menuitem"
-                  onClick={() => {
-                    hapticTap()
-                    setMenuOpen(false)
-                  }}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                    isBible && 'bg-accent/70 font-medium text-primary',
-                  )}
-                >
-                  <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Bible</span>
-                </Link>
+                {isBible ? (
+                  <Link
+                    to="/read"
+                    search={readSearch}
+                    role="menuitem"
+                    onClick={() => {
+                      hapticTap()
+                      setMenuOpen(false)
+                    }}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Today</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to="/bible"
+                    role="menuitem"
+                    onClick={() => {
+                      hapticTap()
+                      setMenuOpen(false)
+                    }}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Bible</span>
+                  </Link>
+                )}
 
                 <Link
                   to="/settings"
