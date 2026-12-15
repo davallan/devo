@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import type React from 'react'
+import { useMemo, useState } from 'react'
 import { CheckCircle2, Moon, Sun } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Badge } from '@/components/ui/badge'
@@ -10,6 +11,8 @@ import type { DailyReading } from '@/features/bible/data/readingPlan'
 import type { SpurgeonDayDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { cn } from '@/lib/utils'
 
+export type DevotionalTime = 'am' | 'pm'
+
 interface DevotionalCardProps {
   dateKey: string
   devotional: SpurgeonDayDevotional | undefined
@@ -17,16 +20,28 @@ interface DevotionalCardProps {
   isCurrentDone: boolean
   nextPassage: DailyReading['passages'][number] | null
   readingSettings: ReadingSettings
+  timeOfDay?: DevotionalTime
+  onTimeOfDayChange?: (next: DevotionalTime) => void
+  passageContainerRef?: React.RefObject<HTMLDivElement | null>
+  onMouseMove?: React.MouseEventHandler<HTMLDivElement>
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
+  onClick?: React.MouseEventHandler<HTMLDivElement>
   onNextPassage: () => void
   onCompleteToday: () => void
 }
-
-type DevotionalTime = 'am' | 'pm'
 
 const TIME_OPTIONS: ReadonlyArray<SegmentedControlOption<DevotionalTime>> = [
   { value: 'am', label: 'Morning', icon: Sun },
   { value: 'pm', label: 'Evening', icon: Moon },
 ]
+
+function splitIntoSentences(text: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' })
+    return Array.from(segmenter.segment(text), (s) => s.segment).filter(Boolean)
+  }
+  return text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text]
+}
 
 export function DevotionalCard({
   dateKey,
@@ -35,13 +50,36 @@ export function DevotionalCard({
   isCurrentDone,
   nextPassage,
   readingSettings,
+  timeOfDay: controlledTimeOfDay,
+  onTimeOfDayChange,
+  passageContainerRef,
+  onMouseMove,
+  onMouseLeave,
+  onClick,
   onNextPassage,
   onCompleteToday,
 }: DevotionalCardProps) {
-  const [timeOfDay, setTimeOfDay] = useState<DevotionalTime>(() =>
+  const [uncontrolledTimeOfDay, setUncontrolledTimeOfDay] = useState<DevotionalTime>(() =>
     new Date().getHours() >= 12 ? 'pm' : 'am',
   )
+  const timeOfDay = controlledTimeOfDay ?? uncontrolledTimeOfDay
+  const setTimeOfDay = (next: DevotionalTime) => {
+    setUncontrolledTimeOfDay(next)
+    onTimeOfDayChange?.(next)
+  }
   const reading = timeOfDay === 'am' ? devotional?.am : devotional?.pm
+  const devoRef = `Spurgeon, Morning & Evening (${timeOfDay === 'am' ? 'Morning' : 'Evening'})`
+
+  const paragraphSentences = useMemo(() => {
+    if (!reading) return []
+    let nextIndex = 1
+    return reading.paragraphs.map((paragraph) =>
+      splitIntoSentences(paragraph).map((sentence) => ({
+        index: nextIndex++,
+        text: sentence,
+      })),
+    )
+  }, [reading])
 
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
@@ -77,19 +115,35 @@ export function DevotionalCard({
             </div>
 
             <div
+              ref={passageContainerRef}
+              onMouseMove={onMouseMove}
+              onMouseLeave={onMouseLeave}
+              onClick={onClick}
               className={cn(
-                'bible-passage',
+                'bible-passage bible-passage-selectable',
                 `bible-font-${readingSettings.fontFamily}`,
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
               )}
             >
               <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground/90">
-                {reading.keyverse}
+                <span data-devo-sentence={0} data-devo-ref={devoRef}>
+                  {reading.keyverse}
+                </span>
               </blockquote>
 
-              {reading.paragraphs.map((paragraph, idx) => (
-                <p key={idx}>{paragraph}</p>
+              {paragraphSentences.map((sentences, pIdx) => (
+                <p key={pIdx}>
+                  {sentences.map((sentence) => (
+                    <span
+                      key={sentence.index}
+                      data-devo-sentence={sentence.index}
+                      data-devo-ref={devoRef}
+                    >
+                      {sentence.text}
+                    </span>
+                  ))}
+                </p>
               ))}
             </div>
 

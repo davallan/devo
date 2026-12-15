@@ -475,7 +475,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bible-passage-selectable p:not(.copyright):not(.bible-subtitle) {
+  .bible-passage-selectable p:not(.copyright):not(.bible-subtitle),
+  .bible-passage-selectable [data-devo-sentence] {
     cursor: pointer;
   }
 

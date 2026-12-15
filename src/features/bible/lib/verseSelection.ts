@@ -34,11 +34,14 @@ interface ParsedVerseSegment {
   book: string
   chapter: number
   verse: number
+  devoRef?: string
   chunks: string[]
   nodes: Text[]
   elements: HTMLElement[]
   matched: boolean
 }
+
+const SEGMENT_SELECTOR = '[data-book][data-chapter][data-verse], [data-devo-sentence]'
 
 function collectTextNodes(node: Node, chunks: string[], nodes: Text[]): void {
   if (node instanceof Element) {
@@ -67,13 +70,28 @@ function collectVerseSegments(
 ): ParsedVerseSegment[] {
   const segments: ParsedVerseSegment[] = []
   const byKey = new Map<string, ParsedVerseSegment>()
-  const verseEls = container.querySelectorAll<HTMLElement>('[data-book][data-chapter][data-verse]')
+  const verseEls = container.querySelectorAll<HTMLElement>(SEGMENT_SELECTOR)
 
   for (const el of verseEls) {
-    const book = el.dataset.book
-    const chapter = Number.parseInt(el.dataset.chapter ?? '', 10)
-    const verse = Number.parseInt(el.dataset.verse ?? '', 10)
-    if (!book || !Number.isFinite(chapter) || !Number.isFinite(verse)) continue
+    let book: string
+    let chapter: number
+    let verse: number
+    let devoRef: string | undefined
+
+    if (el.dataset.devoSentence !== undefined) {
+      const sentenceIdx = Number.parseInt(el.dataset.devoSentence, 10)
+      if (!Number.isFinite(sentenceIdx)) continue
+      book = 'devo'
+      chapter = 1
+      verse = sentenceIdx
+      devoRef = el.dataset.devoRef || 'Morning & Evening'
+    } else {
+      const parsedBook = el.dataset.book
+      chapter = Number.parseInt(el.dataset.chapter ?? '', 10)
+      verse = Number.parseInt(el.dataset.verse ?? '', 10)
+      if (!parsedBook || !Number.isFinite(chapter) || !Number.isFinite(verse)) continue
+      book = parsedBook
+    }
 
     const key = `${book}|${chapter}|${verse}`
     let segment = byKey.get(key)
@@ -82,6 +100,7 @@ function collectVerseSegments(
         book,
         chapter,
         verse,
+        devoRef,
         chunks: [],
         nodes: [],
         elements: [],
@@ -108,9 +127,12 @@ function collectVerseSegments(
 }
 
 function formatVerseRangeReference(
-  first: { book: string; chapter: number; verse: number },
-  last: { book: string; chapter: number; verse: number },
+  first: { book: string; chapter: number; verse: number; devoRef?: string },
+  last: { book: string; chapter: number; verse: number; devoRef?: string },
 ): string {
+  if (first.book === 'devo') {
+    return first.devoRef || 'Morning & Evening'
+  }
   if (first.book !== last.book) {
     return `${first.book} ${first.chapter}:${first.verse}–${last.book} ${last.chapter}:${last.verse}`
   }
@@ -138,10 +160,13 @@ export function findVerseKeyAtPoint(
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
   const hitElement =
     (targetNode instanceof Element ? targetNode : targetNode.parentElement)?.closest<HTMLElement>(
-      '[data-book][data-chapter][data-verse]',
-    ) ?? targetEl.closest<HTMLElement>('[data-book][data-chapter][data-verse]')
+      SEGMENT_SELECTOR,
+    ) ?? targetEl.closest<HTMLElement>(SEGMENT_SELECTOR)
 
   if (!hitElement || !container.contains(hitElement)) return null
+  if (hitElement.dataset.devoSentence !== undefined) {
+    return `devo|1|${hitElement.dataset.devoSentence}`
+  }
   const { book, chapter, verse } = hitElement.dataset
   if (!book || !chapter || !verse) return null
   return `${book}|${chapter}|${verse}`

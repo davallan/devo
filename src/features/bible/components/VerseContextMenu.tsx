@@ -40,7 +40,9 @@ export function VerseContextMenu({
                   </p>
                 ) : (
                   <p className="text-[11px] text-muted-foreground">
-                    Tap another verse to extend range
+                    {selectedVerse.book === 'devo'
+                      ? 'Tap another sentence to extend range'
+                      : 'Tap another verse to extend range'}
                   </p>
                 )}
               </div>
@@ -50,7 +52,7 @@ export function VerseContextMenu({
                 size="icon"
                 disabled={savingQuote}
                 onClick={onClearSelection}
-                aria-label="Cancel verse selection"
+                aria-label="Cancel selection"
                 className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground sm:hidden"
               >
                 <X className="h-4 w-4" />
@@ -78,7 +80,7 @@ export function VerseContextMenu({
                 size="icon"
                 disabled={savingQuote}
                 onClick={onClearSelection}
-                aria-label="Cancel verse selection"
+                aria-label="Cancel selection"
                 className="hidden h-8 w-8 text-muted-foreground sm:inline-flex"
               >
                 <X className="h-4 w-4" />

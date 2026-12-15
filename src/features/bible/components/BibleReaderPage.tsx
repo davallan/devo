@@ -6,7 +6,7 @@ import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendar
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { DevotionalCard } from '@/features/bible/components/DevotionalCard'
+import { DevotionalCard, type DevotionalTime } from '@/features/bible/components/DevotionalCard'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
@@ -118,6 +118,10 @@ export function BibleReaderPage() {
     readingSettings.showNt,
   ])
 
+  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(() =>
+    new Date().getHours() >= 12 ? 'pm' : 'am',
+  )
+
   const {
     passageContainerRef,
     selectedVerse,
@@ -130,7 +134,11 @@ export function BibleReaderPage() {
     addSelectedVerseToReflection,
     clearSelection,
   } = useVerseSelection({
-    passageRef: currentPassage?.reference,
+    passageRef: currentPassage
+      ? isBonusDevotional
+        ? `${currentPassage.reference}:${devotionalTime}`
+        : currentPassage.reference
+      : undefined,
     onAddQuote: async (quote) => {
       const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
@@ -243,6 +251,12 @@ export function BibleReaderPage() {
           isCurrentDone={isCurrentDone}
           nextPassage={nextPassage}
           readingSettings={readingSettings}
+          timeOfDay={devotionalTime}
+          onTimeOfDayChange={setDevotionalTime}
+          passageContainerRef={passageContainerRef}
+          onMouseMove={handlePassageMouseMove}
+          onMouseLeave={clearHoverHighlight}
+          onClick={handlePassageClick}
           onNextPassage={handleGoToNextPassage}
           onCompleteToday={() => {
             if (currentPassage && !isCurrentDone) {

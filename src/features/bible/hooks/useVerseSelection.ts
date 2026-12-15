@@ -129,8 +129,10 @@ export function useVerseSelection({
       return
     }
 
-    const isSingleVerse = activeSelection.anchor.reference === activeSelection.current.reference
-    if (isSingleVerse && extracted.reference === activeSelection.anchor.reference) {
+    const isSingleSelection =
+      activeSelection.current.elements.length === activeSelection.anchor.elements.length &&
+      activeSelection.current.elements[0] === activeSelection.anchor.elements[0]
+    if (isSingleSelection && extracted.elements[0] === activeSelection.anchor.elements[0]) {
       setSelectionState(null)
       return
     }
@@ -144,14 +146,20 @@ export function useVerseSelection({
     if (!selectedVerse || savingQuote) return
     setSaveError(null)
     setSavingQuote(true)
+    const isDevo = selectedVerse.book === 'devo'
     try {
-      const quote = `> ${selectedVerse.text}\n> — **${selectedVerse.reference}** (BSB)`
+      const attribution = isDevo ? selectedVerse.reference : `${selectedVerse.reference} (BSB)`
+      const quote = `> ${selectedVerse.text}\n> — **${attribution}**`
       await onAddQuote(quote)
       hapticSuccess()
       setAddedFeedback(selectedVerse.reference)
       setSelectionState(null)
     } catch {
-      setSaveError('Could not save verse to reflection. Please try again.')
+      setSaveError(
+        isDevo
+          ? 'Could not save selection to reflection. Please try again.'
+          : 'Could not save verse to reflection. Please try again.',
+      )
     } finally {
       setSavingQuote(false)
     }
