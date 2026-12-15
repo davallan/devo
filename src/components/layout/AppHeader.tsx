@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { BookMarked, CheckCircle2, Menu, Settings } from 'lucide-react'
@@ -11,9 +12,27 @@ import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const PROGRESS_RINGS = [
-  { id: 'read', label: 'Read', ringLabel: 'Outer', radius: 12.2 },
-  { id: 'reflect', label: 'Reflect', ringLabel: 'Middle', radius: 8.5 },
-  { id: 'pray', label: 'Pray', ringLabel: 'Inner', radius: 4.8 },
+  {
+    id: 'read',
+    label: 'Read',
+    ringLabel: 'Left',
+    d: 'M 13 10.46 A 4 4 0 0 1 11 11 L 5 11 A 4 4 0 0 1 5 3 L 11 3 A 4 4 0 0 1 13 10.46',
+    maskId: 'chain-mask-read',
+  },
+  {
+    id: 'reflect',
+    label: 'Reflect',
+    ringLabel: 'Middle',
+    d: 'M 13 3.54 A 4 4 0 0 1 15 3 L 21 3 A 4 4 0 0 1 21 11 L 15 11 A 4 4 0 0 1 13 3.54',
+    maskId: 'chain-mask-reflect',
+  },
+  {
+    id: 'pray',
+    label: 'Pray',
+    ringLabel: 'Right',
+    d: 'M 23 3.54 A 4 4 0 0 1 25 3 L 31 3 A 4 4 0 0 1 31 11 L 25 11 A 4 4 0 0 1 23 3.54',
+    maskId: 'chain-mask-pray',
+  },
 ] as const
 
 function formatTimer(seconds: number): string {
@@ -103,7 +122,7 @@ export function AppHeader() {
             <button
               ref={progressTriggerRef}
               type="button"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-9 w-14 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
                 hapticTap()
                 setMenuOpen(false)
@@ -113,37 +132,72 @@ export function AppHeader() {
               aria-haspopup="dialog"
               aria-expanded={progressOpen}
             >
-              <svg viewBox="0 0 28 28" className="h-6 w-6 -rotate-90" aria-hidden="true">
-                {PROGRESS_RINGS.map(({ id, radius }) => {
-                  const circumference = 2 * Math.PI * radius
-                  const ratio =
-                    goalSeconds > 0 ? Math.min(1, Math.max(0, timers[id] / goalSeconds)) : 0
-                  const filledLength = circumference * ratio
-                  const isDone = ratio >= 1
+              <svg viewBox="0 0 36 14" className="h-[21px] w-[54px]" aria-hidden="true">
+                <defs>
+                  <mask id="chain-mask-read" maskUnits="userSpaceOnUse">
+                    <rect x={0} y={0} width={36} height={14} fill="white" />
+                    <path
+                      d="M 15 11 A 4 4 0 0 1 11 7"
+                      fill="none"
+                      stroke="black"
+                      strokeWidth={4.2}
+                    />
+                  </mask>
+                  <mask id="chain-mask-reflect" maskUnits="userSpaceOnUse">
+                    <rect x={0} y={0} width={36} height={14} fill="white" />
+                    <path
+                      d="M 11 3 A 4 4 0 0 1 15 7"
+                      fill="none"
+                      stroke="black"
+                      strokeWidth={4.2}
+                    />
+                    <path
+                      d="M 25 11 A 4 4 0 0 1 21 7"
+                      fill="none"
+                      stroke="black"
+                      strokeWidth={4.2}
+                    />
+                  </mask>
+                  <mask id="chain-mask-pray" maskUnits="userSpaceOnUse">
+                    <rect x={0} y={0} width={36} height={14} fill="white" />
+                    <path
+                      d="M 21 3 A 4 4 0 0 1 25 7"
+                      fill="none"
+                      stroke="black"
+                      strokeWidth={4.2}
+                    />
+                  </mask>
+                </defs>
+
+                {PROGRESS_RINGS.map(({ id, d, maskId }) => {
+                  const pct =
+                    goalSeconds > 0
+                      ? Math.min(100, Math.max(0, (timers[id] / goalSeconds) * 100))
+                      : 0
+                  const isDone = pct >= 100
                   const isCurrent = isTimerActive && activeTimerTab === id
                   return (
-                    <g key={id}>
-                      <circle
-                        cx={14}
-                        cy={14}
-                        r={radius}
+                    <g key={id} mask={`url(#${maskId})`}>
+                      <path
+                        d={d}
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth={2}
+                        strokeWidth={2.1}
                         className="text-muted-foreground/20"
                       />
-                      {filledLength > 0 && (
-                        <circle
-                          cx={14}
-                          cy={14}
-                          r={radius}
+                      {pct > 0 && (
+                        <path
+                          key={`${id}:${pathname}`}
+                          d={d}
+                          pathLength={100}
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth={2}
+                          strokeWidth={2.1}
                           strokeLinecap="round"
-                          strokeDasharray={`${filledLength} ${circumference}`}
+                          strokeDasharray={`${pct} 100`}
+                          style={{ '--chain-pct': String(pct) } as React.CSSProperties}
                           className={cn(
-                            'transition-[stroke-dasharray] duration-500',
+                            'animate-chain-fill transition-[stroke-dasharray] duration-500',
                             isDone || isCurrent ? 'text-primary' : 'text-primary/70',
                           )}
                         />

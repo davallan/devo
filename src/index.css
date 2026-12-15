@@ -429,8 +429,22 @@
   animation: tab-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes chain-fill {
+  from {
+    stroke-dashoffset: var(--chain-pct, 0);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-chain-fill {
+  animation: chain-fill 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-tab-enter {
+  .animate-tab-enter,
+  .animate-chain-fill {
     animation: none;
   }
 }
