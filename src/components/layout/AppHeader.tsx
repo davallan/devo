@@ -258,8 +258,22 @@ export function AppHeader() {
                         fill="none"
                         stroke="currentColor"
                         strokeWidth={2.1}
-                        className="text-muted-foreground/20"
+                        className={
+                          isCurrent && !isDone ? 'text-primary/20' : 'text-muted-foreground/20'
+                        }
                       />
+                      {isCurrent && !isDone && (
+                        <path
+                          d={d}
+                          pathLength={100}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.1}
+                          strokeLinecap="round"
+                          strokeDasharray="18 82"
+                          className="animate-chain-recording text-primary"
+                        />
+                      )}
                       {pct > 0 && (
                         <path
                           key={`${id}:${pathname}`}

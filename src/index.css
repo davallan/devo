@@ -438,13 +438,32 @@
   }
 }
 
+@keyframes chain-recording {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.45;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.18;
+  }
+}
+
 .animate-chain-fill {
   animation: chain-fill 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-chain-recording {
+  animation: chain-recording 2.4s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tab-enter,
-  .animate-chain-fill {
+  .animate-chain-fill,
+  .animate-chain-recording {
     animation: none;
   }
 }
