@@ -152,13 +152,8 @@ function MarginNotesFormContent({
             onChange={handleChange}
             autoFocus
             fillHeight={isMobileLayout}
-            persistentToolbar
             placeholder={`Write margin notes for ${passageTitle}…`}
-            className={
-              isMobileLayout
-                ? '-mx-3 rounded-none border-x-0 bg-card'
-                : '-mx-4 -mt-4 min-h-[280px] rounded-b-none rounded-t-xl border-0 border-b bg-transparent focus-within:ring-0 sm:-mx-5 sm:-mt-5'
-            }
+            className={isMobileLayout ? 'bg-card' : 'min-h-[280px]'}
           />
 
           {(saveState === 'error' || syncError) && (

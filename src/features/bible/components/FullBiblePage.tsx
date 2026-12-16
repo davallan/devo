@@ -14,6 +14,7 @@ import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
 import { PassageCard } from '@/features/bible/components/PassageCard'
+import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
 import {
   BIBLE_BOOKS,
@@ -302,7 +303,7 @@ export function FullBiblePage() {
             headerActions={
               <Button
                 type="button"
-                variant={!isMobile && notesOpen ? 'secondary' : 'outline'}
+                variant={!isMobile && notesOpen ? 'secondary' : 'ghost'}
                 size="sm"
                 className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
                 onClick={handleToggleNotes}
@@ -376,6 +377,8 @@ export function FullBiblePage() {
           </div>
         )}
       </div>
+
+      <ReadingWatermark />
 
       <VerseContextMenu
         selectedVerse={selectedVerse}

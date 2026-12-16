@@ -70,11 +70,7 @@ function ReflectFormContent({
             placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you?"
             autoFocus
             fillHeight={isMobileLayout}
-            className={cn(
-              isMobileLayout
-                ? '-mx-3 rounded-none border-x-0 bg-card'
-                : '-mx-4 -mt-4 min-h-[220px] rounded-b-none rounded-t-xl border-0 border-b bg-transparent focus-within:ring-0 sm:-mx-5 sm:-mt-5',
-            )}
+            className={cn(isMobileLayout ? 'bg-card' : 'min-h-[220px]')}
           />
 
           {error && (

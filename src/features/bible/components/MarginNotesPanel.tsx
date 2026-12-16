@@ -154,7 +154,6 @@ function MarginNotesEditor({
           value={draft}
           onChange={handleChange}
           fillHeight
-          persistentToolbar
           placeholder={`Write margin notes for ${passageTitle}…`}
           className="min-h-[320px] rounded-none border-0 bg-transparent focus-within:ring-0 md:min-h-0 md:rounded-b-xl"
         />

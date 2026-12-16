@@ -207,7 +207,7 @@ export function AdaptiveForm({
               : 'calc(100dvh - env(keyboard-inset-height, 0px))',
         }}
         className={cn(
-          'fixed z-40 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3',
+          'fixed z-40 flex flex-col overflow-hidden bg-background px-2.5 pt-safe pb-3',
           containerClassName,
         )}
       >
@@ -235,7 +235,7 @@ export function AdaptiveForm({
       />
 
       <Card>
-        <CardContent className="p-4 sm:p-5">{formElement}</CardContent>
+        <CardContent className="p-2.5 sm:p-3">{formElement}</CardContent>
       </Card>
     </div>
   )

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Headphones, Pause, RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
@@ -76,6 +76,23 @@ export function PassageCard({
   const isCurrentAudioOpen = isOpen && audioPassageKey === passageKey
   const isCurrentAudioPlaying = isCurrentAudioOpen && isPlaying
 
+  const stickySentinelRef = useRef<HTMLDivElement | null>(null)
+  const [isStickyFloating, setIsStickyFloating] = useState(false)
+
+  useEffect(() => {
+    const sentinel = stickySentinelRef.current
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsStickyFloating(!entry.isIntersecting)
+      },
+      { threshold: 0 },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [passageData])
+
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
       <CardContent className="px-4 py-5 sm:p-7">
@@ -94,42 +111,66 @@ export function PassageCard({
           </div>
         ) : passageData ? (
           <div>
-            <div className="mb-4 flex items-center justify-between gap-2 border-b pb-3">
-              <div className="min-w-0">
-                <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
-                <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
-              </div>
-              {(hasAudio || headerActions) && (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {headerActions}
-                  {hasAudio && (
-                    <Button
-                      type="button"
-                      variant={isCurrentAudioOpen ? 'secondary' : 'outline'}
-                      size="sm"
-                      className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
-                      onClick={() => {
-                        hapticTap()
-                        if (!isCurrentAudioOpen) {
-                          startPassage(passageData, passageKey)
-                        } else {
-                          togglePlayPause()
-                        }
-                      }}
-                      aria-label={
-                        isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
-                      }
-                    >
-                      {isCurrentAudioPlaying ? (
-                        <Pause className="h-3.5 w-3.5" />
-                      ) : (
-                        <Headphones className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
-                    </Button>
-                  )}
+            <div ref={stickySentinelRef} aria-hidden="true" className="-mt-px h-px w-full" />
+            <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 mb-4 min-h-[3.5rem]">
+              <div
+                className={cn(
+                  'flex items-center justify-between gap-3 transition-[background-color,border-color,box-shadow] duration-150',
+                  isStickyFloating
+                    ? 'rounded-xl border border-border/80 bg-card/95 px-4 py-2 shadow-xs backdrop-blur-md dark:border-foreground/15'
+                    : 'border-b pb-3',
+                )}
+              >
+                <div className="min-w-0">
+                  <h2
+                    className={cn(
+                      'truncate font-serif font-semibold',
+                      isStickyFloating ? 'text-base leading-tight' : 'text-xl',
+                    )}
+                  >
+                    {passageData.canonical}
+                  </h2>
+                  <p
+                    className={cn(
+                      'text-xs text-muted-foreground',
+                      isStickyFloating && 'hidden',
+                    )}
+                  >
+                    Berean Standard Bible
+                  </p>
                 </div>
-              )}
+                {(hasAudio || headerActions) && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {headerActions}
+                    {hasAudio && (
+                      <Button
+                        type="button"
+                        variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
+                        size="sm"
+                        className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                        onClick={() => {
+                          hapticTap()
+                          if (!isCurrentAudioOpen) {
+                            startPassage(passageData, passageKey)
+                          } else {
+                            togglePlayPause()
+                          }
+                        }}
+                        aria-label={
+                          isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
+                        }
+                      >
+                        {isCurrentAudioPlaying ? (
+                          <Pause className="h-3.5 w-3.5" />
+                        ) : (
+                          <Headphones className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {isCurrentAudioOpen && (

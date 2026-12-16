@@ -9,6 +9,7 @@ import { usePreferences } from '@/contexts/preferences-context'
 import { DevotionalCard, type DevotionalTime } from '@/features/bible/components/DevotionalCard'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
+import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
@@ -301,6 +302,8 @@ export function BibleReaderPage() {
           }
         />
       )}
+
+      <ReadingWatermark />
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
