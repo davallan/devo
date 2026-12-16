@@ -11,8 +11,6 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-const CHAIN_STEP_DELAY_MS = 250
-
 const PROGRESS_RINGS = [
   {
     id: 'read',
@@ -186,142 +184,135 @@ export function AppHeader() {
 
         <div className="flex items-center gap-1.5">
           <div ref={progressContainerRef} className="relative">
-            <button
-              ref={progressTriggerRef}
-              type="button"
-              className="flex h-9 w-14 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => {
-                hapticTap()
-                setMenuOpen(false)
-                setProgressOpen((prev) => !prev)
-              }}
-              aria-label={`Daily progress: ${progressSummary}`}
-              aria-haspopup="dialog"
-              aria-expanded={progressOpen}
-            >
-              <svg viewBox="0 0 36 14" className="h-[21px] w-[54px]" aria-hidden="true">
-                <defs>
-                  <mask id="chain-mask-read" maskUnits="userSpaceOnUse">
-                    <rect x={0} y={0} width={36} height={14} fill="white" />
-                    <path
-                      d="M 16.5 11 L 15 11 A 4 4 0 0 1 11.54 9"
-                      fill="none"
-                      stroke="black"
-                      strokeWidth={3.8}
-                      strokeLinecap="round"
-                    />
-                  </mask>
-                  <mask id="chain-mask-reflect" maskUnits="userSpaceOnUse">
-                    <rect x={0} y={0} width={36} height={14} fill="white" />
-                    <path
-                      d="M 9.5 3 L 11 3 A 4 4 0 0 1 14.46 5"
-                      fill="none"
-                      stroke="black"
-                      strokeWidth={3.8}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M 26.5 11 L 25 11 A 4 4 0 0 1 21.54 9"
-                      fill="none"
-                      stroke="black"
-                      strokeWidth={3.8}
-                      strokeLinecap="round"
-                    />
-                  </mask>
-                  <mask id="chain-mask-pray" maskUnits="userSpaceOnUse">
-                    <rect x={0} y={0} width={36} height={14} fill="white" />
-                    <path
-                      d="M 19.5 3 L 21 3 A 4 4 0 0 1 24.46 5"
-                      fill="none"
-                      stroke="black"
-                      strokeWidth={3.8}
-                      strokeLinecap="round"
-                    />
-                  </mask>
-                </defs>
-
-                {PROGRESS_RINGS.map(({ id, d, maskId }, index) => {
-                  const pct =
-                    goalSeconds > 0
-                      ? Math.min(100, Math.max(0, (timers[id] / goalSeconds) * 100))
-                      : 0
-                  const precedingFilled = PROGRESS_RINGS.slice(0, index).filter(
-                    (ring) => goalSeconds > 0 && timers[ring.id] > 0,
-                  ).length
-                  const delayMs = precedingFilled * CHAIN_STEP_DELAY_MS
-                  const isDone = pct >= 100
-                  const isCurrent = isTimerActive && activeTimerTab === id
-                  return (
-                    <g key={id} mask={`url(#${maskId})`}>
+              <button
+                ref={progressTriggerRef}
+                type="button"
+                className="flex h-9 w-14 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  hapticTap()
+                  setMenuOpen(false)
+                  setProgressOpen((prev) => !prev)
+                }}
+                aria-label={`Daily progress: ${progressSummary}`}
+                aria-haspopup="dialog"
+                aria-expanded={progressOpen}
+              >
+                <svg viewBox="0 0 36 14" className="h-[21px] w-[54px]" aria-hidden="true">
+                  <defs>
+                    <mask id="chain-mask-read" maskUnits="userSpaceOnUse">
+                      <rect x={0} y={0} width={36} height={14} fill="white" />
                       <path
-                        d={d}
+                        d="M 16.5 11 L 15 11 A 4 4 0 0 1 11.54 9"
                         fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2.1}
-                        className={
-                          isCurrent && !isDone ? 'text-primary/20' : 'text-muted-foreground/20'
-                        }
+                        stroke="black"
+                        strokeWidth={3}
+                        strokeLinecap="round"
                       />
-                      {isCurrent && !isDone && (
-                        <path
-                          d={d}
-                          pathLength={100}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2.1}
-                          strokeLinecap="round"
-                          strokeDasharray="18 82"
-                          className="animate-chain-recording text-primary"
-                        />
-                      )}
-                      {pct > 0 && (
-                        <path
-                          key={`${id}:${pathname}`}
-                          d={d}
-                          pathLength={100}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2.1}
-                          strokeLinecap="round"
-                          strokeDasharray={`${pct} 100`}
-                          style={
-                            {
-                              '--chain-pct': String(pct),
-                              animationDelay: `${delayMs}ms`,
-                            } as React.CSSProperties
-                          }
-                          className={cn(
-                            'animate-chain-fill transition-[stroke-dasharray] duration-500',
-                            isDone || isCurrent ? 'text-primary' : 'text-primary/70',
-                          )}
-                        />
-                      )}
-                    </g>
-                  )
-                })}
-              </svg>
-            </button>
+                    </mask>
+                    <mask id="chain-mask-reflect" maskUnits="userSpaceOnUse">
+                      <rect x={0} y={0} width={36} height={14} fill="white" />
+                      <path
+                        d="M 9.5 3 L 11 3 A 4 4 0 0 1 14.46 5"
+                        fill="none"
+                        stroke="black"
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M 26.5 11 L 25 11 A 4 4 0 0 1 21.54 9"
+                        fill="none"
+                        stroke="black"
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                      />
+                    </mask>
+                    <mask id="chain-mask-pray" maskUnits="userSpaceOnUse">
+                      <rect x={0} y={0} width={36} height={14} fill="white" />
+                      <path
+                        d="M 19.5 3 L 21 3 A 4 4 0 0 1 24.46 5"
+                        fill="none"
+                        stroke="black"
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                      />
+                    </mask>
+                  </defs>
 
-            <div
-              role="dialog"
-              aria-label="Daily practice progress"
-              aria-hidden={!progressOpen}
-              className={cn(
-                'absolute right-0 top-full z-40 mt-2 hidden w-64 origin-top-right rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-out sm:block',
-                progressOpen
-                  ? 'translate-y-0 scale-100 opacity-100'
-                  : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
-              )}
-            >
-              <ProgressSummaryContent
-                timers={timers}
-                goalSeconds={goalSeconds}
-                activeTimerTab={activeTimerTab}
-                isTimerActive={isTimerActive}
-                completedCount={completedCount}
-              />
+                  {PROGRESS_RINGS.map(({ id, d, maskId }) => {
+                    const pct =
+                      goalSeconds > 0
+                        ? Math.min(100, Math.max(0, (timers[id] / goalSeconds) * 100))
+                        : 0
+                    const isDone = pct >= 100
+                    const isRelevant = activeTimerTab === id
+                    const isCurrent = isTimerActive && isRelevant
+                    return (
+                      <g key={id} mask={`url(#${maskId})`}>
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.55}
+                          className={
+                            isCurrent && !isDone ? 'text-primary/20' : 'text-muted-foreground/20'
+                          }
+                        />
+                        {isCurrent && !isDone && (
+                          <path
+                            d={d}
+                            pathLength={100}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.55}
+                            strokeLinecap="round"
+                            strokeDasharray="18 82"
+                            className="animate-chain-recording text-primary"
+                          />
+                        )}
+                        {pct > 0 && (
+                          <path
+                            key={isRelevant ? `${id}:${pathname}` : id}
+                            d={d}
+                            pathLength={100}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.55}
+                            strokeLinecap="round"
+                            strokeDasharray={`${pct} 100`}
+                            style={{ '--chain-pct': String(pct) } as React.CSSProperties}
+                            className={cn(
+                              'transition-[stroke-dasharray] duration-500',
+                              isRelevant && 'animate-chain-fill',
+                              isDone || isCurrent ? 'text-primary' : 'text-primary/70',
+                            )}
+                          />
+                        )}
+                      </g>
+                    )
+                  })}
+                </svg>
+              </button>
+
+              <div
+                role="dialog"
+                aria-label="Daily practice progress"
+                aria-hidden={!progressOpen}
+                className={cn(
+                  'absolute right-0 top-full z-40 mt-2 hidden w-64 origin-top-right rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-out sm:block',
+                  progressOpen
+                    ? 'translate-y-0 scale-100 opacity-100'
+                    : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
+                )}
+              >
+                <ProgressSummaryContent
+                  timers={timers}
+                  goalSeconds={goalSeconds}
+                  activeTimerTab={activeTimerTab}
+                  isTimerActive={isTimerActive}
+                  completedCount={completedCount}
+                />
+              </div>
             </div>
-          </div>
 
           <div ref={menuContainerRef} className="relative">
             <Button

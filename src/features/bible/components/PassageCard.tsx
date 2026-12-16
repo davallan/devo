@@ -1,10 +1,10 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Headphones, Pause, RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
+import { usePassageAudio } from '@/contexts/passage-audio-context'
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { BsbPassageContent } from '@/features/bible/components/BsbPassageContent'
 import { PassageAudioPlayer } from '@/features/bible/components/PassageAudioPlayer'
@@ -25,71 +25,6 @@ interface PassageCardProps {
   onClick: (e: React.MouseEvent<HTMLDivElement>) => void
   onRetry: () => void
   footer?: React.ReactNode
-}
-
-function ActiveVerseIndicator({
-  containerRef,
-  enabled,
-}: {
-  containerRef: React.RefObject<HTMLDivElement | null>
-  enabled: boolean
-}) {
-  const { activeVerse } = usePassageAudioProgress()
-  const [barRect, setBarRect] = useState<{ top: number; height: number } | null>(null)
-
-  useLayoutEffect(() => {
-    const container = containerRef.current
-    if (!enabled || !activeVerse || !container) {
-      const id = window.requestAnimationFrame(() => setBarRect(null))
-      return () => window.cancelAnimationFrame(id)
-    }
-
-    const measure = () => {
-      const selector = `[data-book-id="${CSS.escape(activeVerse.bookId)}"][data-chapter="${activeVerse.chapterNumber}"][data-verse="${activeVerse.verse}"]`
-      const elements = container.querySelectorAll<HTMLElement>(selector)
-      if (elements.length === 0) {
-        setBarRect(null)
-        return
-      }
-      const containerRect = container.getBoundingClientRect()
-      let minTop = Number.POSITIVE_INFINITY
-      let maxBottom = Number.NEGATIVE_INFINITY
-      for (const el of elements) {
-        const rect = el.getBoundingClientRect()
-        if (rect.height === 0) continue
-        minTop = Math.min(minTop, rect.top)
-        maxBottom = Math.max(maxBottom, rect.bottom)
-      }
-      if (!Number.isFinite(minTop) || !Number.isFinite(maxBottom)) {
-        setBarRect(null)
-        return
-      }
-      setBarRect({
-        top: Math.max(0, minTop - containerRect.top),
-        height: Math.max(12, maxBottom - minTop),
-      })
-    }
-
-    const rafId = window.requestAnimationFrame(measure)
-    const observer =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
-    observer?.observe(container)
-
-    return () => {
-      window.cancelAnimationFrame(rafId)
-      observer?.disconnect()
-    }
-  }, [activeVerse, containerRef, enabled])
-
-  if (!enabled || !activeVerse || !barRect) return null
-
-  return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute -left-2.5 w-0.5 rounded-full bg-primary transition-[top,height,opacity] duration-200 sm:-left-3.5"
-      style={{ top: barRect.top, height: barRect.height }}
-    />
-  )
 }
 
 export function PassageCard({
@@ -214,7 +149,7 @@ export function PassageCard({
               onMouseLeave={onMouseLeave}
               onClick={onClick}
               className={cn(
-                'relative bible-passage bible-passage-selectable',
+                'bible-passage bible-passage-selectable',
                 `bible-font-${readingSettings.fontFamily}`,
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
@@ -222,10 +157,6 @@ export function PassageCard({
                 readingSettings.redLetters && 'bible-red-letter',
               )}
             >
-              <ActiveVerseIndicator
-                containerRef={passageContainerRef}
-                enabled={isCurrentAudioOpen}
-              />
               <BsbPassageContent passage={passageData} />
             </div>
 

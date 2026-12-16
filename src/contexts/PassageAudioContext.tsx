@@ -1,7 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  type ActiveAudioVerse,
   type AudioTrack,
   PassageAudioContext,
   PassageAudioProgressContext,
@@ -9,11 +8,10 @@ import {
 import { usePreferences } from '@/contexts/preferences-context'
 import {
   type BsbPassageResult,
-  type VerseTiming,
-  fetchChapterAudioTimings,
   getAudioReaderLabel,
   resolveReaderForChapter,
 } from '@/features/bible/lib/bsbApi'
+import { useWakeLock } from '@/hooks/useWakeLock'
 
 function buildTracks(passage: BsbPassageResult): AudioTrack[] {
   return passage.chapters
@@ -24,7 +22,6 @@ function buildTracks(passage: BsbPassageResult): AudioTrack[] {
       chapterNumber: ch.chapterNumber,
       label: `${ch.bookName} ${ch.chapterNumber}`,
       audioLinks: ch.audioLinks,
-      audioTimingReaders: ch.audioTimingReaders,
     }))
 }
 
@@ -48,7 +45,6 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const pendingSeekRef = useRef<number | null>(null)
   const playRequestIdRef = useRef(0)
-  const timingsCacheRef = useRef<Map<string, VerseTiming[] | null>>(new Map())
 
   const [isOpen, setIsOpen] = useState(false)
   const [passageKey, setPassageKey] = useState<string | null>(null)
@@ -60,10 +56,6 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [pendingAutoplayKey, setPendingAutoplayKey] = useState<string | null>(null)
-  const [timingsState, setTimingsState] = useState<{
-    key: string
-    verses: VerseTiming[] | null
-  } | null>(null)
 
   const activeTrack = tracks[activeTrackIndex] ?? null
   const activeReader = activeTrack
@@ -71,71 +63,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     : null
   const activeUrl =
     activeTrack && activeReader ? (activeTrack.audioLinks[activeReader] ?? null) : null
-  const hasApiTimings = Boolean(
-    activeTrack && activeReader && activeTrack.audioTimingReaders?.includes(activeReader),
-  )
-  const canLoadTimings =
-    isOpen &&
-    Boolean(activeTrack && activeReader) &&
-    (hasApiTimings || activeReader?.toLowerCase() === 'hays')
-  const activeTimingsKey =
-    canLoadTimings && activeTrack && activeReader
-      ? `${activeTrack.bookId}:${activeTrack.chapterNumber}:${activeReader}`
-      : null
 
-  useEffect(() => {
-    if (!activeTimingsKey || !activeTrack || !activeReader) return
-    let cancelled = false
-
-    const cached = timingsCacheRef.current.get(activeTimingsKey)
-    if (cached !== undefined) {
-      void Promise.resolve(cached).then((verses) => {
-        if (!cancelled) {
-          setTimingsState({ key: activeTimingsKey, verses })
-        }
-      })
-      return () => {
-        cancelled = true
-      }
-    }
-
-    void fetchChapterAudioTimings(
-      activeTrack.bookId,
-      activeTrack.chapterNumber,
-      activeReader,
-      hasApiTimings,
-    ).then((verses) => {
-      timingsCacheRef.current.set(activeTimingsKey, verses)
-      if (!cancelled) {
-        setTimingsState({ key: activeTimingsKey, verses })
-      }
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [activeTimingsKey, activeTrack, activeReader, hasApiTimings])
-
-  const activeTimings =
-    activeTimingsKey && timingsState?.key === activeTimingsKey ? timingsState.verses : null
-
-  const activeVerse = useMemo<ActiveAudioVerse | null>(() => {
-    if (!isOpen || !activeTrack || !activeTimings || activeTimings.length === 0) return null
-    let matchedVerse: number | null = null
-    for (const entry of activeTimings) {
-      if (currentTime >= entry.start) {
-        matchedVerse = entry.verse
-      } else {
-        break
-      }
-    }
-    if (matchedVerse === null) return null
-    return {
-      bookId: activeTrack.bookId,
-      chapterNumber: activeTrack.chapterNumber,
-      verse: matchedVerse,
-    }
-  }, [isOpen, activeTrack, activeTimings, currentTime])
+  useWakeLock(isOpen && isPlaying)
 
   // Keep playbackRate synced on the HTMLAudioElement
   useEffect(() => {
@@ -448,10 +377,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     ],
   )
 
-  const progressValue = useMemo(
-    () => ({ currentTime, duration, activeVerse }),
-    [currentTime, duration, activeVerse],
-  )
+  const progressValue = useMemo(() => ({ currentTime, duration }), [currentTime, duration])
 
   return (
     <PassageAudioContext.Provider value={controlsValue}>
