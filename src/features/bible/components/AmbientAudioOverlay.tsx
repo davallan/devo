@@ -5,6 +5,7 @@ import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBack
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { NarratorRadioList } from '@/components/shared/NarratorRadioList'
 import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 import {
   BottomDrawer,
@@ -111,7 +112,6 @@ export function AmbientAudioOverlay() {
   const [scrubTime, setScrubTime] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [scrollContainerEl, setScrollContainerEl] = useState<HTMLDivElement | null>(null)
-  const isPointerScrubbingRef = useRef(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const drawerContentRef = useRef<HTMLDivElement | null>(null)
   const settingsTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -138,10 +138,6 @@ export function AmbientAudioOverlay() {
       setSettingsOpen(false)
     }
   }
-
-  useEffect(() => {
-    isPointerScrubbingRef.current = false
-  }, [sessionKey])
 
   useEffect(() => {
     if (!isVisible) return
@@ -229,8 +225,6 @@ export function AmbientAudioOverlay() {
 
   const maxDuration = duration > 0 ? duration : 0
   const displayTime = scrubTime !== null ? scrubTime : currentTime
-  const progressPercent =
-    maxDuration > 0 ? Math.min(100, Math.max(0, (displayTime / maxDuration) * 100)) : 0
 
   const settingsBody = (
     <AmbientSettingsBody
@@ -303,66 +297,16 @@ export function AmbientAudioOverlay() {
 
           <div className="w-full space-y-3 sm:space-y-4">
             <div className="space-y-1.5">
-              <div className="relative flex h-6 w-full items-center">
-                <div
-                  aria-hidden="true"
-                  className={cn(
-                    'pointer-events-none h-[3px] rounded-full bg-primary',
-                    isPlaying && 'animate-scrubber-pulse',
-                  )}
-                  style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-                  style={{ left: `clamp(1px, ${progressPercent}%, calc(100% - 1px))` }}
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none ml-auto h-[3px] rounded-full bg-foreground/15"
-                  style={{ width: `max(0px, calc(${100 - progressPercent}% - 6px))` }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={maxDuration || 100}
-                  step={5}
-                  value={maxDuration > 0 ? Math.min(displayTime, maxDuration) : 0}
-                  disabled={maxDuration <= 0}
-                  aria-label="Seek ambient audio"
-                  aria-valuetext={
-                    maxDuration > 0
-                      ? `${formatTime(displayTime)} of ${formatTime(maxDuration)}`
-                      : 'Audio loading'
-                  }
-                  onPointerDown={() => {
-                    if (maxDuration > 0) {
-                      isPointerScrubbingRef.current = true
-                      setScrubTime(currentTime)
-                    }
-                  }}
-                  onChange={(e) => {
-                    const val = Number(e.target.value)
-                    if (isPointerScrubbingRef.current) {
-                      setScrubTime(val)
-                    }
-                    seek(val)
-                  }}
-                  onPointerUp={() => {
-                    isPointerScrubbingRef.current = false
-                    setScrubTime(null)
-                  }}
-                  onPointerCancel={() => {
-                    isPointerScrubbingRef.current = false
-                    setScrubTime(null)
-                  }}
-                  onBlur={() => {
-                    isPointerScrubbingRef.current = false
-                    setScrubTime(null)
-                  }}
-                  className="absolute inset-0 m-0 h-full w-full cursor-pointer touch-pan-x opacity-0 disabled:cursor-not-allowed"
-                />
-              </div>
+              <AudioScrubberBar
+                trackKey={sessionKey}
+                currentTime={currentTime}
+                duration={duration}
+                isPlaying={isPlaying}
+                ariaLabel="Seek ambient audio"
+                onSeek={seek}
+                onScrubTimeChange={setScrubTime}
+                className="w-full flex-none"
+              />
 
               <div className="flex items-center justify-between text-xs tabular-nums text-muted-foreground">
                 <span>{formatTime(displayTime)}</span>

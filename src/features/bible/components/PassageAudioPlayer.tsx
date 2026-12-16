@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import {
   AudioWaveform,
   ChevronLeft,
@@ -12,15 +11,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type AudioTrack, usePassageAudioProgress } from '@/contexts/passage-audio-context'
+import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
-
-function formatAudioTime(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds))
-  const mins = Math.floor(safe / 60)
-  const secs = safe % 60
-  return `${mins}:${String(secs).padStart(2, '0')}`
-}
 
 interface PassageAudioPlayerProps {
   tracks: AudioTrack[]
@@ -56,28 +48,12 @@ export function PassageAudioPlayer({
   onEnterAmbient,
 }: PassageAudioPlayerProps) {
   const { currentTime, duration } = usePassageAudioProgress()
-  const [scrubTime, setScrubTime] = useState<number | null>(null)
-  const isPointerScrubbingRef = useRef(false)
-  const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
-  const [prevTrackKey, setPrevTrackKey] = useState(trackKey)
-  if (prevTrackKey !== trackKey) {
-    setPrevTrackKey(trackKey)
-    setScrubTime(null)
-  }
-
-  useEffect(() => {
-    isPointerScrubbingRef.current = false
-  }, [trackKey])
-
   if (!activeTrack) return null
 
+  const trackKey = `${activeTrack.bookId}:${activeTrack.chapterNumber}`
   const hasMultipleTracks = tracks.length > 1
   const canPrev = activeTrackIndex > 0
   const canNext = activeTrackIndex < tracks.length - 1
-  const maxDuration = duration > 0 ? duration : 0
-  const displayTime = scrubTime !== null ? scrubTime : currentTime
-  const progressPercent =
-    maxDuration > 0 ? Math.min(100, Math.max(0, (displayTime / maxDuration) * 100)) : 0
 
   return (
     <div
@@ -121,68 +97,14 @@ export function PassageAudioPlayer({
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="relative flex h-6 min-w-0 flex-1 items-center">
-          <div
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none h-[3px] rounded-full bg-primary',
-              isPlaying && 'animate-scrubber-pulse',
-            )}
-            style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-            style={{ left: `clamp(1px, ${progressPercent}%, calc(100% - 1px))` }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none ml-auto h-[3px] rounded-full bg-foreground/15"
-            style={{ width: `max(0px, calc(${100 - progressPercent}% - 6px))` }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={maxDuration || 100}
-            step={5}
-            value={maxDuration > 0 ? Math.min(displayTime, maxDuration) : 0}
-            disabled={maxDuration <= 0}
-            aria-valuetext={
-              maxDuration > 0
-                ? `${formatAudioTime(displayTime)} of ${formatAudioTime(maxDuration)}`
-                : 'Audio loading'
-            }
-            onPointerDown={() => {
-              if (maxDuration > 0) {
-                isPointerScrubbingRef.current = true
-                setScrubTime(currentTime)
-              }
-            }}
-            onTouchStart={(e) => e.stopPropagation()}
-            onTouchMove={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              const next = Number(e.target.value)
-              if (isPointerScrubbingRef.current) {
-                setScrubTime(next)
-              }
-              onSeek(next)
-            }}
-            onPointerUp={() => {
-              isPointerScrubbingRef.current = false
-              setScrubTime(null)
-            }}
-            onPointerCancel={() => {
-              isPointerScrubbingRef.current = false
-              setScrubTime(null)
-            }}
-            onBlur={() => {
-              isPointerScrubbingRef.current = false
-              setScrubTime(null)
-            }}
-            aria-label="Audio progress"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-          />
-        </div>
+        <AudioScrubberBar
+          trackKey={trackKey}
+          currentTime={currentTime}
+          duration={duration}
+          isPlaying={isPlaying}
+          ariaLabel="Audio progress"
+          onSeek={onSeek}
+        />
 
         <Button
           type="button"
