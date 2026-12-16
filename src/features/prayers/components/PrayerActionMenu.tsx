@@ -9,6 +9,7 @@ interface PrayerActionMenuProps {
   prayerId: string
   canMoveUp: boolean
   canMoveDown: boolean
+  onEditClick?: () => void
   onMoveUp: () => void
   onMoveDown: () => void
   onDelete: () => Promise<void>
@@ -19,6 +20,7 @@ export function PrayerActionMenu({
   prayerId,
   canMoveUp,
   canMoveDown,
+  onEditClick,
   onMoveUp,
   onMoveDown,
   onDelete,
@@ -86,6 +88,7 @@ export function PrayerActionMenu({
             role="menuitem"
             onClick={() => {
               hapticTap()
+              onEditClick?.()
               setOpen(false)
             }}
             className={menuItemClassName}

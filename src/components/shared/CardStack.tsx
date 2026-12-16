@@ -10,6 +10,8 @@ interface CardStackProps<T> {
   getKey: (item: T, index: number) => string
   renderCard: (item: T, index: number, helpers: { resetToStart: () => void }) => React.ReactNode
   isDraggable?: (item: T, index: number) => boolean
+  initialIndex?: number
+  onIndexChange?: (index: number) => void
   statusLabel?: (currentIndex: number, total: number) => string
   renderEndAction?: (helpers: { resetToStart: () => void }) => React.ReactNode
   onComplete?: () => void
@@ -41,11 +43,13 @@ export function CardStack<T>({
   getKey,
   renderCard,
   isDraggable = () => true,
+  initialIndex = 0,
+  onIndexChange,
   statusLabel,
   renderEndAction,
   onComplete,
 }: CardStackProps<T>) {
-  const [rawIndex, setRawIndex] = useState(0)
+  const [rawIndex, setRawIndex] = useState(() => Math.max(0, initialIndex))
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [activeSwipeThreshold, setActiveSwipeThreshold] = useState(TOUCH_SWIPE_THRESHOLD)
   const [isDragging, setIsDragging] = useState(false)
@@ -94,6 +98,10 @@ export function CardStack<T>({
   const totalCards = items.length
   const currentIndex = Math.min(rawIndex, Math.max(0, totalCards - 1))
   const currentItem = items[currentIndex]
+
+  useEffect(() => {
+    onIndexChange?.(currentIndex)
+  }, [currentIndex, onIndexChange])
   const isLastCard = currentIndex >= totalCards - 1
   const canSwipeCurrent =
     Boolean(currentItem) &&

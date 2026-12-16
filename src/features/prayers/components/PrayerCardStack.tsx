@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Plus, RotateCcw } from 'lucide-react'
 import { CardStack } from '@/components/shared/CardStack'
@@ -8,6 +9,44 @@ import { PrayerActionMenu } from '@/features/prayers/components/PrayerActionMenu
 import type { PrayerItem } from '@/features/prayers/hooks/usePrayers'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
+
+const STACK_RETURN_TARGET_KEY = 'devo:prayer_stack_return_target'
+
+interface StackReturnTarget {
+  prayerId: string
+  index: number
+}
+
+function saveStackReturnTarget(prayerId: string, index: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(
+      STACK_RETURN_TARGET_KEY,
+      JSON.stringify({ prayerId, index } satisfies StackReturnTarget),
+    )
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readInitialStackIndex(prayers: PrayerItem[]): number {
+  if (typeof window === 'undefined' || prayers.length === 0) return 0
+  try {
+    const raw = window.sessionStorage.getItem(STACK_RETURN_TARGET_KEY)
+    if (!raw) return 0
+    const parsed = JSON.parse(raw) as Partial<StackReturnTarget>
+    if (typeof parsed.prayerId === 'string') {
+      const matchIndex = prayers.findIndex((p) => p.id === parsed.prayerId)
+      if (matchIndex !== -1) return matchIndex
+    }
+    if (typeof parsed.index === 'number' && Number.isInteger(parsed.index) && parsed.index >= 0) {
+      return Math.min(parsed.index, prayers.length)
+    }
+    return 0
+  } catch {
+    return 0
+  }
+}
 
 interface PrayerCardStackProps {
   prayers: PrayerItem[]
@@ -24,6 +63,19 @@ export function PrayerCardStack({
   onMovePrayer,
   onDeletePrayer,
 }: PrayerCardStackProps) {
+  const [initialIndex] = useState(() => readInitialStackIndex(prayers))
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.removeItem(STACK_RETURN_TARGET_KEY)
+      } catch {
+        // Ignore storage errors
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   const items: StackEntry[] = [
     ...prayers.map((prayer): StackEntry => ({ type: 'prayer', prayer })),
     { type: 'prompt' },
@@ -32,6 +84,7 @@ export function PrayerCardStack({
   return (
     <CardStack
       items={items}
+      initialIndex={initialIndex}
       getKey={(entry) => (entry.type === 'prayer' ? entry.prayer.id : 'add-prayer-prompt')}
       isDraggable={(entry) => entry.type === 'prayer'}
       statusLabel={(idx) =>
@@ -105,6 +158,7 @@ export function PrayerCardStack({
                 prayerId={prayer.id}
                 canMoveUp={index > 0}
                 canMoveDown={index < prayers.length - 1}
+                onEditClick={() => saveStackReturnTarget(prayer.id, index)}
                 onMoveUp={() => onMovePrayer(index, -1)}
                 onMoveDown={() => onMovePrayer(index, 1)}
                 onDelete={() => onDeletePrayer(prayer.id)}
