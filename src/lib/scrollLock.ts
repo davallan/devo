@@ -2,6 +2,11 @@ let lockCount = 0
 let prevHtmlOverflow = ''
 let prevBodyOverflow = ''
 
+/** Returns true when one or more overlays currently hold a body scroll lock. */
+export function isBodyScrollLocked(): boolean {
+  return lockCount > 0
+}
+
 /**
  * Reference-counted scroll lock on `<html>` and `<body>`.
  * Safe when multiple overlays (e.g., AmbientAudioOverlay and AdaptiveForm) overlap.

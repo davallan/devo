@@ -11,6 +11,7 @@ import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { hapticTap } from '@/lib/haptics'
+import { refreshPwaAndReload } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 export function SettingsPage() {
@@ -31,20 +32,7 @@ export function SettingsPage() {
   const handleResetPwaCache = async () => {
     hapticTap()
     setRefreshingPwa(true)
-    try {
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(registrations.map((reg) => reg.unregister()))
-      }
-      if ('caches' in window) {
-        const cacheNames = await window.caches.keys()
-        await Promise.all(cacheNames.map((name) => window.caches.delete(name)))
-      }
-    } catch (err) {
-      console.error('Failed to reset PWA cache:', err)
-    } finally {
-      window.location.reload()
-    }
+    await refreshPwaAndReload()
   }
 
   return (

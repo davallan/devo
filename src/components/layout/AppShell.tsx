@@ -4,6 +4,7 @@ import { AppHeader } from '@/components/layout/AppHeader'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { PullToUpdate } from '@/components/shared/PullToUpdate'
 import { usePreferences } from '@/contexts/preferences-context'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
@@ -46,6 +47,7 @@ export function AppShell() {
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
+      <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
       <AmbientGradientBackdrop variant="app" />
       {!isOnboardingRoute && (
         <div className={cn(isFormRoute && 'hidden sm:block')}>
