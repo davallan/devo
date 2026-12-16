@@ -171,6 +171,7 @@ const BACKGROUND_EFFECTS: ReadonlyArray<{
   { id: 'mesh', label: 'Flowing Mesh', description: 'Soft drifting color waves' },
   { id: 'smoke', label: 'Ambient Halo', description: 'Gentle glowing ring' },
   { id: 'rays', label: 'Sunbeams', description: 'Soft light from above' },
+  { id: 'random', label: 'Random', description: 'New animation each visit' },
   { id: 'none', label: 'Solid', description: 'Original solid background' },
 ]
 
@@ -204,6 +205,7 @@ export function BackgroundEffectSelector() {
                 }}
                 className={cn(
                   'flex flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer',
+                  id === 'none' && 'col-span-2',
                   selected
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',

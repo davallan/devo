@@ -47,7 +47,7 @@ function isColorTheme(val: unknown): val is ColorTheme {
 }
 
 function isBackgroundEffect(val: unknown): val is BackgroundEffect {
-  return val === 'mesh' || val === 'smoke' || val === 'rays' || val === 'none'
+  return val === 'mesh' || val === 'smoke' || val === 'rays' || val === 'random' || val === 'none'
 }
 
 function isBackgroundSpeed(val: unknown): val is BackgroundAnimationSpeed {

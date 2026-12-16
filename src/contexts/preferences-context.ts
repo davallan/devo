@@ -13,7 +13,7 @@ export type ReadingFontFamily =
   | 'dyslexic'
   | 'mono'
 export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
-export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'none'
+export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'random' | 'none'
 export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'
 export type PrayerViewMode = 'list' | 'stack'
 

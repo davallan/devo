@@ -25,6 +25,10 @@ const EFFECT_SPEED_MULTIPLIER = {
   rays: 2.2,
 } as const
 
+const RANDOM_EFFECT_POOL = ['mesh', 'smoke', 'rays'] as const
+const SESSION_RANDOM_EFFECT =
+  RANDOM_EFFECT_POOL[Math.floor(Math.random() * RANDOM_EFFECT_POOL.length)]
+
 const THEME_MESH_COLORS: Record<ColorTheme, { light: string[]; dark: string[] }> = {
   parchment: {
     light: ['#FAF8F5', '#F4EFE8', '#EBE2D5', '#DFD0BE'],
@@ -112,7 +116,9 @@ export function AmbientGradientBackdrop({
       ? isOverlay
         ? 'mesh'
         : 'none'
-      : readingSettings.backgroundEffect
+      : readingSettings.backgroundEffect === 'random'
+        ? SESSION_RANDOM_EFFECT
+        : readingSettings.backgroundEffect
 
   if (!webGlSupported || effect === 'none') return null
 
