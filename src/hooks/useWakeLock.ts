@@ -11,6 +11,7 @@ export function useWakeLock(enabled: boolean): void {
     }
 
     let cancelled = false
+    let isRequesting = false
     let sentinel: WakeLockSentinel | null = null
 
     const releaseWakeLock = async () => {
@@ -25,10 +26,13 @@ export function useWakeLock(enabled: boolean): void {
     }
 
     const requestWakeLock = async () => {
-      if (cancelled || document.visibilityState !== 'visible' || sentinel) return
+      if (cancelled || isRequesting || document.visibilityState !== 'visible' || sentinel) {
+        return
+      }
+      isRequesting = true
       try {
         const acquired = await navigator.wakeLock.request('screen')
-        if (cancelled) {
+        if (cancelled || document.visibilityState !== 'visible' || sentinel !== null) {
           await acquired.release().catch(() => undefined)
           return
         }
@@ -40,6 +44,8 @@ export function useWakeLock(enabled: boolean): void {
         })
       } catch {
         // Wake lock request can fail (e.g., low battery, unsupported context, permission denied)
+      } finally {
+        isRequesting = false
       }
     }
 

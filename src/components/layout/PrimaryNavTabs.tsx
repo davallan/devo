@@ -46,11 +46,12 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
           : 'hidden sm:flex',
         className,
       )}
-      renderOption={(option, { className: itemClassName, content }) =>
+      renderOption={(option, { isActive, className: itemClassName, content }) =>
         option.value === '/pray' ? (
           <Link
             key={option.value}
             to="/pray"
+            aria-current={isActive ? 'page' : undefined}
             onClick={() => hapticTap()}
             className={itemClassName}
           >
@@ -61,6 +62,7 @@ export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabs
             key={option.value}
             to={option.value}
             search={dateSearch}
+            aria-current={isActive ? 'page' : undefined}
             onClick={() => hapticTap()}
             className={itemClassName}
           >

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -35,8 +35,13 @@ export function HoldToDeleteButton({
   const rafRef = useRef<number | null>(null)
   const startTimeRef = useRef<number | null>(null)
   const completedRef = useRef(false)
+  const disabledRef = useRef(disabled)
 
-  const cancelHold = () => {
+  useEffect(() => {
+    disabledRef.current = disabled
+  }, [disabled])
+
+  const cancelHold = useCallback(() => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current)
       rafRef.current = null
@@ -45,7 +50,29 @@ export function HoldToDeleteButton({
     setHolding(false)
     setProgress(0)
     setAnchorPos(null)
-  }
+  }, [])
+
+  useEffect(() => {
+    if (disabled) {
+      const id = window.requestAnimationFrame(() => cancelHold())
+      return () => window.cancelAnimationFrame(id)
+    }
+  }, [disabled, cancelHold])
+
+  useEffect(() => {
+    if (!holding) return
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        cancelHold()
+      }
+    }
+    window.addEventListener('blur', cancelHold)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.removeEventListener('blur', cancelHold)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [holding, cancelHold])
 
   useEffect(() => {
     return () => {
@@ -73,7 +100,10 @@ export function HoldToDeleteButton({
     hapticTap()
 
     const tick = (now: number) => {
-      if (startTimeRef.current === null) return
+      if (startTimeRef.current === null || disabledRef.current) {
+        cancelHold()
+        return
+      }
       const elapsed = now - startTimeRef.current
       const nextProgress = Math.min(1, elapsed / durationMs)
       setProgress(nextProgress)
@@ -127,6 +157,7 @@ export function HoldToDeleteButton({
           cancelHold()
         }}
         onPointerCancel={cancelHold}
+        onLostPointerCapture={cancelHold}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault()

@@ -33,6 +33,13 @@ export function useVerseSelection({
   const [savingQuote, setSavingQuote] = useState(false)
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [prevPassageRef, setPrevPassageRef] = useState(passageRef)
+
+  if (prevPassageRef !== passageRef) {
+    setPrevPassageRef(passageRef)
+    setSelectionState(null)
+    setSaveError(null)
+  }
 
   const activeSelection =
     passageRef &&
@@ -114,7 +121,7 @@ export function useVerseSelection({
 
   const handlePassageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const container = passageContainerRef.current
-    if (!container || !passageRef) return
+    if (!container || !passageRef || savingQuote) return
     const extracted = extractVerseAtPoint(container, e.clientX, e.clientY, e.target)
     if (!extracted) return
     hapticTap()

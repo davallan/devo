@@ -1,10 +1,17 @@
+import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, PanelRightClose } from 'lucide-react'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+
+export interface MarginNotesEditorHandle {
+  getDraft: () => string
+  setExternalBody: (body: string) => void
+}
 
 interface MarginNotesPanelProps {
   passageKey: string
@@ -14,6 +21,7 @@ interface MarginNotesPanelProps {
   syncError: string | null
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
+  editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
   className?: string
 }
 
@@ -25,6 +33,7 @@ interface MarginNotesEditorProps {
   syncError: string | null
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
+  editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
   className?: string
 }
 
@@ -36,6 +45,7 @@ function MarginNotesEditor({
   syncError,
   onSave,
   onClose,
+  editorHandleRef,
   className,
 }: MarginNotesEditorProps) {
   const [draft, setDraft] = useState(remoteBody)
@@ -43,13 +53,44 @@ function MarginNotesEditor({
 
   const draftRef = useRef(draft)
   const dirtyRef = useRef(false)
+  const mountedRef = useRef(true)
+  const editVersionRef = useRef(0)
   const lastSavedRef = useRef(remoteBody)
   const debounceRef = useRef<number | null>(null)
   const onSaveRef = useRef(onSave)
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
     onSaveRef.current = onSave
   }, [onSave])
+
+  useEffect(() => {
+    if (!editorHandleRef) return
+    editorHandleRef.current = {
+      getDraft: () => draftRef.current,
+      setExternalBody: (nextBody: string) => {
+        if (debounceRef.current !== null) {
+          window.clearTimeout(debounceRef.current)
+          debounceRef.current = null
+        }
+        editVersionRef.current += 1
+        dirtyRef.current = false
+        lastSavedRef.current = nextBody.trim()
+        draftRef.current = nextBody
+        setDraft(nextBody)
+        setSaveState('saved')
+      },
+    }
+    return () => {
+      editorHandleRef.current = null
+    }
+  }, [editorHandleRef])
 
   // Sync external updates (initial Firestore load or appended verse quote) when not mid-edit
   useEffect(() => {
@@ -58,6 +99,7 @@ function MarginNotesEditor({
     if (dirtyRef.current) return
     draftRef.current = remoteBody
     const id = window.requestAnimationFrame(() => {
+      if (dirtyRef.current) return
       setDraft(remoteBody)
     })
     return () => window.cancelAnimationFrame(id)
@@ -72,24 +114,29 @@ function MarginNotesEditor({
       }
       if (dirtyRef.current) {
         dirtyRef.current = false
-        void onSaveRef.current(passageKey, draftRef.current)
+        void onSaveRef.current(passageKey, draftRef.current).catch((err) => {
+          console.error('Failed to flush margin note:', err)
+        })
       }
     }
   }, [passageKey])
 
-  const persistDraft = async (nextBody: string) => {
+  const persistDraft = async (nextBody: string, version: number) => {
     setSaveState('saving')
     try {
       await onSaveRef.current(passageKey, nextBody)
+      if (!mountedRef.current || editVersionRef.current !== version) return
       lastSavedRef.current = nextBody.trim()
       dirtyRef.current = false
       setSaveState('saved')
     } catch {
+      if (!mountedRef.current || editVersionRef.current !== version) return
       setSaveState('error')
     }
   }
 
   const handleChange = (nextBody: string) => {
+    const version = ++editVersionRef.current
     draftRef.current = nextBody
     dirtyRef.current = true
     setDraft(nextBody)
@@ -100,7 +147,7 @@ function MarginNotesEditor({
     }
     debounceRef.current = window.setTimeout(() => {
       debounceRef.current = null
-      void persistDraft(nextBody)
+      void persistDraft(nextBody, version)
     }, 600)
   }
 
@@ -150,13 +197,19 @@ function MarginNotesEditor({
           </div>
         </div>
 
-        <MarkdownEditor
-          value={draft}
-          onChange={handleChange}
-          fillHeight
-          placeholder={`Write margin notes for ${passageTitle}…`}
-          className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
-        />
+        {loading ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <LoadingSpinner label="Loading margin notes…" className="py-10" />
+          </div>
+        ) : (
+          <MarkdownEditor
+            value={draft}
+            onChange={handleChange}
+            fillHeight
+            placeholder={`Write margin notes for ${passageTitle}…`}
+            className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
+          />
+        )}
       </CardContent>
     </Card>
   )

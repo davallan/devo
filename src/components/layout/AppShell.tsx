@@ -26,7 +26,12 @@ export function AppShell() {
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
   const hideFloatingNav = isFormRoute || isOnboardingRoute || isBibleRoute || isSettingsRoute
   const needsOnboardingRedirect =
-    preferencesLoaded && !onboardingCompleted && !isOnboardingRoute && pathname !== '/copyright'
+    preferencesLoaded &&
+    !onboardingCompleted &&
+    !isOnboardingRoute &&
+    pathname !== '/copyright' &&
+    pathname !== '/privacy' &&
+    pathname !== '/terms'
 
   useEffect(() => {
     if (needsOnboardingRedirect) {

@@ -31,6 +31,7 @@ import {
 import {
   $createParagraphNode,
   $getSelection,
+  $isElementNode,
   $isLineBreakNode,
   $isParagraphNode,
   $isRangeSelection,
@@ -52,6 +53,17 @@ function findQuoteParent(node: LexicalNode | null): QuoteNode | null {
   return null
 }
 
+function getEnclosingQuoteBlock(node: LexicalNode): LexicalNode | null {
+  let current: LexicalNode | null = node
+  while (current) {
+    if ($isParagraphNode(current) && findQuoteParent(current.getParent()) !== null) {
+      return current
+    }
+    current = current.getParent()
+  }
+  return node.getTopLevelElement()
+}
+
 function isAtStartOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: QuoteNode): boolean {
   if (offset !== 0) return false
   let current: LexicalNode | null = anchorNode
@@ -65,7 +77,7 @@ function isAtStartOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: Qu
 function isAtEndOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: QuoteNode): boolean {
   if ($isTextNode(anchorNode)) {
     if (offset < anchorNode.getTextContentSize()) return false
-  } else if ($isParagraphNode(anchorNode) || $isQuoteNode(anchorNode)) {
+  } else if ($isElementNode(anchorNode)) {
     if (offset < anchorNode.getChildrenSize()) return false
   }
 
@@ -110,9 +122,20 @@ const quoteBreakoutPlugin = realmPlugin({
           }
           if ($isParagraphNode(parentParagraph) && parentParagraph.getTextContent().trim() === '') {
             event?.preventDefault()
+            const followingSiblings = parentParagraph.getNextSiblings()
             parentParagraph.remove()
             const paragraph = $createParagraphNode()
             quoteNode.insertAfter(paragraph)
+            if (followingSiblings.length > 0) {
+              const trailingQuote = $createQuoteNode()
+              for (const sibling of followingSiblings) {
+                trailingQuote.append(sibling)
+              }
+              paragraph.insertAfter(trailingQuote)
+            }
+            if (quoteNode.getChildrenSize() === 0) {
+              quoteNode.remove()
+            }
             paragraph.select()
             return true
           }
@@ -131,6 +154,11 @@ const quoteBreakoutPlugin = realmPlugin({
             const lastChild = quoteNode.getLastChild()
             if ($isLineBreakNode(lastChild)) {
               lastChild.remove()
+            } else if ($isParagraphNode(lastChild)) {
+              const nestedLast = lastChild.getLastChild()
+              if ($isLineBreakNode(nestedLast)) {
+                nestedLast.remove()
+              }
             }
             const paragraph = $createParagraphNode()
             quoteNode.insertAfter(paragraph)
@@ -197,7 +225,7 @@ function ToolbarIconButton({ active, label, onClick, children }: ToolbarIconButt
   )
 }
 
-function EditorToolbar() {
+function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
   const activeEditor = useCellValue(activeEditor$)
   const currentBlockType = useCellValue(currentBlockType$)
   const convertSelectionToNode = usePublisher(convertSelectionToNode$)
@@ -231,13 +259,16 @@ function EditorToolbar() {
           if (p && $isParagraphNode(p)) selectedParagraphs.add(p)
         } else {
           const isBackward = selection.isBackward()
+          const startPoint = isBackward ? selection.focus : selection.anchor
           const endPoint = isBackward ? selection.anchor : selection.focus
-          const endBlock = endPoint.getNode().getTopLevelElement()
-          const skipEndBlock = endPoint.offset === 0 && endBlock !== null
+          const startBlock = getEnclosingQuoteBlock(startPoint.getNode())
+          const endBlock = getEnclosingQuoteBlock(endPoint.getNode())
+          const skipEndBlock =
+            endPoint.offset === 0 && endBlock !== null && endBlock !== startBlock
 
           for (const node of selection.getNodes()) {
-            const topLevel = node.getTopLevelElement()
-            if (skipEndBlock && topLevel === endBlock && node !== endPoint.getNode()) {
+            const nodeBlock = getEnclosingQuoteBlock(node)
+            if (skipEndBlock && nodeBlock === endBlock) {
               continue
             }
             const quote = findQuoteParent(node)
@@ -284,6 +315,11 @@ function EditorToolbar() {
               }
               quote.remove()
             }
+          } else if (children.some((child) => $isElementNode(child) && !child.isInline())) {
+            for (const child of children) {
+              quote.insertBefore(child)
+            }
+            quote.remove()
           } else {
             quote.replace($createParagraphNode(), true)
           }
@@ -328,6 +364,17 @@ function EditorToolbar() {
           quote.append(paragraph)
         } else if ($isParagraphNode(block)) {
           quote.append(block)
+        } else if ($isElementNode(block) && block.getType() === 'list') {
+          for (const item of block.getChildren()) {
+            if ($isElementNode(item)) {
+              const paragraph = $createParagraphNode()
+              for (const child of item.getChildren()) {
+                paragraph.append(child)
+              }
+              quote.append(paragraph)
+            }
+          }
+          block.remove()
         } else {
           const paragraph = $createParagraphNode()
           block.replace(paragraph, true)
@@ -388,13 +435,15 @@ function EditorToolbar() {
         <List className="h-3.5 w-3.5" />
       </ToolbarIconButton>
 
-      <ToolbarIconButton
-        active={isQuote}
-        label="Quote"
-        onClick={handleToggleQuote}
-      >
-        <Quote className="h-3.5 w-3.5" />
-      </ToolbarIconButton>
+      {allowQuote && (
+        <ToolbarIconButton
+          active={isQuote}
+          label="Quote"
+          onClick={handleToggleQuote}
+        >
+          <Quote className="h-3.5 w-3.5" />
+        </ToolbarIconButton>
+      )}
     </div>
   )
 }
@@ -407,6 +456,7 @@ function EditorToolbar() {
 export function MarkdownEditor({
   value,
   onChange,
+  variant = 'rich',
   placeholder,
   autoFocus = false,
   fillHeight = false,
@@ -427,18 +477,17 @@ export function MarkdownEditor({
 
   const plugins = useMemo(
     () => [
-      quotePlugin(),
-      quoteBreakoutPlugin(),
+      ...(variant === 'rich' ? [quotePlugin(), quoteBreakoutPlugin()] : []),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3] }),
       listsPlugin(),
       markdownShortcutPlugin(),
       toolbarPlugin({
         toolbarPosition: 'bottom',
         toolbarClassName: 'devo-mdx-toolbar',
-        toolbarContents: () => <EditorToolbar />,
+        toolbarContents: () => <EditorToolbar allowQuote={variant === 'rich'} />,
       }),
     ],
-    [],
+    [variant],
   )
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {

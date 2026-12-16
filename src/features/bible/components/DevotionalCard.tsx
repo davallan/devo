@@ -115,6 +115,7 @@ export function DevotionalCard({
             </div>
 
             <div
+              key={`${dateKey}-${timeOfDay}`}
               ref={passageContainerRef}
               onMouseMove={onMouseMove}
               onMouseLeave={onMouseLeave}

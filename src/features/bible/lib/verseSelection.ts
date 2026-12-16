@@ -229,9 +229,15 @@ export function extractVerseAtPoint(
   if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle')) return null
 
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
+  const hitElement =
+    (targetNode instanceof Element ? targetNode : targetNode.parentElement)?.closest<HTMLElement>(
+      SEGMENT_SELECTOR,
+    ) ?? targetEl.closest<HTMLElement>(SEGMENT_SELECTOR)
   const segments = collectVerseSegments(container, { targetNode, rawTarget })
 
-  const hit = segments.find((s) => s.matched)
+  const hit =
+    (hitElement ? segments.find((s) => s.elements.includes(hitElement)) : undefined) ??
+    segments.find((s) => s.matched)
   if (!hit) return null
 
   const cleanText = hit.chunks.join('').replace(/\s+/g, ' ').trim()

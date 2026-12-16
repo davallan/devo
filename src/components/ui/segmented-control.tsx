@@ -65,10 +65,11 @@ export function SegmentedControl<T extends string | number>({
     if (!containerEl) return
 
     const measure = (animateOnChange: boolean) => {
-      const activeEl =
-        activeIndex >= 0
-          ? (containerEl.children.item(activeIndex + 1) as HTMLElement | null)
-          : null
+      if (activeIndex < 0) {
+        setIndicator(null)
+        return
+      }
+      const activeEl = containerEl.children.item(activeIndex + 1) as HTMLElement | null
       if (!activeEl || activeEl.offsetWidth === 0) return
       const nextLeft = activeEl.offsetLeft
       const nextWidth = activeEl.offsetWidth

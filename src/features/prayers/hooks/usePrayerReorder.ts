@@ -13,9 +13,12 @@ export function usePrayerReorder(
   const dragStateRef = useRef<{ id: string; pointerId: number } | null>(null)
 
   const displayed = draftOrder
-    ? draftOrder
-        .map((id) => prayers.find((p) => p.id === id))
-        .filter((p): p is PrayerItem => Boolean(p))
+    ? [
+        ...draftOrder
+          .map((id) => prayers.find((p) => p.id === id))
+          .filter((p): p is PrayerItem => Boolean(p)),
+        ...prayers.filter((p) => !draftOrder.includes(p.id)),
+      ]
     : prayers
 
   const setRowRef = (id: string, el: HTMLDivElement | null) => {
@@ -32,6 +35,8 @@ export function usePrayerReorder(
   }
 
   const handleDragHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string) => {
+    if (!e.isPrimary) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
     hapticTap()
@@ -114,10 +119,16 @@ export function usePrayerReorder(
     if (nextIndex < 0 || nextIndex >= prayers.length) return
     e.preventDefault()
 
+    const button = e.currentTarget
     const next = prayers.map((p) => p.id)
     const [moved] = next.splice(currentIndex, 1)
     next.splice(nextIndex, 0, moved)
     commitOrder(next)
+    window.requestAnimationFrame(() => {
+      if (button.isConnected) {
+        button.focus()
+      }
+    })
   }
 
   return {

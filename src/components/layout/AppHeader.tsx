@@ -128,7 +128,7 @@ export function AppHeader() {
   useEffect(() => {
     if (!menuOpen && !progressOpen) return
 
-    const handleDocumentClick = (e: MouseEvent) => {
+    const handleDocumentPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return
       if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
         setMenuOpen(false)
@@ -152,10 +152,10 @@ export function AppHeader() {
       }
     }
 
-    document.addEventListener('click', handleDocumentClick, true)
+    document.addEventListener('pointerdown', handleDocumentPointerDown, true)
     window.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.removeEventListener('click', handleDocumentClick, true)
+      document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [menuOpen, progressOpen])
@@ -168,7 +168,7 @@ export function AppHeader() {
   }).join(', ')
 
   return (
-    <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-md pt-safe">
+    <header className="relative z-40 bg-background/85 backdrop-blur-md pt-safe">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link
           to="/read"

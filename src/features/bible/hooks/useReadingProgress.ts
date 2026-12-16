@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
 import { db } from '@/lib/firebase'
+import { awaitFirestoreWrite } from '@/lib/firestore'
 
 const LOCAL_PROGRESS_PREFIX = 'devo:reading_progress:'
 
@@ -67,14 +68,19 @@ export function useReadingProgress(dateKey: string) {
   )
 
   const completedIdsRef = useRef(completedIds)
+  const activeScopeKeyRef = useRef(scopeKey)
   useEffect(() => {
     completedIdsRef.current = completedIds
   }, [completedIds])
+  useEffect(() => {
+    activeScopeKeyRef.current = scopeKey
+  }, [scopeKey])
 
   const togglePassage = useCallback(
     async (passageId: string) => {
       const previous = completedIdsRef.current
-      const next = previous.includes(passageId)
+      const wasCompleted = previous.includes(passageId)
+      const next = wasCompleted
         ? previous.filter((id) => id !== passageId)
         : [...previous, passageId]
 
@@ -89,18 +95,27 @@ export function useReadingProgress(dateKey: string) {
       if (!db || !user) return
 
       try {
-        await setDoc(
-          doc(db, 'users', user.uid, 'readingProgress', dateKey),
-          {
-            completedPassages: next,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true },
+        await awaitFirestoreWrite(
+          setDoc(
+            doc(db, 'users', user.uid, 'readingProgress', dateKey),
+            {
+              completedPassages: wasCompleted ? arrayRemove(passageId) : arrayUnion(passageId),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          ),
         )
       } catch (err) {
         console.error('Failed to persist reading progress:', err)
-        completedIdsRef.current = previous
-        setProgressState({ scopeKey, ids: previous })
+        if (activeScopeKeyRef.current === scopeKey) {
+          const rolledBack = wasCompleted
+            ? completedIdsRef.current.includes(passageId)
+              ? completedIdsRef.current
+              : [...completedIdsRef.current, passageId]
+            : completedIdsRef.current.filter((id) => id !== passageId)
+          completedIdsRef.current = rolledBack
+          setProgressState({ scopeKey, ids: rolledBack })
+        }
       }
     },
     [dateKey, isLocalOnly, scopeKey, user],

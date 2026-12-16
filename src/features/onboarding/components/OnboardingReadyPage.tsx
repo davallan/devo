@@ -76,7 +76,7 @@ export function OnboardingReadyPage() {
           variant="outline"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/audio' })
+            void navigate({ to: '/onboarding/audio', replace: true })
           }}
         >
           <ArrowLeft className="h-4 w-4" />

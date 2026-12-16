@@ -68,6 +68,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const ambientActiveRef = useRef(ambientActive)
   const ambientDismissedRef = useRef(ambientDismissed)
   const ambientAdvanceHandlerRef = useRef<((endedPassageKey: string) => boolean) | null>(null)
+  const durationRef = useRef(duration)
 
   useEffect(() => {
     ambientActiveRef.current = ambientActive
@@ -76,6 +77,10 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     ambientDismissedRef.current = ambientDismissed
   }, [ambientDismissed])
+
+  useEffect(() => {
+    durationRef.current = duration
+  }, [duration])
 
   const activeTrack = tracks[activeTrackIndex] ?? null
   const activeReader = activeTrack
@@ -126,6 +131,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   }, [])
 
   const dismissAmbient = useCallback(() => {
+    setPendingAutoplayKey(null)
     setAmbientActive(false)
     setAmbientDismissed(true)
   }, [])
@@ -207,11 +213,19 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       setPendingAutoplayKey(null)
       setAmbientDismissed(false)
       const nextTracks = buildTracks(passage)
-      if (nextTracks.length === 0) return
+      if (nextTracks.length === 0) {
+        setIsPlaying(false)
+        setIsLoading(false)
+        return
+      }
       const firstTrack = nextTracks[0]
       const reader = resolveReaderForChapter(firstTrack.audioLinks, preferredReader)
       const url = reader ? firstTrack.audioLinks[reader] : null
-      if (!url) return
+      if (!url) {
+        setIsPlaying(false)
+        setIsLoading(false)
+        return
+      }
 
       setPassageKey(nextKey)
       setTracks(nextTracks)
@@ -231,6 +245,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
         startPassage(cachedPassage, nextKey)
         return
       }
+      setIsPlaying(false)
+      setIsLoading(true)
       setPendingAutoplayKey(nextKey)
     },
     [startPassage],
@@ -251,12 +267,14 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       playUrl(activeUrl)
     } else {
       playRequestIdRef.current += 1
+      setPendingAutoplayKey(null)
       audio.pause()
     }
   }, [activeUrl, playUrl])
 
   const pause = useCallback(() => {
     playRequestIdRef.current += 1
+    setPendingAutoplayKey(null)
     audioRef.current?.pause()
   }, [])
 
@@ -270,6 +288,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       audio.load()
     }
     setPendingAutoplayKey(null)
+    setAmbientActive(false)
+    setAmbientDismissed(false)
     setIsOpen(false)
     setIsPlaying(false)
     setIsLoading(false)
@@ -318,17 +338,16 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     }
   }, [activeTrackIndex, tracks.length, selectTrack, isPlaying])
 
-  const seek = useCallback(
-    (seconds: number) => {
-      const audio = audioRef.current
-      if (!audio) return
-      const maxTime = Number.isFinite(audio.duration) ? audio.duration : duration
-      const clamped = Math.max(0, Math.min(seconds, maxTime || seconds))
-      audio.currentTime = clamped
-      setCurrentTime(clamped)
-    },
-    [duration],
-  )
+  const seek = useCallback((seconds: number) => {
+    const audio = audioRef.current
+    if (!audio) return
+    playRequestIdRef.current += 1
+    const maxTime =
+      Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durationRef.current
+    const clamped = Math.max(0, Math.min(seconds, maxTime || seconds))
+    audio.currentTime = clamped
+    setCurrentTime(clamped)
+  }, [])
 
   const skipBy = useCallback(
     (deltaSeconds: number) => {
@@ -343,6 +362,27 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     if (!activeUrl) return
     playUrl(activeUrl)
   }, [activeUrl, playUrl])
+
+  const playUrlRef = useRef(playUrl)
+  const pauseRef = useRef(pause)
+  const skipByRef = useRef(skipBy)
+  const selectTrackRef = useRef(selectTrack)
+
+  useEffect(() => {
+    playUrlRef.current = playUrl
+  }, [playUrl])
+
+  useEffect(() => {
+    pauseRef.current = pause
+  }, [pause])
+
+  useEffect(() => {
+    skipByRef.current = skipBy
+  }, [skipBy])
+
+  useEffect(() => {
+    selectTrackRef.current = selectTrack
+  }, [selectTrack])
 
   // Attach MediaSession metadata and lock-screen action handlers when active
   useEffect(() => {
@@ -363,25 +403,26 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
         album: 'Devo',
       })
     }
-    ms.playbackState = isPlaying ? 'playing' : 'paused'
 
     setMediaSessionAction(ms, 'play', () => {
-      if (activeUrl) playUrl(activeUrl)
+      if (activeUrl) playUrlRef.current(activeUrl)
     })
     setMediaSessionAction(ms, 'pause', () => {
-      audioRef.current?.pause()
+      pauseRef.current()
     })
-    setMediaSessionAction(ms, 'seekbackward', () => skipBy(-15))
-    setMediaSessionAction(ms, 'seekforward', () => skipBy(15))
+    setMediaSessionAction(ms, 'seekbackward', () => skipByRef.current(-15))
+    setMediaSessionAction(ms, 'seekforward', () => skipByRef.current(15))
     setMediaSessionAction(
       ms,
       'previoustrack',
-      activeTrackIndex > 0 ? () => selectTrack(activeTrackIndex - 1, true) : null,
+      activeTrackIndex > 0 ? () => selectTrackRef.current(activeTrackIndex - 1, true) : null,
     )
     setMediaSessionAction(
       ms,
       'nexttrack',
-      activeTrackIndex < tracks.length - 1 ? () => selectTrack(activeTrackIndex + 1, true) : null,
+      activeTrackIndex < tracks.length - 1
+        ? () => selectTrackRef.current(activeTrackIndex + 1, true)
+        : null,
     )
 
     return () => {
@@ -394,18 +435,16 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       ms.metadata = null
       ms.playbackState = 'none'
     }
-  }, [
-    isOpen,
-    isPlaying,
-    activeTrack,
-    activeReader,
-    activeUrl,
-    activeTrackIndex,
-    tracks.length,
-    playUrl,
-    skipBy,
-    selectTrack,
-  ])
+  }, [isOpen, activeTrack, activeReader, activeUrl, activeTrackIndex, tracks.length])
+
+  // Keep MediaSession playbackState synced without tearing down metadata or handlers
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return
+    }
+    const ms = navigator.mediaSession
+    ms.playbackState = isOpen && activeTrack ? (isPlaying ? 'playing' : 'paused') : 'none'
+  }, [isOpen, activeTrack, isPlaying])
 
   const controlsValue = useMemo(
     () => ({
@@ -531,18 +570,22 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                   return
                 }
                 setIsPlaying(false)
+                setIsLoading(false)
                 return
               }
 
               const book = getBibleBook(activeTrack.bookId)
               if (book && activeTrack.chapterNumber < book.chapters) {
+                const requestId = ++playRequestIdRef.current
                 const nextChapter = activeTrack.chapterNumber + 1
                 const nextRef = `${book.name} ${nextChapter}`
                 const nextKey = `bible:${book.bookId}:${nextChapter}`
+                setIsLoading(true)
                 void fetchBsbPassage(nextRef, [
                   { book: book.name, bookId: book.bookId, chapter: nextChapter },
                 ])
                   .then((nextPassage) => {
+                    if (requestId !== playRequestIdRef.current) return
                     const nextTracks = buildTracks(nextPassage)
                     const firstTrack = nextTracks[0]
                     const reader = firstTrack
@@ -550,6 +593,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                       : null
                     const url = reader && firstTrack ? firstTrack.audioLinks[reader] : null
                     if (!url || !ambientActiveRef.current || ambientDismissedRef.current) {
+                      setIsLoading(false)
                       setIsPlaying(false)
                       return
                     }
@@ -560,7 +604,10 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                     setDuration(0)
                     setError(null)
                     playUrl(url, true)
-                    if (window.location.pathname === '/bible') {
+                    if (
+                      window.location.pathname === '/bible' ||
+                      window.location.pathname === '/bible/'
+                    ) {
                       void navigate({
                         to: '/bible',
                         search: { book: book.bookId, chapter: nextChapter },
@@ -569,6 +616,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                     }
                   })
                   .catch(() => {
+                    if (requestId !== playRequestIdRef.current) return
+                    setIsLoading(false)
                     setIsPlaying(false)
                   })
                 return

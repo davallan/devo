@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   collection,
   deleteDoc,
@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
 import { db } from '@/lib/firebase'
-import { toMillis } from '@/lib/firestore'
+import { awaitFirestoreWrite, toMillis } from '@/lib/firestore'
 
 interface ReflectionEntry {
   dateKey: string
@@ -77,6 +77,13 @@ export function useReflections(dateKey: string) {
     entries: Record<string, ReflectionEntry>
     error: string | null
   } | null>(null)
+  const activeUidRef = useRef(user?.uid ?? null)
+  const snapshotVersionRef = useRef(0)
+  const dateVersionRef = useRef<Record<string, number>>({})
+
+  useEffect(() => {
+    activeUidRef.current = user?.uid ?? null
+  }, [user])
 
   useEffect(() => {
     if (!db || !user) return
@@ -87,6 +94,7 @@ export function useReflections(dateKey: string) {
     const unsub = onSnapshot(
       q,
       (snapshot) => {
+        snapshotVersionRef.current += 1
         const next: Record<string, ReflectionEntry> = {}
         for (const d of snapshot.docs) {
           const data = d.data()
@@ -129,22 +137,46 @@ export function useReflections(dateKey: string) {
     .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
 
   const deleteReflection = async (targetDateKey: string) => {
-    const previousEntries = entriesByDate
-    const next = { ...previousEntries }
-    delete next[targetDateKey]
-
     if (isLocalOnly) {
-      setLocalEntries(next)
-      saveLocalReflections(next)
+      setLocalEntries((prev) => {
+        const next = { ...prev }
+        delete next[targetDateKey]
+        saveLocalReflections(next)
+        return next
+      })
       return
     }
     if (!db || !user) return
 
-    setRemoteState({ uid: user.uid, entries: next, error: null })
+    const uid = user.uid
+    const previousEntry = entriesByDate[targetDateKey]
+    const snapVer = snapshotVersionRef.current
+    const dateVer = (dateVersionRef.current[targetDateKey] ?? 0) + 1
+    dateVersionRef.current[targetDateKey] = dateVer
+
+    setRemoteState((prev) => {
+      const base = prev?.uid === uid ? prev.entries : entriesByDate
+      const next = { ...base }
+      delete next[targetDateKey]
+      return { uid, entries: next, error: null }
+    })
+
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'reflections', targetDateKey))
+      await awaitFirestoreWrite(deleteDoc(doc(db, 'users', uid, 'reflections', targetDateKey)))
     } catch (err) {
-      setRemoteState({ uid: user.uid, entries: previousEntries, error: null })
+      if (
+        activeUidRef.current === uid &&
+        snapshotVersionRef.current === snapVer &&
+        dateVersionRef.current[targetDateKey] === dateVer
+      ) {
+        setRemoteState((prev) => {
+          if (!prev || prev.uid !== uid) return prev
+          const restored = { ...prev.entries }
+          if (previousEntry) restored[targetDateKey] = previousEntry
+          else delete restored[targetDateKey]
+          return { uid, entries: restored, error: null }
+        })
+      }
       throw err
     }
   }
@@ -158,38 +190,65 @@ export function useReflections(dateKey: string) {
       return
     }
 
-    const previousEntries = entriesByDate
-    const next = {
-      ...previousEntries,
-      [targetDateKey]: {
-        dateKey: targetDateKey,
-        title: cleanTitle,
-        body: cleanBody,
-        updatedAt: Date.now(),
-      },
+    const nextEntry: ReflectionEntry = {
+      dateKey: targetDateKey,
+      title: cleanTitle,
+      body: cleanBody,
+      updatedAt: Date.now(),
     }
 
     if (isLocalOnly) {
-      setLocalEntries(next)
-      saveLocalReflections(next)
+      setLocalEntries((prev) => {
+        const next = { ...prev, [targetDateKey]: nextEntry }
+        saveLocalReflections(next)
+        return next
+      })
       return
     }
     if (!db || !user) return
 
-    setRemoteState({ uid: user.uid, entries: next, error: null })
+    const uid = user.uid
+    const previousEntry = entriesByDate[targetDateKey]
+    const snapVer = snapshotVersionRef.current
+    const dateVer = (dateVersionRef.current[targetDateKey] ?? 0) + 1
+    dateVersionRef.current[targetDateKey] = dateVer
+
+    setRemoteState((prev) => {
+      const base = prev?.uid === uid ? prev.entries : entriesByDate
+      return {
+        uid,
+        entries: { ...base, [targetDateKey]: nextEntry },
+        error: null,
+      }
+    })
+
     try {
-      await setDoc(
-        doc(db, 'users', user.uid, 'reflections', targetDateKey),
-        {
-          dateKey: targetDateKey,
-          title: cleanTitle,
-          body: cleanBody,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
+      await awaitFirestoreWrite(
+        setDoc(
+          doc(db, 'users', uid, 'reflections', targetDateKey),
+          {
+            dateKey: targetDateKey,
+            title: cleanTitle,
+            body: cleanBody,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        ),
       )
     } catch (err) {
-      setRemoteState({ uid: user.uid, entries: previousEntries, error: null })
+      if (
+        activeUidRef.current === uid &&
+        snapshotVersionRef.current === snapVer &&
+        dateVersionRef.current[targetDateKey] === dateVer
+      ) {
+        setRemoteState((prev) => {
+          if (!prev || prev.uid !== uid) return prev
+          const restored = { ...prev.entries }
+          if (previousEntry) restored[targetDateKey] = previousEntry
+          else delete restored[targetDateKey]
+          return { uid, entries: restored, error: null }
+        })
+      }
       throw err
     }
   }

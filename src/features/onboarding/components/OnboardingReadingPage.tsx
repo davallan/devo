@@ -39,7 +39,7 @@ export function OnboardingReadingPage() {
           variant="outline"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/plan' })
+            void navigate({ to: '/onboarding/plan', replace: true })
           }}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -50,7 +50,7 @@ export function OnboardingReadingPage() {
           type="button"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/audio' })
+            void navigate({ to: '/onboarding/audio', replace: true })
           }}
         >
           Continue

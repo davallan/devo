@@ -13,45 +13,63 @@ const BottomDrawerContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     showClose?: boolean
   }
->(({ className, children, showClose = false, style, ...props }, ref) => {
+>(({
+  className,
+  children,
+  showClose = false,
+  style,
+  onOpenAutoFocus,
+  onTouchStart,
+  onTouchMove,
+  onTouchEnd,
+  onTouchCancel,
+  ...props
+}, ref) => {
   const closeBtnRef = React.useRef<HTMLButtonElement | null>(null)
   const dragStartRef = React.useRef<{ y: number; time: number } | null>(null)
+  const dragYRef = React.useRef(0)
   const [dragY, setDragY] = React.useState(0)
   const [isDragging, setIsDragging] = React.useState(false)
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return
+    onTouchStart?.(e)
+    if (e.defaultPrevented || e.touches.length !== 1) return
     dragStartRef.current = { y: e.touches[0].clientY, time: Date.now() }
+    dragYRef.current = 0
     setIsDragging(true)
   }
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    onTouchMove?.(e)
     const start = dragStartRef.current
     if (!start || e.touches.length !== 1) return
     const delta = e.touches[0].clientY - start.y
-    if (delta > 0) {
-      setDragY(delta)
-    } else {
-      // Subtle resistance when pulling slightly upward
-      setDragY(delta * 0.15)
+    const nextDragY = delta > 0 ? delta : delta * 0.15
+    dragYRef.current = nextDragY
+    setDragY(nextDragY)
+  }
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    onTouchEnd?.(e)
+    const start = dragStartRef.current
+    const finalDragY = dragYRef.current
+    dragStartRef.current = null
+    dragYRef.current = 0
+    setIsDragging(false)
+    setDragY(0)
+    if (!start) return
+    const elapsed = Math.max(1, Date.now() - start.time)
+    const velocity = finalDragY / elapsed
+    if (finalDragY > 72 || (finalDragY > 24 && velocity > 0.45)) {
+      closeBtnRef.current?.click()
     }
   }
 
-  const handleTouchEnd = () => {
-    const start = dragStartRef.current
+  const handleTouchCancel = (e: React.TouchEvent<HTMLDivElement>) => {
+    onTouchCancel?.(e)
     dragStartRef.current = null
+    dragYRef.current = 0
     setIsDragging(false)
-    if (!start) {
-      setDragY(0)
-      return
-    }
-    const elapsed = Math.max(1, Date.now() - start.time)
-    const velocity = dragY / elapsed
-    if (dragY > 72 || (dragY > 24 && velocity > 0.45)) {
-      setDragY(0)
-      closeBtnRef.current?.click()
-      return
-    }
     setDragY(0)
   }
 
@@ -60,13 +78,14 @@ const BottomDrawerContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         onOpenAutoFocus={(e) => {
+          onOpenAutoFocus?.(e)
           // Keep focus/scroll position in the passage when selecting verses or sentences
           e.preventDefault()
         }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         style={{
           ...style,
           transform: dragY !== 0 ? `translateY(${dragY}px)` : undefined,

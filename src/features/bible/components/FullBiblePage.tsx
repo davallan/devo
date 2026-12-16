@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
+import { MarginNotesPanel, type MarginNotesEditorHandle } from '@/features/bible/components/MarginNotesPanel'
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
@@ -34,11 +34,26 @@ import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
-import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
+const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
+
+function useIsMobileDrawer(): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(MOBILE_DRAWER_QUERY).matches : false,
+  )
+
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_DRAWER_QUERY)
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  return matches
+}
 
 function loadDesktopNotesOpen(): boolean {
   if (typeof window === 'undefined') return false
@@ -54,14 +69,24 @@ export function FullBiblePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
-  const { isOpen: isAudioOpen, requestAutoplayForPassage } = usePassageAudio()
+  const {
+    isOpen: isAudioOpen,
+    passageKey: audioPassageKey,
+    isPlaying: isAudioPlaying,
+    requestAutoplayForPassage,
+  } = usePassageAudio()
   const { activeDateKey } = useActiveDate()
-  const { currentEntry: activeReflection, saveReflection } = useReflections(activeDateKey)
+  const {
+    currentEntry: activeReflection,
+    loading: loadingReflection,
+    saveReflection,
+  } = useReflections(activeDateKey)
 
   const searchBook = getBibleBook(search.book)
   const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
   const chapter = clampChapter(book, searchBook ? search.chapter : biblePosition.chapter)
   const marginPassageKey = `${book.bookId}:${chapter}`
+  const currentAudioKey = `bible:${book.bookId}:${chapter}`
 
   const {
     noteBody,
@@ -70,7 +95,8 @@ export function FullBiblePage() {
     saveMarginNote,
   } = useMarginNotes(marginPassageKey)
 
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobileDrawer()
+  const marginEditorHandleRef = useRef<MarginNotesEditorHandle | null>(null)
   const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(loadDesktopNotesOpen)
   const [mobileNotesOpen, setMobileNotesOpen] = useState(false)
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
@@ -113,6 +139,13 @@ export function FullBiblePage() {
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!isMobile || mobileNotesOpen || e.touches.length !== 1) {
+      touchStartRef.current = null
+      return
+    }
+    if (
+      e.target instanceof Element &&
+      e.target.closest('input, textarea, select, [role="slider"], [contenteditable="true"]')
+    ) {
       touchStartRef.current = null
       return
     }
@@ -232,14 +265,21 @@ export function FullBiblePage() {
   } = useVerseSelection({
     passageRef: `${book.name} ${chapter}`,
     onAddQuote: async (quote) => {
+      if (loadingReflection) {
+        throw new Error('Reflections are still loading. Please try again.')
+      }
       const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveReflection(activeDateKey, activeReflection?.title ?? '', nextBody)
     },
     onAddToMarginNote: async (quote) => {
-      const existing = noteBody.trim()
+      if (loadingMarginNote) {
+        throw new Error('Margin notes are still loading. Please try again.')
+      }
+      const existing = (marginEditorHandleRef.current?.getDraft() ?? noteBody).trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveMarginNote(marginPassageKey, nextBody)
+      marginEditorHandleRef.current?.setExternalBody(nextBody)
     },
   })
 
@@ -251,7 +291,12 @@ export function FullBiblePage() {
     targetChapter: number,
     options?: { autoplayIfOpen?: boolean },
   ) => {
-    if (options?.autoplayIfOpen && isAudioOpen) {
+    if (
+      options?.autoplayIfOpen &&
+      isAudioOpen &&
+      audioPassageKey === currentAudioKey &&
+      isAudioPlaying
+    ) {
       const targetKey = `bible:${targetBook.bookId}:${targetChapter}`
       const cached = queryClient.getQueryData<BsbPassageResult>(
         bibleChapterQueryKey(targetBook.bookId, targetChapter),
@@ -455,6 +500,7 @@ export function FullBiblePage() {
               syncError={marginNoteSyncError}
               onSave={saveMarginNote}
               onClose={handleToggleNotes}
+              editorHandleRef={marginEditorHandleRef}
             />
           </div>
         )}

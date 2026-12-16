@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   createUserWithEmailAndPassword,
@@ -18,7 +18,13 @@ const USER_LOCAL_STORAGE_KEYS = [
   'devo:onboarding_completed',
   'devo:bible_last_position:v1',
   'devo:bsb:day_cache:v1',
+  'devo:bsb:day_cache:v2',
   'devo:reading_plan',
+  'devo:margin_notes_open',
+  'devo:margin_notes:v1',
+  'devo:bible_history:v1',
+  'devo:prayers:local:v1',
+  'devo:reflections:local:v1',
 ] as const
 
 function clearUserLocalStorage(): void {
@@ -49,15 +55,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured)
+  const prevUidRef = useRef<string | null>(null)
+
+  const clearUserSessionData = useCallback(() => {
+    clearUserLocalStorage()
+    queryClient.clear()
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('devo:signed-out'))
+    }
+  }, [queryClient])
 
   useEffect(() => {
     if (!auth) return
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      const nextUid = nextUser?.uid ?? null
+      if (prevUidRef.current !== null && prevUidRef.current !== nextUid) {
+        clearUserSessionData()
+      }
+      prevUidRef.current = nextUid
       setUser(nextUser)
       setLoading(false)
     })
     return unsubscribe
-  }, [])
+  }, [clearUserSessionData])
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     if (!auth) throw new Error('Firebase is not configured.')
@@ -76,13 +96,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!auth) return
+    prevUidRef.current = null
     await firebaseSignOut(auth)
-    clearUserLocalStorage()
-    queryClient.clear()
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('devo:signed-out'))
-    }
-  }, [queryClient])
+    clearUserSessionData()
+  }, [clearUserSessionData])
 
   const value = useMemo(
     () => ({

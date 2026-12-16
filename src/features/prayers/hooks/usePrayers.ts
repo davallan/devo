@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addDoc,
   collection,
@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
 import { db } from '@/lib/firebase'
-import { toMillis } from '@/lib/firestore'
+import { awaitFirestoreWrite, toMillis } from '@/lib/firestore'
 
 export interface PrayerItem {
   id: string
@@ -30,8 +30,8 @@ function sortPrayers(items: PrayerItem[]): PrayerItem[] {
   return [...items].sort((a, b) => {
     const aHas = typeof a.sortOrder === 'number'
     const bHas = typeof b.sortOrder === 'number'
-    if (aHas && bHas) return a.sortOrder! - b.sortOrder!
-    if (aHas !== bHas) return aHas ? 1 : -1
+    if (aHas && bHas && a.sortOrder !== b.sortOrder) return a.sortOrder! - b.sortOrder!
+    if (aHas !== bHas) return aHas ? -1 : 1
     return b.createdAt - a.createdAt
   })
 }
@@ -79,6 +79,12 @@ export function usePrayers() {
     items: PrayerItem[]
     error: string | null
   } | null>(null)
+  const reorderSeqRef = useRef(0)
+  const activeUidRef = useRef(user?.uid ?? null)
+
+  useEffect(() => {
+    activeUidRef.current = user?.uid ?? null
+  }, [user])
 
   useEffect(() => {
     if (!db || !user) return
@@ -87,6 +93,7 @@ export function usePrayers() {
     const unsub = onSnapshot(
       q,
       (snapshot) => {
+        reorderSeqRef.current += 1
         const items: PrayerItem[] = snapshot.docs.map((d) => {
           const data = d.data()
           return {
@@ -152,13 +159,15 @@ export function usePrayers() {
     }
 
     if (!db || !user) return
-    await addDoc(collection(db, 'users', user.uid, 'prayers'), {
-      title: cleanTitle,
-      body: cleanBody,
-      sortOrder: nextSortOrder,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
+    await awaitFirestoreWrite(
+      addDoc(collection(db, 'users', user.uid, 'prayers'), {
+        title: cleanTitle,
+        body: cleanBody,
+        sortOrder: nextSortOrder,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    )
   }
 
   const updatePrayer = async (id: string, title: string, body: string) => {
@@ -176,11 +185,13 @@ export function usePrayers() {
     }
 
     if (!db || !user) return
-    await updateDoc(doc(db, 'users', user.uid, 'prayers', id), {
-      title: cleanTitle,
-      body: cleanBody,
-      updatedAt: serverTimestamp(),
-    })
+    await awaitFirestoreWrite(
+      updateDoc(doc(db, 'users', user.uid, 'prayers', id), {
+        title: cleanTitle,
+        body: cleanBody,
+        updatedAt: serverTimestamp(),
+      }),
+    )
   }
 
   const deletePrayer = async (id: string) => {
@@ -192,7 +203,7 @@ export function usePrayers() {
     }
 
     if (!db || !user) return
-    await deleteDoc(doc(db, 'users', user.uid, 'prayers', id))
+    await awaitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'prayers', id)))
   }
 
   const reorderPrayers = async (orderedIds: string[]) => {
@@ -215,15 +226,19 @@ export function usePrayers() {
     }
 
     if (!db || !user) return
-    setRemoteState({ uid: user.uid, items: updated, error: null })
+    const uid = user.uid
+    const seq = ++reorderSeqRef.current
+    setRemoteState({ uid, items: updated, error: null })
     const batch = writeBatch(db)
     for (const [id, sortOrder] of orderMap) {
-      batch.update(doc(db, 'users', user.uid, 'prayers', id), { sortOrder })
+      batch.update(doc(db, 'users', uid, 'prayers', id), { sortOrder })
     }
     try {
-      await batch.commit()
+      await awaitFirestoreWrite(batch.commit())
     } catch (err) {
-      setRemoteState({ uid: user.uid, items: previous, error: null })
+      if (reorderSeqRef.current === seq && activeUidRef.current === uid) {
+        setRemoteState({ uid, items: previous, error: null })
+      }
       throw err
     }
   }

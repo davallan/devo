@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Pause, Play, RotateCcw } from 'lucide-react'
+import { Loader2, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
 import { hapticTap } from '@/lib/haptics'
+import { lockBodyScroll } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
 const WAVEFORM_BARS = [
@@ -33,28 +34,86 @@ export function AmbientAudioOverlay() {
     activeReaderLabel,
     isPlaying,
     isLoading,
+    error,
     ambientActive,
     dismissAmbient,
     togglePlayPause,
     seek,
     skipBy,
+    retry,
   } = usePassageAudio()
   const { currentTime, duration } = usePassageAudioProgress()
   const [scrubTime, setScrubTime] = useState<number | null>(null)
+  const isPointerScrubbingRef = useRef(false)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
 
   const isVisible = ambientActive && isOpen && Boolean(activeTrack)
+  const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
+  const [prevSessionKey, setPrevSessionKey] = useState('')
+  const sessionKey = isVisible ? trackKey : ''
+  if (prevSessionKey !== sessionKey) {
+    setPrevSessionKey(sessionKey)
+    setScrubTime(null)
+  }
+
+  useEffect(() => {
+    isPointerScrubbingRef.current = false
+  }, [sessionKey])
 
   useEffect(() => {
     if (!isVisible) return
-    const prevHtmlOverflow = document.documentElement.style.overflow
-    const prevBodyOverflow = document.body.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow
-      document.body.style.overflow = prevBodyOverflow
+
+    const unlockScroll = lockBodyScroll()
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const rafId = window.requestAnimationFrame(() => {
+      dialogRef.current?.focus()
+    })
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        dismissAmbient()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      if (focusable.length === 0) {
+        e.preventDefault()
+        dialog.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = document.activeElement
+      if (e.shiftKey) {
+        if (active === first || active === dialog || !dialog.contains(active)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault()
+        first.focus()
+      }
     }
-  }, [isVisible])
+
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('keydown', onKeyDown, true)
+      unlockScroll()
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus()
+      }
+    }
+  }, [isVisible, dismissAmbient])
 
   if (!isVisible || !activeTrack) return null
 
@@ -65,10 +124,12 @@ export function AmbientAudioOverlay() {
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Ambient audio player for ${activeTrack.label}`}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-none touch-none bg-background/92 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-tab-enter"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-none touch-none bg-background/92 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-tab-enter focus:outline-none"
     >
       <div className="flex items-center gap-2 pt-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
         <DevoLogo className="h-5 w-5 opacity-80" />
@@ -136,15 +197,30 @@ export function AmbientAudioOverlay() {
                     : 'Audio loading'
                 }
                 onPointerDown={() => {
-                  if (maxDuration > 0) setScrubTime(currentTime)
+                  if (maxDuration > 0) {
+                    isPointerScrubbingRef.current = true
+                    setScrubTime(currentTime)
+                  }
                 }}
                 onChange={(e) => {
                   const val = Number(e.target.value)
-                  setScrubTime(val)
+                  if (isPointerScrubbingRef.current) {
+                    setScrubTime(val)
+                  }
                   seek(val)
                 }}
-                onPointerUp={() => setScrubTime(null)}
-                onPointerCancel={() => setScrubTime(null)}
+                onPointerUp={() => {
+                  isPointerScrubbingRef.current = false
+                  setScrubTime(null)
+                }}
+                onPointerCancel={() => {
+                  isPointerScrubbingRef.current = false
+                  setScrubTime(null)
+                }}
+                onBlur={() => {
+                  isPointerScrubbingRef.current = false
+                  setScrubTime(null)
+                }}
                 className="absolute inset-0 m-0 h-full w-full cursor-pointer touch-pan-x opacity-0 disabled:cursor-not-allowed"
               />
             </div>
@@ -192,6 +268,26 @@ export function AmbientAudioOverlay() {
 
             <span className="h-10 w-10 shrink-0" aria-hidden="true" />
           </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTap()
+                  retry()
+                }}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium underline underline-offset-2"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -82,7 +82,10 @@ export function PassageCard({
 
   useEffect(() => {
     const header = headerRef.current
-    if (!header || typeof IntersectionObserver === 'undefined') return
+    if (!passageData || !header || typeof IntersectionObserver === 'undefined') {
+      setIsStickyFloating(false)
+      return
+    }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -91,7 +94,10 @@ export function PassageCard({
       { threshold: 0 },
     )
     observer.observe(header)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      setIsStickyFloating(false)
+    }
   }, [passageData])
 
   const actionButtons =
@@ -148,7 +154,7 @@ export function PassageCard({
                 aria-hidden={!isStickyFloating}
                 className={cn(
                   'flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/95 px-4 py-2 shadow-xs backdrop-blur-md transition-opacity duration-150 dark:border-foreground/15',
-                  isStickyFloating ? 'opacity-100' : 'pointer-events-none opacity-0',
+                  isStickyFloating ? 'opacity-100' : 'invisible pointer-events-none opacity-0',
                 )}
               >
                 <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">

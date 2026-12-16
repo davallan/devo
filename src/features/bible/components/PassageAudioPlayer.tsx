@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AudioWaveform,
   ChevronLeft,
@@ -56,6 +56,17 @@ export function PassageAudioPlayer({
 }: PassageAudioPlayerProps) {
   const { currentTime, duration } = usePassageAudioProgress()
   const [scrubTime, setScrubTime] = useState<number | null>(null)
+  const isPointerScrubbingRef = useRef(false)
+  const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
+  const [prevTrackKey, setPrevTrackKey] = useState(trackKey)
+  if (prevTrackKey !== trackKey) {
+    setPrevTrackKey(trackKey)
+    setScrubTime(null)
+  }
+
+  useEffect(() => {
+    isPointerScrubbingRef.current = false
+  }, [trackKey])
 
   if (!activeTrack) return null
 
@@ -138,16 +149,32 @@ export function PassageAudioPlayer({
                 : 'Audio loading'
             }
             onPointerDown={() => {
-              if (maxDuration > 0) setScrubTime(currentTime)
+              if (maxDuration > 0) {
+                isPointerScrubbingRef.current = true
+                setScrubTime(currentTime)
+              }
             }}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
             onChange={(e) => {
               const next = Number(e.target.value)
-              setScrubTime(next)
+              if (isPointerScrubbingRef.current) {
+                setScrubTime(next)
+              }
               onSeek(next)
             }}
-            onPointerUp={() => setScrubTime(null)}
-            onPointerCancel={() => setScrubTime(null)}
-            onBlur={() => setScrubTime(null)}
+            onPointerUp={() => {
+              isPointerScrubbingRef.current = false
+              setScrubTime(null)
+            }}
+            onPointerCancel={() => {
+              isPointerScrubbingRef.current = false
+              setScrubTime(null)
+            }}
+            onBlur={() => {
+              isPointerScrubbingRef.current = false
+              setScrubTime(null)
+            }}
             aria-label="Audio progress"
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
           />

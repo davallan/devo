@@ -61,7 +61,7 @@ export function OnboardingWelcomePage() {
         className="w-full"
         onClick={() => {
           hapticTap()
-          void navigate({ to: '/onboarding/plan' })
+          void navigate({ to: '/onboarding/plan', replace: true })
         }}
       >
         Get Started

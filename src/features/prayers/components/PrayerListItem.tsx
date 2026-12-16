@@ -47,6 +47,7 @@ export function PrayerListItem({
             onPointerMove={onDragPointerMove}
             onPointerUp={onDragPointerEnd}
             onPointerCancel={onDragPointerCancel}
+            onLostPointerCapture={onDragPointerCancel}
             onKeyDown={onDragKeyDown}
             className="flex touch-none items-center pl-2.5 pr-1 text-muted-foreground/60 hover:text-muted-foreground cursor-grab active:cursor-grabbing"
             aria-label="Reorder prayer (drag or press Up/Down arrows)"

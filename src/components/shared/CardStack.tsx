@@ -103,11 +103,11 @@ export function CardStack<T>({
       if (isLastCard) {
         onCompleteRef.current?.()
       } else {
-        setRawIndex((prev) => Math.min(prev + 1, totalCards - 1))
+        setRawIndex(Math.min(currentIndex + 1, Math.max(0, totalCards - 1)))
       }
     }, 200)
     return () => window.clearTimeout(timer)
-  }, [exitDirection, isLastCard, totalCards])
+  }, [exitDirection, isLastCard, currentIndex, totalCards])
 
   const advanceCard = (direction: 1 | -1) => {
     if (exitDirection !== null || !canSwipeCurrent) return
@@ -120,7 +120,7 @@ export function CardStack<T>({
     if (currentIndex <= 0 || exitDirection !== null) return
     hapticTap()
     setDragOffset({ x: 0, y: 0 })
-    setRawIndex((prev) => Math.max(0, prev - 1))
+    setRawIndex(Math.max(0, currentIndex - 1))
   }
 
   const resetToStart = useCallback(() => {
@@ -244,6 +244,7 @@ export function CardStack<T>({
                 onPointerMove={isTop ? handlePointerMove : undefined}
                 onPointerUp={isTop ? handlePointerEnd : undefined}
                 onPointerCancel={isTop ? handlePointerCancel : undefined}
+                onLostPointerCapture={isTop ? handlePointerCancel : undefined}
                 style={{
                   transform: topTransform,
                   zIndex: visibleLayers - offset,
@@ -281,7 +282,9 @@ export function CardStack<T>({
         <span className="text-xs text-muted-foreground">
           {statusLabel
             ? statusLabel(currentIndex, totalCards)
-            : `${currentIndex + 1} of ${totalCards}`}
+            : totalCards > 0
+              ? `${currentIndex + 1} of ${totalCards}`
+              : '0 of 0'}
         </span>
 
         {isLastCard && renderEndAction ? (

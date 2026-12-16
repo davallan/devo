@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   collection,
   doc,
-  getDoc,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
   where,
 } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
-import { getTodayDateKey, shiftDateKey } from '@/lib/date'
+import { useTodayDateKey } from '@/hooks/useTodayDateKey'
+import { getTodayDateKey, isValidDateKey, shiftDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
 
 export interface BibleHistoryVisit {
@@ -27,6 +27,7 @@ export interface BibleHistoryDay {
 }
 
 const LOCAL_STORAGE_KEY = 'devo:bible_history:v1'
+const LOCAL_UPDATED_EVENT = 'devo:bible-history-updated'
 const HISTORY_LOOKBACK_DAYS = 365
 
 function normalizeVisits(raw: unknown): BibleHistoryVisit[] {
@@ -62,6 +63,7 @@ function loadLocalHistory(): Record<string, BibleHistoryVisit[]> {
     if (!parsed || typeof parsed !== 'object') return {}
     const out: Record<string, BibleHistoryVisit[]> = {}
     for (const [dateKey, visits] of Object.entries(parsed)) {
+      if (!isValidDateKey(dateKey)) continue
       const normalized = normalizeVisits(visits)
       if (normalized.length > 0) {
         out[dateKey] = normalized
@@ -77,6 +79,7 @@ function saveLocalHistory(map: Record<string, BibleHistoryVisit[]>): void {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(map))
+    window.dispatchEvent(new CustomEvent(LOCAL_UPDATED_EVENT))
   } catch {
     // Ignore storage quota errors
   }
@@ -119,18 +122,20 @@ export function useRecordBibleVisit() {
 
       try {
         const dayRef = doc(db, 'users', user.uid, 'bibleHistory', dateKey)
-        const snap = await getDoc(dayRef)
-        const existing = snap.exists() ? normalizeVisits(snap.data().visits) : []
-        const nextVisits = upsertVisit(existing, visit)
-        await setDoc(
-          dayRef,
-          {
-            dateKey,
-            visits: nextVisits,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true },
-        )
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(dayRef)
+          const existing = snap.exists() ? normalizeVisits(snap.data().visits) : []
+          const nextVisits = upsertVisit(existing, visit)
+          tx.set(
+            dayRef,
+            {
+              dateKey,
+              visits: nextVisits,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          )
+        })
       } catch (err) {
         console.error('Failed to record Bible history visit:', err)
       }
@@ -139,20 +144,42 @@ export function useRecordBibleVisit() {
   )
 }
 
+function readLocalDays(cutoffDateKey: string): BibleHistoryDay[] {
+  const map = loadLocalHistory()
+  return Object.entries(map)
+    .filter(([dateKey]) => isValidDateKey(dateKey) && dateKey >= cutoffDateKey)
+    .map(([dateKey, visits]) => ({ dateKey, visits }))
+    .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+}
+
 /** Queries the past year of visited Bible passages, grouped by day (most recent first). */
 export function useBibleHistoryList() {
   const { user } = useAuth()
   const isLocalOnly = !db
-  const cutoffDateKey = shiftDateKey(getTodayDateKey(), -HISTORY_LOOKBACK_DAYS)
+  const todayKey = useTodayDateKey()
+  const cutoffDateKey = shiftDateKey(todayKey, -HISTORY_LOOKBACK_DAYS)
 
-  const [localDays] = useState<BibleHistoryDay[]>(() => {
-    if (!isLocalOnly) return []
-    const map = loadLocalHistory()
-    return Object.entries(map)
-      .filter(([dateKey]) => dateKey >= cutoffDateKey)
-      .map(([dateKey, visits]) => ({ dateKey, visits }))
-      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
-  })
+  const [localDays, setLocalDays] = useState<BibleHistoryDay[]>(() =>
+    isLocalOnly ? readLocalDays(cutoffDateKey) : [],
+  )
+
+  useEffect(() => {
+    if (!isLocalOnly) return
+    const refresh = () => setLocalDays(readLocalDays(cutoffDateKey))
+    const rafId = window.requestAnimationFrame(refresh)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_STORAGE_KEY || e.key === null) {
+        refresh()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener(LOCAL_UPDATED_EVENT, refresh)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener(LOCAL_UPDATED_EVENT, refresh)
+    }
+  }, [isLocalOnly, cutoffDateKey])
 
   const [remoteState, setRemoteState] = useState<{
     uid: string
@@ -177,6 +204,7 @@ export function useBibleHistoryList() {
         for (const d of snapshot.docs) {
           const data = d.data()
           const dateKey = String(data.dateKey ?? d.id)
+          if (!isValidDateKey(dateKey)) continue
           const visits = normalizeVisits(data.visits)
           if (visits.length > 0) {
             days.push({ dateKey, visits })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Loader2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { hapticTap } from '@/lib/haptics'
 
 export function AccountApiSection() {
+  const navigate = useNavigate()
   const { user, isFirebaseConfigured, signOut } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -17,6 +18,7 @@ export function AccountApiSection() {
     setSigningOut(true)
     try {
       await signOut()
+      void navigate({ to: '/read', replace: true })
     } catch {
       setError('Could not sign out. Please try again.')
     } finally {

@@ -31,13 +31,14 @@ function PrayerFormContent({
   const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(initialBody)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const pageTitle = isEdit ? 'Edit Prayer' : 'New Prayer'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || saving) return
+    if (!title.trim() || saving || deleting) return
     setError(null)
     setSaving(true)
     try {
@@ -84,10 +85,12 @@ function PrayerFormContent({
                   ariaLabel="Hold for 3 seconds to delete prayer"
                   onConfirm={async () => {
                     setError(null)
+                    setDeleting(true)
                     try {
                       await onDelete()
                       onCancel()
                     } catch {
+                      setDeleting(false)
                       setError('Could not delete prayer. Please try again.')
                     }
                   }}
@@ -100,6 +103,7 @@ function PrayerFormContent({
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={saving || deleting}
                 onClick={() => {
                   hapticTap()
                   onCancel()
@@ -107,7 +111,7 @@ function PrayerFormContent({
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={saving || !title.trim()}>
+              <Button type="submit" size="sm" disabled={saving || deleting || !title.trim()}>
                 {saving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : isEdit ? (
@@ -141,7 +145,7 @@ export function PrayerFormPage() {
 
   const existingPrayer = isEdit ? prayers.find((p) => p.id === prayerId) : undefined
 
-  if (isEdit && (loading || isDeleting)) {
+  if (isEdit && (loading || (isDeleting && !existingPrayer))) {
     return (
       <div className="space-y-4">
         <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />

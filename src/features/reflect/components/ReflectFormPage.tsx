@@ -31,14 +31,16 @@ function ReflectFormContent({
 }: ReflectFormContentProps) {
   const [body, setBody] = useState(existingBody)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [initialHadBody] = useState(() => Boolean(existingBody))
   const [error, setError] = useState<string | null>(null)
 
   const hasChanges = body.trim() !== existingBody.trim()
-  const formTitle = existingBody ? 'Edit Reflection' : 'New Reflection'
+  const formTitle = initialHadBody || existingBody ? 'Edit Reflection' : 'New Reflection'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!body.trim() || saving) return
+    if (!body.trim() || saving || deleting) return
     setError(null)
     setSaving(true)
     try {
@@ -81,16 +83,18 @@ function ReflectFormContent({
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
             <div>
-              {existingBody && (
+              {(existingBody || deleting) && (
                 <HoldToDeleteButton
-                  disabled={saving}
+                  disabled={saving || deleting}
                   ariaLabel="Hold for 3 seconds to delete reflection"
                   onConfirm={async () => {
                     setError(null)
+                    setDeleting(true)
                     try {
                       await onDelete()
                       onCancel()
                     } catch {
+                      setDeleting(false)
                       setError('Could not delete reflection. Please try again.')
                     }
                   }}
@@ -102,6 +106,7 @@ function ReflectFormContent({
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={saving || deleting}
                 onClick={() => {
                   hapticTap()
                   onCancel()
@@ -109,7 +114,11 @@ function ReflectFormContent({
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={saving || !body.trim() || !hasChanges}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={saving || deleting || !body.trim() || !hasChanges}
+              >
                 {saving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
@@ -131,8 +140,15 @@ export function ReflectFormPage() {
   const todayKey = useTodayDateKey()
   const tomorrowKey = shiftDateKey(todayKey, 1)
   const { activeDateKey, setActiveDateKey } = useActiveDate()
-  const rawDateKey = search.date ?? activeDateKey
-  const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
+  const [lockedDateKey, setLockedDateKey] = useState(() => search.date ?? activeDateKey)
+  const [prevSearchDate, setPrevSearchDate] = useState(search.date)
+  if (prevSearchDate !== search.date) {
+    setPrevSearchDate(search.date)
+    if (search.date) {
+      setLockedDateKey(search.date)
+    }
+  }
+  const dateKey = lockedDateKey > tomorrowKey ? tomorrowKey : lockedDateKey
 
   useEffect(() => {
     if (search.date) {

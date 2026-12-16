@@ -329,7 +329,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       (snap) => {
         if (!snap.exists()) {
           // Avoid overwriting remote cloud preferences on a transient offline cache miss
-          if (snap.metadata.fromCache) return
+          if (snap.metadata.fromCache) {
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              setLoadedUid(user.uid)
+            }
+            return
+          }
 
           setThemeState('light')
           saveLocalTheme('light')
@@ -418,6 +423,10 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   // Prefetch today's reading passages once auth and preferences are ready
   useEffect(() => {
     if (authLoading || !preferencesLoaded || (isFirebaseConfigured && !user)) return
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/read')) {
+      const urlDate = new URLSearchParams(window.location.search).get('date')
+      if (urlDate && urlDate !== todayKey) return
+    }
     rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), {
       showOt: readingSettings.showOt,
       showWisdom: readingSettings.showWisdom,

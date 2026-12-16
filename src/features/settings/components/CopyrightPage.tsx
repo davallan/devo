@@ -2,17 +2,19 @@ import { useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAuth } from '@/contexts/auth-context'
 
 export function CopyrightPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
+  const { user } = useAuth()
 
   const handleBack = () => {
     if (canGoBack) {
       router.history.back()
     } else {
-      void navigate({ to: '/settings' })
+      void navigate({ to: user ? '/settings' : '/read' })
     }
   }
 

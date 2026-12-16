@@ -62,15 +62,15 @@ export function PrivacyPolicyPage() {
               email address, and basic profile details provided by Google (if using Google Sign-In).
             </li>
             <li>
-              <strong className="font-medium text-foreground">Prayers &amp; reflections:</strong>{' '}
-              Prayer titles, prayer notes, and daily reflection entries you create. Because prayers
-              and reflections may contain sensitive personal or spiritual information, they are
-              scoped strictly to your account.
+              <strong className="font-medium text-foreground">Prayers, notes &amp; reflections:</strong>{' '}
+              Prayer titles, prayer notes, Bible margin notes, and daily reflection entries you
+              create. Because prayers, margin notes, and reflections may contain sensitive personal
+              or spiritual information, they are scoped strictly to your account.
             </li>
             <li>
               <strong className="font-medium text-foreground">Reading activity &amp; timers:</strong>{' '}
-              Daily reading completion, active time spent on the Read, Reflect, and Pray tabs, and
-              your last location in the Bible reader.
+              Daily reading completion, active time spent on the Read, Reflect, and Pray tabs, your
+              last location in the Bible reader, and your daily history of visited Bible chapters.
             </li>
             <li>
               <strong className="font-medium text-foreground">App preferences:</strong> Your chosen

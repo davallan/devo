@@ -9,6 +9,7 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { getTodayDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
+import { awaitFirestoreWrite } from '@/lib/firestore'
 
 const EMPTY_TIMERS: DailyTimers = { read: 0, pray: 0, reflect: 0 }
 const STORAGE_PREFIX = 'devo:daily_timers:'
@@ -108,6 +109,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     [record.read, record.pray, record.reflect],
   )
   const recordRef = useRef(record)
+  const remoteSyncedScopeRef = useRef<string | null>(null)
 
   useEffect(() => {
     recordRef.current = record
@@ -143,7 +145,21 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     const unsub = onSnapshot(
       ref,
       (snap) => {
-        if (!snap.exists()) return
+        if (snap.exists() || !snap.metadata.fromCache) {
+          remoteSyncedScopeRef.current = scopeKey
+        }
+        if (!snap.exists()) {
+          if (
+            !snap.metadata.fromCache &&
+            (recordRef.current.read > 0 ||
+              recordRef.current.pray > 0 ||
+              recordRef.current.reflect > 0 ||
+              recordRef.current.resetAt > 0)
+          ) {
+            void syncToFirestore(dateKey, recordRef.current)
+          }
+          return
+        }
         const data = snap.data()
         const remoteRead = typeof data.read === 'number' ? data.read : 0
         const remotePray = typeof data.pray === 'number' ? data.pray : 0
@@ -180,13 +196,22 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
         recordRef.current = merged
         saveLocalTimers(user.uid, dateKey, merged)
         setTimerState({ scopeKey, record: merged })
+
+        if (
+          merged.read !== remoteRead ||
+          merged.pray !== remotePray ||
+          merged.reflect !== remoteReflect ||
+          merged.resetAt !== remoteResetAt
+        ) {
+          void syncToFirestore(dateKey, merged)
+        }
       },
       (err) => {
         console.error('Failed to sync daily timers:', err)
       },
     )
     return unsub
-  }, [user, dateKey, scopeKey])
+  }, [user, dateKey, scopeKey, syncToFirestore])
 
   // Tick active tab timer every second while page is visible
   useEffect(() => {
@@ -223,7 +248,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       setTimerState({ scopeKey, record: nextRecord })
 
       ticksSinceSync += 1
-      if (reachedGoal || ticksSinceSync >= 15) {
+      if ((reachedGoal || ticksSinceSync >= 15) && remoteSyncedScopeRef.current === scopeKey) {
         ticksSinceSync = 0
         void syncToFirestore(dateKey, nextRecord)
       }
@@ -231,7 +256,9 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       window.clearInterval(interval)
-      void syncToFirestore(dateKey, recordRef.current)
+      if (ticksSinceSync > 0 && remoteSyncedScopeRef.current === scopeKey) {
+        void syncToFirestore(dateKey, recordRef.current)
+      }
     }
   }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore, uid])
 
@@ -250,10 +277,12 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     saveLocalTimers(resetUid, todayKey, resetRecord)
     if (db && user) {
       try {
-        await setDoc(doc(db, 'users', user.uid, 'dailyTimers', todayKey), {
-          ...resetRecord,
-          updatedAt: serverTimestamp(),
-        })
+        await awaitFirestoreWrite(
+          setDoc(doc(db, 'users', user.uid, 'dailyTimers', todayKey), {
+            ...resetRecord,
+            updatedAt: serverTimestamp(),
+          }),
+        )
       } catch (err) {
         console.error('Failed to reset daily timers:', err)
         throw err

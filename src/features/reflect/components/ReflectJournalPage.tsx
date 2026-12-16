@@ -19,17 +19,15 @@ export function ReflectJournalPage() {
   const todayKey = useTodayDateKey()
   const yesterdayKey = shiftDateKey(todayKey, -1)
   const tomorrowKey = shiftDateKey(todayKey, 1)
-  const { activeDateKey, setActiveDateKey } = useActiveDate()
+  const { setActiveDateKey } = useActiveDate()
   const [calendarOpen, setCalendarOpen] = useState(false)
 
-  const rawDateKey = search.date ?? activeDateKey
+  const rawDateKey = search.date ?? todayKey
   const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
 
   useEffect(() => {
-    if (search.date) {
-      setActiveDateKey(search.date > tomorrowKey ? tomorrowKey : search.date)
-    }
-  }, [search.date, tomorrowKey, setActiveDateKey])
+    setActiveDateKey(dateKey)
+  }, [dateKey, setActiveDateKey])
 
   const { currentEntry, recentEntries, loading, syncError } = useReflections(dateKey)
   const existingBody = formatReflectionBody(currentEntry)
@@ -57,7 +55,7 @@ export function ReflectJournalPage() {
     })
   }
 
-  const editSearch = { date: dateKey === todayKey ? undefined : dateKey }
+  const editSearch = { date: dateKey }
 
   return (
     <div className="space-y-4">
@@ -65,7 +63,7 @@ export function ReflectJournalPage() {
         dateKey={dateKey}
         title={dateHeading}
         canGoPrev
-        canGoNext={dateKey < todayKey}
+        canGoNext={dateKey < tomorrowKey}
         showJumpToToday={dateKey < yesterdayKey}
         onJumpToToday={() => selectDate(todayKey)}
         onOpenCalendar={() => setCalendarOpen(true)}
@@ -79,7 +77,7 @@ export function ReflectJournalPage() {
             }
           } else {
             const next = shiftDateKey(dateKey, 1)
-            selectDate(next > todayKey ? todayKey : next)
+            selectDate(next > tomorrowKey ? tomorrowKey : next)
           }
         }}
       />

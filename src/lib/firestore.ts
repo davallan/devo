@@ -17,3 +17,17 @@ export function toMillis(val: unknown): number {
 export function userPreferencesDoc(firestore: Firestore, uid: string) {
   return doc(firestore, 'users', uid, 'settings', 'preferences')
 }
+
+/**
+ * Resolves immediately when offline because Firebase persistent local cache
+ * commits the mutation locally right away while server ack waits indefinitely.
+ */
+export function awaitFirestoreWrite(writePromise: Promise<unknown>): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    void writePromise.catch((err) => {
+      console.error('Offline Firestore write failed on sync:', err)
+    })
+    return Promise.resolve()
+  }
+  return writePromise.then(() => undefined)
+}

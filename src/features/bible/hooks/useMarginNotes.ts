@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteDoc, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
 import { db } from '@/lib/firebase'
-import { toMillis } from '@/lib/firestore'
+import { awaitFirestoreWrite, toMillis } from '@/lib/firestore'
 
 export interface MarginNoteEntry {
   passageKey: string
@@ -58,6 +58,14 @@ export function useMarginNotes(passageKey: string) {
   } | null>(null)
 
   const scopeKey = user ? `${user.uid}:${passageKey}` : ''
+  const remoteStateRef = useRef(remoteState)
+  const activeScopeRef = useRef(scopeKey)
+  useEffect(() => {
+    remoteStateRef.current = remoteState
+  }, [remoteState])
+  useEffect(() => {
+    activeScopeRef.current = scopeKey
+  }, [scopeKey])
 
   useEffect(() => {
     if (!db || !user || !passageKey) return
@@ -120,10 +128,21 @@ export function useMarginNotes(passageKey: string) {
         if (!db || !user) return
 
         const targetScope = `${user.uid}:${targetPassageKey}`
+        const previousState =
+          remoteStateRef.current?.scopeKey === targetScope ? remoteStateRef.current : null
         setRemoteState((prev) =>
           prev?.scopeKey === targetScope ? { scopeKey: targetScope, entry: null, error: null } : prev,
         )
-        await deleteDoc(doc(db, 'users', user.uid, 'marginNotes', targetPassageKey))
+        try {
+          await awaitFirestoreWrite(
+            deleteDoc(doc(db, 'users', user.uid, 'marginNotes', targetPassageKey)),
+          )
+        } catch (err) {
+          if (activeScopeRef.current === targetScope && previousState) {
+            setRemoteState(previousState)
+          }
+          throw err
+        }
         return
       }
 
@@ -144,21 +163,32 @@ export function useMarginNotes(passageKey: string) {
       if (!db || !user) return
 
       const targetScope = `${user.uid}:${targetPassageKey}`
+      const previousState =
+        remoteStateRef.current?.scopeKey === targetScope ? remoteStateRef.current : null
       setRemoteState((prev) =>
         prev?.scopeKey === targetScope
           ? { scopeKey: targetScope, entry: nextEntry, error: null }
           : prev,
       )
 
-      await setDoc(
-        doc(db, 'users', user.uid, 'marginNotes', targetPassageKey),
-        {
-          passageKey: targetPassageKey,
-          body: cleanBody,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      )
+      try {
+        await awaitFirestoreWrite(
+          setDoc(
+            doc(db, 'users', user.uid, 'marginNotes', targetPassageKey),
+            {
+              passageKey: targetPassageKey,
+              body: cleanBody,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          ),
+        )
+      } catch (err) {
+        if (activeScopeRef.current === targetScope && previousState) {
+          setRemoteState(previousState)
+        }
+        throw err
+      }
     },
     [isLocalOnly, user],
   )

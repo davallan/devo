@@ -49,11 +49,18 @@ export function BibleReaderPage() {
   const { readingSettings } = usePreferences()
   const {
     isOpen: isAudioOpen,
+    passageKey: audioPassageKey,
+    isPlaying: isAudioPlaying,
     requestAutoplayForPassage,
     registerAmbientAdvance,
   } = usePassageAudio()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
-  const { currentEntry: activeReflection, recentEntries, saveReflection } = useReflections(dateKey)
+  const {
+    currentEntry: activeReflection,
+    loading: loadingReflection,
+    recentEntries,
+    saveReflection,
+  } = useReflections(dateKey)
   const filledDateKeys = useMemo(
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
     [recentEntries],
@@ -141,10 +148,13 @@ export function BibleReaderPage() {
   } = useVerseSelection({
     passageRef: currentPassage
       ? isBonusDevotional
-        ? `${currentPassage.reference}:${devotionalTime}`
-        : currentPassage.reference
+        ? `${dateKey}:${currentPassage.id}:${devotionalTime}`
+        : `${dateKey}:${currentPassage.reference}`
       : undefined,
     onAddQuote: async (quote) => {
+      if (loadingReflection) {
+        throw new Error('Reflections are still loading. Please try again.')
+      }
       const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveReflection(dateKey, activeReflection?.title ?? '', nextBody)
@@ -194,7 +204,13 @@ export function BibleReaderPage() {
       void togglePassage(currentPassage.id)
     }
     if (nextPassage) {
-      if (isAudioOpen && nextPassage.chapters && nextPassage.chapters.length > 0) {
+      if (
+        isAudioOpen &&
+        audioPassageKey === `${dateKey}:${activePassageId}` &&
+        isAudioPlaying &&
+        nextPassage.chapters &&
+        nextPassage.chapters.length > 0
+      ) {
         const nextKey = `${dateKey}:${nextPassage.id}`
         const cached = queryClient.getQueryData<BsbPassageResult>(
           bsbPassageQueryKey(dateKey, nextPassage.reference),

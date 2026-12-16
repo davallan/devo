@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
@@ -51,17 +51,18 @@ function formatAuthError(err: unknown, fallback: string): string | null {
   }
 }
 
+function markHasVisited(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(HAS_VISITED_STORAGE_KEY, 'true')
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function AuthScreen() {
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
   const [mode, setMode] = useState<'signin' | 'signup'>(getInitialAuthMode)
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(HAS_VISITED_STORAGE_KEY, 'true')
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -89,8 +90,14 @@ export function AuthScreen() {
       } else {
         await signUpWithEmail(email, password)
       }
+      markHasVisited()
     } catch (err) {
-      setError(formatAuthError(err, 'Unable to sign in. Please try again.'))
+      const fallback =
+        mode === 'signup'
+          ? 'Unable to create account. Please try again.'
+          : 'Unable to sign in. Please try again.'
+      const msg = formatAuthError(err, fallback)
+      if (msg) setError(msg)
     } finally {
       setSubmitting(false)
     }
@@ -105,6 +112,7 @@ export function AuthScreen() {
     setSubmitting(true)
     try {
       await signInWithGoogle()
+      markHasVisited()
     } catch (err) {
       const msg = formatAuthError(err, 'Google sign-in failed. Please try again.')
       if (msg) setError(msg)
@@ -173,14 +181,18 @@ export function AuthScreen() {
             </div>
 
             {mode === 'signup' && (
-              <label className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground cursor-pointer">
+              <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
                 <Checkbox
+                  id="accept-policies"
+                  aria-labelledby="accept-policies-label"
                   checked={acceptedPolicies}
                   onCheckedChange={(checked) => setAcceptedPolicies(checked === true)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>
-                  I agree to the{' '}
+                <span id="accept-policies-label">
+                  <label htmlFor="accept-policies" className="cursor-pointer">
+                    I agree to the{' '}
+                  </label>
                   <Link
                     to="/terms"
                     className="text-foreground underline underline-offset-4 hover:text-primary"
@@ -196,7 +208,7 @@ export function AuthScreen() {
                   </Link>
                   .
                 </span>
-              </label>
+              </div>
             )}
 
             {error && (
