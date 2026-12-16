@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
 import { Loader2, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { formatReflectionBody, useReflections } from '@/features/reflect/hooks/useReflections'
+import { useFormReturnNavigation } from '@/hooks/useFormReturnNavigation'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils'
 interface ReflectFormContentProps {
   existingBody: string
   subtitle: string
+  backLabel?: string
   onSave: (body: string) => Promise<void>
   onDelete: () => Promise<void>
   onCancel: () => void
@@ -25,6 +27,7 @@ interface ReflectFormContentProps {
 function ReflectFormContent({
   existingBody,
   subtitle,
+  backLabel = 'Back to reflection',
   onSave,
   onDelete,
   onCancel,
@@ -59,7 +62,7 @@ function ReflectFormContent({
       title={formTitle}
       subtitle={subtitle}
       onBack={onCancel}
-      backLabel="Back to reflection"
+      backLabel={backLabel}
       onSubmit={handleSubmit}
       className="space-y-3"
     >
@@ -136,7 +139,6 @@ function ReflectFormContent({
 
 export function ReflectFormPage() {
   const search = useSearch({ from: '/reflect/edit' })
-  const navigate = useNavigate()
   const todayKey = useTodayDateKey()
   const tomorrowKey = shiftDateKey(todayKey, 1)
   const { activeDateKey, setActiveDateKey } = useActiveDate()
@@ -149,6 +151,8 @@ export function ReflectFormPage() {
     }
   }
   const dateKey = lockedDateKey > tomorrowKey ? tomorrowKey : lockedDateKey
+  const fallbackReflectHref = dateKey === todayKey ? '/reflect' : `/reflect?date=${dateKey}`
+  const { returnHref, goBackFromForm } = useFormReturnNavigation(fallbackReflectHref)
 
   useEffect(() => {
     if (search.date) {
@@ -160,16 +164,12 @@ export function ReflectFormPage() {
     useReflections(dateKey)
   const existingBody = formatReflectionBody(currentEntry)
   const subtitle = formatDisplayDate(parseDateKey(dateKey))
+  const backLabel =
+    returnHref && !returnHref.startsWith('/reflect') ? 'Back' : 'Back to reflection'
 
   const goBack = () => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
     setActiveDateKey(dateKey)
-    void navigate({
-      to: '/reflect',
-      search: { date: dateKey === todayKey ? undefined : dateKey },
-    })
+    goBackFromForm(fallbackReflectHref)
   }
 
   if (loading) {
@@ -179,7 +179,7 @@ export function ReflectFormPage() {
           title="Reflection"
           subtitle={subtitle}
           onBack={goBack}
-          backLabel="Back to reflection"
+          backLabel={backLabel}
         />
         <LoadingSpinner />
       </div>
@@ -193,7 +193,7 @@ export function ReflectFormPage() {
           title="Reflection"
           subtitle={subtitle}
           onBack={goBack}
-          backLabel="Back to reflection"
+          backLabel={backLabel}
         />
         <p role="alert" className="text-sm text-destructive">
           {syncError}
@@ -207,6 +207,7 @@ export function ReflectFormPage() {
       key={dateKey}
       existingBody={existingBody}
       subtitle={subtitle}
+      backLabel={backLabel}
       onSave={(nextBody) => saveReflection(dateKey, '', nextBody)}
       onDelete={() => deleteReflection(dateKey)}
       onCancel={goBack}

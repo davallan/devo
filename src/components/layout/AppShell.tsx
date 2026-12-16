@@ -6,19 +6,13 @@ import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBack
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { usePreferences } from '@/contexts/preferences-context'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
+import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
 import { cn } from '@/lib/utils'
-
-function isStandaloneFormRoute(pathname: string): boolean {
-  return (
-    pathname === '/pray/new' ||
-    pathname === '/reflect/edit' ||
-    /^\/pray\/[^/]+\/edit$/.test(pathname)
-  )
-}
 
 export function AppShell() {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const href = useRouterState({ select: (s) => s.location.href })
   const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
@@ -39,6 +33,12 @@ export function AppShell() {
       void navigate({ to: '/onboarding/welcome', replace: true })
     }
   }, [needsOnboardingRedirect, navigate])
+
+  useEffect(() => {
+    if (preferencesLoaded && !needsOnboardingRedirect && !isFormRoute && !isOnboardingRoute) {
+      saveFormReturnHref(href)
+    }
+  }, [preferencesLoaded, needsOnboardingRedirect, isFormRoute, isOnboardingRoute, href])
 
   if (!preferencesLoaded || needsOnboardingRedirect) {
     return <LoadingSpinner fullScreen />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useCanGoBack, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router'
+import { useParams, useSearch } from '@tanstack/react-router'
 import { Loader2, Plus, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
 import { clearNewPrayerDraft, readNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
+import { useFormReturnNavigation } from '@/hooks/useFormReturnNavigation'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 interface PrayerFormContentProps {
@@ -136,14 +137,12 @@ function PrayerFormContent({
 }
 
 export function PrayerFormPage() {
-  const router = useRouter()
-  const navigate = useNavigate()
-  const canGoBack = useCanGoBack()
   const { prayerId } = useParams({ strict: false })
   const search = useSearch({ strict: false }) as { from?: 'verse' }
   const isEdit = Boolean(prayerId)
   const isFromVerse = !isEdit && search.from === 'verse'
   const [verseDraft] = useState(() => (isFromVerse ? readNewPrayerDraft() : null))
+  const { returnHref, goBackFromForm } = useFormReturnNavigation('/pray')
   const { prayers, loading, addPrayer, updatePrayer, deletePrayer } = usePrayers()
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -155,23 +154,16 @@ export function PrayerFormPage() {
     return () => window.clearTimeout(timer)
   }, [isFromVerse])
 
-  const goBack = () => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
-    if (isFromVerse && canGoBack) {
-      router.history.back()
-      return
-    }
-    void navigate({ to: '/pray' })
-  }
+  const backLabel =
+    returnHref && !returnHref.startsWith('/pray') ? 'Back' : 'Back to prayers'
+  const goBack = () => goBackFromForm()
 
   const existingPrayer = isEdit ? prayers.find((p) => p.id === prayerId) : undefined
 
   if (isEdit && (loading || (isDeleting && !existingPrayer))) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />
+        <PageHeader title="Edit Prayer" onBack={goBack} backLabel={backLabel} />
         <LoadingSpinner />
       </div>
     )
@@ -180,7 +172,7 @@ export function PrayerFormPage() {
   if (isEdit && !existingPrayer) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Edit Prayer" onBack={goBack} backLabel="Back to prayers" />
+        <PageHeader title="Edit Prayer" onBack={goBack} backLabel={backLabel} />
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
             <p className="text-sm text-muted-foreground">This prayer could not be found.</p>
@@ -200,7 +192,7 @@ export function PrayerFormPage() {
       initialTitle={existingPrayer?.title ?? verseDraft?.title ?? ''}
       initialBody={existingPrayer?.body ?? verseDraft?.body ?? ''}
       autoFocusBody={Boolean(verseDraft?.body)}
-      backLabel={isFromVerse && canGoBack ? 'Back' : 'Back to prayers'}
+      backLabel={backLabel}
       onSave={async (title, body) => {
         if (isEdit && existingPrayer) {
           await updatePrayer(existingPrayer.id, title, body)
