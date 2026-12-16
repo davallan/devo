@@ -10,7 +10,6 @@ function isStandaloneFormRoute(pathname: string): boolean {
   return (
     pathname === '/pray/new' ||
     pathname === '/reflect/edit' ||
-    pathname === '/bible/notes' ||
     /^\/pray\/[^/]+\/edit$/.test(pathname)
   )
 }

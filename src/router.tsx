@@ -10,7 +10,6 @@ import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleBrowsePage } from '@/features/bible/components/BibleBrowsePage'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
 import { FullBiblePage } from '@/features/bible/components/FullBiblePage'
-import { MarginNotesPage } from '@/features/bible/components/MarginNotesPage'
 import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
 import { OnboardingLayout } from '@/features/onboarding/components/OnboardingLayout'
 import { OnboardingPlanPage } from '@/features/onboarding/components/OnboardingPlanPage'
@@ -94,13 +93,6 @@ const bibleBrowseRoute = createRoute({
     view: search.view === 'chapters' || search.view === 'books' ? search.view : undefined,
   }),
   component: BibleBrowsePage,
-})
-
-const bibleNotesRoute = createRoute({
-  getParentRoute: () => bibleRoute,
-  path: 'notes',
-  validateSearch: validateBiblePositionSearch,
-  component: MarginNotesPage,
 })
 
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
@@ -236,7 +228,7 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
-  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute, bibleNotesRoute]),
+  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,

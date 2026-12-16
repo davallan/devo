@@ -193,18 +193,28 @@ export function AdaptiveForm({
   )
 
   const drawerDragRef = useRef<{ x: number; y: number; time: number; locked: boolean } | null>(null)
+  const drawerCloseTimerRef = useRef<number | null>(null)
   const [drawerDragX, setDrawerDragX] = useState(0)
   const [isDrawerDragging, setIsDrawerDragging] = useState(false)
+  const [isDrawerDismissing, setIsDrawerDismissing] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      if (drawerCloseTimerRef.current !== null) {
+        window.clearTimeout(drawerCloseTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleDrawerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!asMobileDrawer || e.touches.length !== 1) return
+    if (!asMobileDrawer || isDrawerDismissing || e.touches.length !== 1) return
     const t = e.touches[0]
     drawerDragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: false }
   }
 
   const handleDrawerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = drawerDragRef.current
-    if (!asMobileDrawer || !start || e.touches.length !== 1) return
+    if (!asMobileDrawer || isDrawerDismissing || !start || e.touches.length !== 1) return
     if (window.getSelection()?.toString().trim()) return
 
     const t = e.touches[0]
@@ -235,8 +245,12 @@ export function AdaptiveForm({
     const elapsed = Math.max(1, Date.now() - start.time)
     const velocity = drawerDragX / elapsed
     if (drawerDragX > 90 || (drawerDragX > 36 && velocity > 0.45)) {
-      setDrawerDragX(0)
-      onBackRef.current()
+      setIsDrawerDismissing(true)
+      setDrawerDragX(window.innerWidth)
+      drawerCloseTimerRef.current = window.setTimeout(() => {
+        drawerCloseTimerRef.current = null
+        onBackRef.current()
+      }, 200)
       return
     }
     setDrawerDragX(0)
@@ -265,7 +279,9 @@ export function AdaptiveForm({
           transform: drawerDragX > 0 ? `translateX(${drawerDragX}px)` : undefined,
           transition: isDrawerDragging
             ? 'none'
-            : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+            : drawerDragX > 0 || isDrawerDismissing
+              ? 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : undefined,
         }}
         className={cn(
           'fixed z-40 flex flex-col overflow-hidden bg-background px-2.5 pt-safe pb-3',

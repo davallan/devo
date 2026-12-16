@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Loader2, PanelRightClose } from 'lucide-react'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -107,11 +107,11 @@ function MarginNotesEditor({
   return (
     <Card
       className={cn(
-        '-mx-3 rounded-none border-x-0 shadow-none md:mx-0 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden md:rounded-xl md:border-x md:shadow-xs',
+        '-mx-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-x-0 shadow-none md:mx-0 md:h-full md:rounded-xl md:border-x md:shadow-xs',
         className,
       )}
     >
-      <CardContent className="p-0 md:flex md:min-h-0 md:flex-1 md:flex-col">
+      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3.5 md:px-5">
           <div className="min-w-0">
             <h2 className="font-serif text-lg font-semibold leading-tight">Margin Notes</h2>
@@ -144,7 +144,7 @@ function MarginNotesEditor({
                 }}
                 aria-label="Close margin notes"
               >
-                <X className="h-4 w-4" />
+                <PanelRightClose className="h-4 w-4" />
               </Button>
             )}
           </div>
@@ -155,7 +155,7 @@ function MarginNotesEditor({
           onChange={handleChange}
           fillHeight
           placeholder={`Write margin notes for ${passageTitle}…`}
-          className="min-h-[320px] rounded-none border-0 bg-transparent focus-within:ring-0 md:min-h-0 md:rounded-b-xl"
+          className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
         />
       </CardContent>
     </Card>
