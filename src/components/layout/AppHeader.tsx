@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookMarked, BookOpen, CheckCircle2, Menu, Settings } from 'lucide-react'
+import { BookMarked, BookOpen, CheckCircle2, ChevronsUpDown, Menu, Settings } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -167,18 +167,53 @@ export function AppHeader() {
     return `${label} ${pct}%`
   }).join(', ')
 
+  const modeSwitcherClassName =
+    'group -ml-2 flex items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
+  const modeSwitcherContent = (
+    <>
+      {isBible ? (
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
+        </span>
+      ) : (
+        <DevoLogo className="h-7 w-7 shrink-0" />
+      )}
+      <span className="font-serif text-lg font-semibold tracking-tight">
+        {isBible ? 'Bible' : 'Devo'}
+      </span>
+      <ChevronsUpDown
+        className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
+        aria-hidden="true"
+      />
+    </>
+  )
+
   return (
     <header className="relative z-40 pt-safe">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-        <Link
-          to="/read"
-          search={readSearch}
-          onClick={() => hapticTap()}
-          className="flex items-center gap-2"
-        >
-          <DevoLogo className="h-7 w-7" />
-          <span className="font-serif text-lg font-semibold tracking-tight">Devo</span>
-        </Link>
+        {isBible ? (
+          <Link
+            to="/read"
+            search={readSearch}
+            onClick={() => hapticTap()}
+            aria-label="Bible mode — switch to Devo daily practice"
+            title="Switch to Devo"
+            className={modeSwitcherClassName}
+          >
+            {modeSwitcherContent}
+          </Link>
+        ) : (
+          <Link
+            to="/bible"
+            onClick={() => hapticTap()}
+            aria-label="Devo mode — switch to Bible reader"
+            title="Switch to Bible"
+            className={modeSwitcherClassName}
+          >
+            {modeSwitcherContent}
+          </Link>
+        )}
 
         <PrimaryNavTabs variant="header" />
 
