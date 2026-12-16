@@ -551,6 +551,29 @@
   animation: ambient-play-aura 3.2s ease-in-out infinite;
 }
 
+@keyframes scrubber-gradient-pulse {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+.animate-scrubber-pulse {
+  background-color: var(--primary);
+  background-image: linear-gradient(
+    90deg,
+    var(--primary) 0%,
+    var(--primary) 30%,
+    color-mix(in srgb, var(--primary) 58%, white) 50%,
+    var(--primary) 70%,
+    var(--primary) 100%
+  );
+  background-size: 220% 100%;
+  animation: scrubber-gradient-pulse 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tab-enter,
   .animate-slide-in-right,
@@ -560,7 +583,8 @@
   .animate-ambient-wave,
   .animate-ambient-enter,
   .animate-ambient-content-enter,
-  .animate-ambient-play-aura {
+  .animate-ambient-play-aura,
+  .animate-scrubber-pulse {
     animation: none;
   }
 

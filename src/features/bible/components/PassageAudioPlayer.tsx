@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { type AudioTrack, usePassageAudioProgress } from '@/contexts/passage-audio-context'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 function formatAudioTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds))
@@ -123,7 +124,10 @@ export function PassageAudioPlayer({
         <div className="relative flex h-6 min-w-0 flex-1 items-center">
           <div
             aria-hidden="true"
-            className="pointer-events-none h-[3px] rounded-full bg-primary"
+            className={cn(
+              'pointer-events-none h-[3px] rounded-full bg-primary',
+              isPlaying && 'animate-scrubber-pulse',
+            )}
             style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
           />
           <div

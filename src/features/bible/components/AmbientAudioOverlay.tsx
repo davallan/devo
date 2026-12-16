@@ -306,7 +306,10 @@ export function AmbientAudioOverlay() {
               <div className="relative flex h-6 w-full items-center">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none h-[3px] rounded-full bg-primary"
+                  className={cn(
+                    'pointer-events-none h-[3px] rounded-full bg-primary',
+                    isPlaying && 'animate-scrubber-pulse',
+                  )}
                   style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
                 />
                 <div
