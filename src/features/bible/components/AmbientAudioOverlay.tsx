@@ -1,10 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react'
+import { Loader2, Pause, Play, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
+import {
+  BottomDrawer,
+  BottomDrawerContent,
+  BottomDrawerDescription,
+  BottomDrawerTitle,
+} from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
-import { usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { AUDIO_SPEED_OPTIONS, usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
+import { usePreferences } from '@/contexts/preferences-context'
+import { getAudioReaderLabel, resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { lockBodyScroll } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
@@ -21,11 +31,78 @@ const WAVEFORM_BARS = [
   { height: 20, delayMs: 380 },
 ] as const
 
+const READER_ORDER = ['souer', 'hays', 'david', 'gilbert']
+
+const PLAYBACK_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = AUDIO_SPEED_OPTIONS.map(
+  (rate) => ({
+    value: rate,
+    label: `${rate}×`,
+  }),
+)
+
 function formatTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds))
   const mins = Math.floor(safe / 60)
   const secs = safe % 60
   return `${mins}:${String(secs).padStart(2, '0')}`
+}
+
+interface AmbientSettingsBodyProps {
+  availableReaders: string[]
+  activeReader: string | null
+  playbackRate: number
+  onChangeReader: (reader: string) => void
+  onChangePlaybackRate: (rate: number) => void
+}
+
+function AmbientSettingsBody({
+  availableReaders,
+  activeReader,
+  playbackRate,
+  onChangeReader,
+  onChangePlaybackRate,
+}: AmbientSettingsBodyProps) {
+  return (
+    <div className="space-y-4">
+      {availableReaders.length > 0 && (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium leading-none">Narrator</span>
+          <div className="flex flex-wrap gap-1.5">
+            {availableReaders.map((readerId) => {
+              const selected = activeReader === readerId
+              return (
+                <button
+                  key={readerId}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    hapticTap()
+                    onChangeReader(readerId)
+                  }}
+                  className={cn(
+                    'cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors',
+                    selected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'text-foreground hover:bg-accent/50',
+                  )}
+                >
+                  {getAudioReaderLabel(readerId)}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      <SegmentedControl
+        label="Playback Speed"
+        size="sm"
+        options={PLAYBACK_SPEED_OPTIONS}
+        value={playbackRate}
+        onChange={onChangePlaybackRate}
+      />
+    </div>
+  )
 }
 
 export function AmbientAudioOverlay() {
@@ -44,9 +121,20 @@ export function AmbientAudioOverlay() {
     retry,
   } = usePassageAudio()
   const { currentTime, duration } = usePassageAudioProgress()
+  const { readingSettings, updateReadingSettings } = usePreferences()
+  const isMobile = useIsMobile()
+
   const [scrubTime, setScrubTime] = useState<number | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const isPointerScrubbingRef = useRef(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
+  const drawerContentRef = useRef<HTMLDivElement | null>(null)
+  const settingsTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const settingsOpenRef = useRef(settingsOpen)
+
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen
+  }, [settingsOpen])
 
   const isVisible = ambientActive && isOpen && Boolean(activeTrack)
   const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
@@ -55,6 +143,14 @@ export function AmbientAudioOverlay() {
   if (prevSessionKey !== sessionKey) {
     setPrevSessionKey(sessionKey)
     setScrubTime(null)
+  }
+
+  const [prevVisible, setPrevVisible] = useState(isVisible)
+  if (prevVisible !== isVisible) {
+    setPrevVisible(isVisible)
+    if (!isVisible) {
+      setSettingsOpen(false)
+    }
   }
 
   useEffect(() => {
@@ -75,31 +171,40 @@ export function AmbientAudioOverlay() {
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
+        if (settingsOpenRef.current) {
+          setSettingsOpen(false)
+          settingsTriggerRef.current?.focus()
+          return
+        }
         dismissAmbient()
         return
       }
       if (e.key !== 'Tab') return
-      const dialog = dialogRef.current
-      if (!dialog) return
+
+      const container =
+        isMobile && settingsOpenRef.current && drawerContentRef.current
+          ? drawerContentRef.current
+          : dialogRef.current
+      if (!container) return
       const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
+        container.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       )
       if (focusable.length === 0) {
         e.preventDefault()
-        dialog.focus()
+        container.focus()
         return
       }
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
       const active = document.activeElement
       if (e.shiftKey) {
-        if (active === first || active === dialog || !dialog.contains(active)) {
+        if (active === first || active === container || !container.contains(active)) {
           e.preventDefault()
           last.focus()
         }
-      } else if (active === last || !dialog.contains(active)) {
+      } else if (active === last || !container.contains(active)) {
         e.preventDefault()
         first.focus()
       }
@@ -114,14 +219,44 @@ export function AmbientAudioOverlay() {
         previouslyFocused.focus()
       }
     }
-  }, [isVisible, dismissAmbient])
+  }, [isVisible, isMobile, dismissAmbient])
+
+  const availableReaders = useMemo(() => {
+    if (!activeTrack) return []
+    const keys = Object.keys(activeTrack.audioLinks)
+    return [...keys].sort((a, b) => {
+      const ia = READER_ORDER.indexOf(a.toLowerCase())
+      const ib = READER_ORDER.indexOf(b.toLowerCase())
+      if (ia !== -1 && ib !== -1) return ia - ib
+      if (ia !== -1) return -1
+      if (ib !== -1) return 1
+      return a.localeCompare(b)
+    })
+  }, [activeTrack])
 
   if (!isVisible || !activeTrack) return null
+
+  const activeReader = resolveReaderForChapter(
+    activeTrack.audioLinks,
+    readingSettings.audioReader,
+  )
 
   const maxDuration = duration > 0 ? duration : 0
   const displayTime = scrubTime !== null ? scrubTime : currentTime
   const progressPercent =
     maxDuration > 0 ? Math.min(100, Math.max(0, (displayTime / maxDuration) * 100)) : 0
+
+  const settingsBody = (
+    <AmbientSettingsBody
+      availableReaders={availableReaders}
+      activeReader={activeReader}
+      playbackRate={readingSettings.audioPlaybackRate}
+      onChangeReader={(audioReader) => void updateReadingSettings({ audioReader })}
+      onChangePlaybackRate={(audioPlaybackRate) =>
+        void updateReadingSettings({ audioPlaybackRate })
+      }
+    />
+  )
 
   return createPortal(
     <div
@@ -130,45 +265,54 @@ export function AmbientAudioOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label={`Ambient audio player for ${activeTrack.label}`}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between overflow-hidden overscroll-none touch-none bg-background/90 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-ambient-enter focus:outline-none"
+      className="fixed inset-0 z-50 overflow-hidden overscroll-none bg-background/90 text-foreground backdrop-blur-xl animate-ambient-enter focus:outline-none"
     >
       <AmbientGradientBackdrop variant="overlay" paused={!isPlaying} />
 
-      <div className="relative z-10 flex items-center gap-2 pt-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-        <DevoLogo className="h-5 w-5 opacity-80" />
-        <span>Ambient Listening</span>
-      </div>
-
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-8 animate-ambient-content-enter">
-        <div className="space-y-1.5 text-center">
-          <h2 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
-            {activeTrack.label}
-          </h2>
-          {activeReaderLabel && (
-            <p className="text-sm text-muted-foreground">{activeReaderLabel}</p>
-          )}
+      <div className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex shrink-0 items-center gap-2 pt-4 text-xs font-medium uppercase tracking-widest text-muted-foreground sm:pt-5">
+          <DevoLogo className="h-5 w-5 opacity-80" />
+          <span>Ambient Listening</span>
         </div>
 
         <div
-          aria-hidden="true"
-          className="flex h-14 items-center justify-center gap-1.5"
+          className={cn(
+            'my-auto flex w-full max-w-sm flex-col items-center py-4 animate-ambient-content-enter transition-[gap] duration-250',
+            !isMobile && settingsOpen ? 'gap-4' : 'gap-6 sm:gap-8',
+          )}
         >
-          {WAVEFORM_BARS.map((bar, idx) => (
-            <span
-              key={idx}
-              style={{
-                height: `${bar.height}px`,
-                animationDelay: `${bar.delayMs}ms`,
-              }}
-              className={cn(
-                'w-1 rounded-full bg-primary/80 transition-transform duration-300',
-                isPlaying ? 'animate-ambient-wave' : 'scale-y-[0.25] opacity-40',
-              )}
-            />
-          ))}
-        </div>
+          <div className="space-y-1 text-center">
+            <h2 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
+              {activeTrack.label}
+            </h2>
+            {activeReaderLabel && (
+              <p className="text-sm text-muted-foreground">{activeReaderLabel}</p>
+            )}
+          </div>
 
-        <div className="w-full space-y-4">
+          <div
+            aria-hidden="true"
+            className={cn(
+              'flex items-center justify-center gap-1.5 transition-[height,transform] duration-250',
+              !isMobile && settingsOpen ? 'h-9 scale-75' : 'h-14 scale-100',
+            )}
+          >
+            {WAVEFORM_BARS.map((bar, idx) => (
+              <span
+                key={idx}
+                style={{
+                  height: `${bar.height}px`,
+                  animationDelay: `${bar.delayMs}ms`,
+                }}
+                className={cn(
+                  'w-1 rounded-full bg-primary/80 transition-transform duration-300',
+                  isPlaying ? 'animate-ambient-wave' : 'scale-y-[0.25] opacity-40',
+                )}
+              />
+            ))}
+          </div>
+
+          <div className="w-full space-y-3 sm:space-y-4">
           <div className="space-y-1.5">
             <div className="relative flex h-6 w-full items-center">
               <div
@@ -269,8 +413,60 @@ export function AmbientAudioOverlay() {
               )}
             </Button>
 
-            <span className="h-10 w-10 shrink-0" aria-hidden="true" />
+            <Button
+              ref={settingsTriggerRef}
+              type="button"
+              variant={settingsOpen ? 'secondary' : 'ghost'}
+              size="icon"
+              className="h-10 w-10 rounded-full text-muted-foreground"
+              aria-label="Ambient audio settings"
+              aria-expanded={settingsOpen}
+              aria-controls={isMobile ? undefined : 'ambient-inline-settings'}
+              onClick={() => {
+                hapticTap()
+                setSettingsOpen((prev) => !prev)
+              }}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </Button>
           </div>
+
+          {!isMobile && (
+            <div
+              id="ambient-inline-settings"
+              aria-hidden={!settingsOpen}
+              inert={!settingsOpen}
+              className={cn(
+                'grid transition-[grid-template-rows,opacity,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                settingsOpen
+                  ? 'mt-4 grid-rows-[1fr] opacity-100'
+                  : 'pointer-events-none !mt-0 grid-rows-[0fr] opacity-0',
+              )}
+            >
+              <div className="overflow-hidden">
+                <div className="rounded-xl border border-border/80 bg-card/85 p-3.5 backdrop-blur-md dark:border-foreground/15">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      Playback Settings
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap()
+                        setSettingsOpen(false)
+                        settingsTriggerRef.current?.focus()
+                      }}
+                      aria-label="Close playback settings"
+                      className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {settingsBody}
+                </div>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div
@@ -292,20 +488,41 @@ export function AmbientAudioOverlay() {
             </div>
           )}
         </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            hapticTap()
+            dismissAmbient()
+          }}
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          Dismiss
+        </Button>
       </div>
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          hapticTap()
-          dismissAmbient()
-        }}
-        className="relative z-10 text-muted-foreground hover:text-foreground"
-      >
-        Dismiss
-      </Button>
+      {isMobile && settingsOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setSettingsOpen(false)}
+          className="fixed inset-0 z-[55] bg-black/25"
+        />
+      )}
+
+      {isMobile && (
+        <BottomDrawer modal={false} open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <BottomDrawerContent ref={drawerContentRef} className="z-[60]">
+            <BottomDrawerTitle>Playback Settings</BottomDrawerTitle>
+            <BottomDrawerDescription className="mb-4">
+              Adjust narrator and playback speed.
+            </BottomDrawerDescription>
+            {settingsBody}
+          </BottomDrawerContent>
+        </BottomDrawer>
+      )}
     </div>,
     document.body,
   )
