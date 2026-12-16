@@ -226,6 +226,7 @@ function MarginNotesEditor({
             value={draft}
             onChange={handleChange}
             fillHeight
+            overflowFadeClassName="from-card via-card/85"
             placeholder={`Write margin notes for ${passageTitle}…`}
             className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
           />

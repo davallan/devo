@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   $createHeadingNode,
   $createQuoteNode,
@@ -41,6 +41,8 @@ import {
   type LexicalNode,
 } from 'lexical'
 import { Bold, Heading1, Heading2, Heading3, Italic, List, Quote } from 'lucide-react'
+import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -182,6 +184,7 @@ export interface MarkdownEditorProps {
   autoFocus?: boolean
   fillHeight?: boolean
   persistentToolbar?: boolean
+  overflowFadeClassName?: string
   className?: string
 }
 
@@ -461,10 +464,32 @@ export function MarkdownEditor({
   autoFocus = false,
   fillHeight = false,
   persistentToolbar = false,
+  overflowFadeClassName = 'from-background via-background/85',
   className,
 }: MarkdownEditorProps) {
   const editorRef = useRef<MDXEditorMethods | null>(null)
   const lastEmittedRef = useRef(value)
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null)
+  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
+  const hasMoreBelow = useHasMoreBelow(scrollEl, value)
+
+  useEffect(() => {
+    if (!containerEl) {
+      const rafId = window.requestAnimationFrame(() => setScrollEl(null))
+      return () => window.cancelAnimationFrame(rafId)
+    }
+    const syncScrollEl = () => {
+      const el = containerEl.querySelector<HTMLElement>('.mdxeditor-root-contenteditable')
+      setScrollEl(el)
+    }
+    const rafId = window.requestAnimationFrame(syncScrollEl)
+    const observer = new MutationObserver(syncScrollEl)
+    observer.observe(containerEl, { childList: true, subtree: true })
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [containerEl])
 
   useEffect(() => {
     if (value === lastEmittedRef.current) return
@@ -500,6 +525,7 @@ export function MarkdownEditor({
 
   return (
     <div
+      ref={setContainerEl}
       onClick={handleContainerClick}
       className={cn(
         'devo-mdx-editor relative flex flex-col overflow-hidden rounded-lg border border-input bg-background focus-within:outline-none focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/35 cursor-text',
@@ -522,6 +548,7 @@ export function MarkdownEditor({
         className="flex min-h-0 flex-1 flex-col"
         contentEditableClassName="prayer-markdown font-reading text-base sm:text-sm text-foreground focus:outline-none"
       />
+      <ScrollOverflowIndicator visible={hasMoreBelow} fadeClassName={overflowFadeClassName} />
     </div>
   )
 }

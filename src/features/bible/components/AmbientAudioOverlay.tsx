@@ -4,6 +4,8 @@ import { Loader2, Pause, Play, RefreshCw, RotateCcw, SlidersHorizontal, X } from
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { NarratorRadioList } from '@/components/shared/NarratorRadioList'
+import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -108,6 +110,7 @@ export function AmbientAudioOverlay() {
 
   const [scrubTime, setScrubTime] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [scrollContainerEl, setScrollContainerEl] = useState<HTMLDivElement | null>(null)
   const isPointerScrubbingRef = useRef(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const drawerContentRef = useRef<HTMLDivElement | null>(null)
@@ -119,6 +122,7 @@ export function AmbientAudioOverlay() {
   }, [settingsOpen])
 
   const isVisible = ambientActive && isOpen && Boolean(activeTrack)
+  const hasMoreBelow = useHasMoreBelow(isVisible ? scrollContainerEl : null, settingsOpen)
   const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
   const [prevSessionKey, setPrevSessionKey] = useState('')
   const sessionKey = isVisible ? trackKey : ''
@@ -251,7 +255,10 @@ export function AmbientAudioOverlay() {
     >
       <AmbientGradientBackdrop variant="overlay" />
 
-      <div className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+      <div
+        ref={setScrollContainerEl}
+        className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+      >
         <div className="flex shrink-0 items-center gap-2 pt-4 text-xs font-medium uppercase tracking-widest text-muted-foreground sm:pt-5">
           <DevoLogo className="h-5 w-5 opacity-80" />
           <span>Ambient Listening</span>
@@ -507,6 +514,12 @@ export function AmbientAudioOverlay() {
           Dismiss
         </Button>
       </div>
+
+      <ScrollOverflowIndicator
+        visible={hasMoreBelow}
+        fadeClassName="from-background via-background/85"
+        className="z-20"
+      />
 
       {isMobile && settingsOpen && (
         <div
