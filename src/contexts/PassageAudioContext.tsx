@@ -1,6 +1,8 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { useAuth } from '@/contexts/auth-context'
 import {
   type AudioTrack,
   PassageAudioContext,
@@ -8,6 +10,9 @@ import {
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
+import { getDailyReading } from '@/features/bible/data/readingPlan'
+import { bsbPassageQueryKey } from '@/features/bible/hooks/useDayReadings'
+import { markPassageCompleteAndReadIds } from '@/features/bible/hooks/useReadingProgress'
 import {
   type BsbPassageResult,
   fetchBsbPassage,
@@ -15,6 +20,7 @@ import {
   resolveReaderForChapter,
 } from '@/features/bible/lib/bsbApi'
 import { useWakeLock } from '@/hooks/useWakeLock'
+import { parseDateKey } from '@/lib/date'
 
 const AMBIENT_IDLE_MS = 20_000
 
@@ -44,6 +50,8 @@ function setMediaSessionAction(
 
 export function PassageAudioProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
   const { readingSettings } = usePreferences()
   const preferredReader = readingSettings.audioReader
   const playbackRate = readingSettings.audioPlaybackRate
@@ -67,8 +75,9 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
 
   const ambientActiveRef = useRef(ambientActive)
   const ambientDismissedRef = useRef(ambientDismissed)
-  const ambientAdvanceHandlerRef = useRef<((endedPassageKey: string) => boolean) | null>(null)
   const durationRef = useRef(duration)
+  const wasPausedOrStoppedRef = useRef(true)
+  const swappingStreamRef = useRef(false)
 
   useEffect(() => {
     ambientActiveRef.current = ambientActive
@@ -136,18 +145,6 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     setAmbientDismissed(true)
   }, [])
 
-  const registerAmbientAdvance = useCallback(
-    (handler: (endedPassageKey: string) => boolean) => {
-      ambientAdvanceHandlerRef.current = handler
-      return () => {
-        if (ambientAdvanceHandlerRef.current === handler) {
-          ambientAdvanceHandlerRef.current = null
-        }
-      }
-    },
-    [],
-  )
-
   // Keep playbackRate synced on the HTMLAudioElement
   useEffect(() => {
     if (audioRef.current) {
@@ -179,6 +176,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
         playPromise.catch((err: unknown) => {
           if (requestId !== playRequestIdRef.current) return
           if (err instanceof DOMException && err.name === 'AbortError') return
+          swappingStreamRef.current = false
+          wasPausedOrStoppedRef.current = true
           setIsLoading(false)
           setIsPlaying(false)
           if (err instanceof DOMException && err.name === 'NotAllowedError') return
@@ -199,6 +198,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     pendingSeekRef.current = resumeTime > 0 ? resumeTime : null
 
     if (wasPlaying) {
+      swappingStreamRef.current = true
       playUrl(activeUrl, false)
     } else {
       playRequestIdRef.current += 1
@@ -210,10 +210,12 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
 
   const startPassage = useCallback(
     (passage: BsbPassageResult, nextKey: string) => {
+      swappingStreamRef.current = false
       setPendingAutoplayKey(null)
       setAmbientDismissed(false)
       const nextTracks = buildTracks(passage)
       if (nextTracks.length === 0) {
+        wasPausedOrStoppedRef.current = true
         setIsPlaying(false)
         setIsLoading(false)
         return
@@ -222,6 +224,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       const reader = resolveReaderForChapter(firstTrack.audioLinks, preferredReader)
       const url = reader ? firstTrack.audioLinks[reader] : null
       if (!url) {
+        wasPausedOrStoppedRef.current = true
         setIsPlaying(false)
         setIsLoading(false)
         return
@@ -267,6 +270,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       playUrl(activeUrl)
     } else {
       playRequestIdRef.current += 1
+      swappingStreamRef.current = false
+      wasPausedOrStoppedRef.current = true
       setPendingAutoplayKey(null)
       audio.pause()
     }
@@ -274,6 +279,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
 
   const pause = useCallback(() => {
     playRequestIdRef.current += 1
+    swappingStreamRef.current = false
+    wasPausedOrStoppedRef.current = true
     setPendingAutoplayKey(null)
     audioRef.current?.pause()
   }, [])
@@ -281,6 +288,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const close = useCallback(() => {
     playRequestIdRef.current += 1
     pendingSeekRef.current = null
+    swappingStreamRef.current = false
+    wasPausedOrStoppedRef.current = true
     const audio = audioRef.current
     if (audio) {
       audio.pause()
@@ -307,6 +316,8 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       const nextTrack = tracks[nextIndex]
       const reader = resolveReaderForChapter(nextTrack.audioLinks, preferredReader)
       const url = reader ? nextTrack.audioLinks[reader] : null
+      swappingStreamRef.current = false
+      setAmbientDismissed(false)
       setActiveTrackIndex(nextIndex)
       setCurrentTime(0)
       setDuration(0)
@@ -317,6 +328,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
         playUrl(url, true)
       } else if (audioRef.current) {
         playRequestIdRef.current += 1
+        wasPausedOrStoppedRef.current = true
         audioRef.current.pause()
         audioRef.current.src = url
         audioRef.current.load()
@@ -461,7 +473,6 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       ambientActive,
       enterAmbient,
       dismissAmbient,
-      registerAmbientAdvance,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -488,7 +499,6 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       ambientActive,
       enterAmbient,
       dismissAmbient,
-      registerAmbientAdvance,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -539,10 +549,19 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
             setIsLoading(false)
             setIsPlaying(true)
             setError(null)
+            if (swappingStreamRef.current) {
+              swappingStreamRef.current = false
+            } else if (wasPausedOrStoppedRef.current) {
+              wasPausedOrStoppedRef.current = false
+              setAmbientDismissed(false)
+            }
           }}
           onPause={() => {
             setIsLoading(false)
             setIsPlaying(false)
+            if (!swappingStreamRef.current) {
+              wasPausedOrStoppedRef.current = true
+            }
           }}
           onEnded={() => {
             setIsLoading(false)
@@ -557,6 +576,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                 nextInQueue &&
                 nextInQueue.bookId !== activeTrack.bookId
               ) {
+                wasPausedOrStoppedRef.current = true
                 setIsPlaying(false)
                 return
               }
@@ -566,9 +586,97 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
 
             if (ambientActiveRef.current && !ambientDismissedRef.current && activeTrack) {
               if (!isBibleReaderMode) {
-                if (passageKey && ambientAdvanceHandlerRef.current?.(passageKey)) {
-                  return
+                const separatorIdx = passageKey ? passageKey.indexOf(':') : -1
+                if (separatorIdx !== -1 && passageKey) {
+                  const endedDateKey = passageKey.slice(0, separatorIdx)
+                  const endedPassageId = passageKey.slice(separatorIdx + 1)
+                  const dailyReading = getDailyReading(parseDateKey(endedDateKey), {
+                    showOt: readingSettings.showOt,
+                    showWisdom: readingSettings.showWisdom,
+                    showNt: readingSettings.showNt,
+                  })
+                  const biblePassages = dailyReading.passages
+                  const endedIndex = biblePassages.findIndex((p) => p.id === endedPassageId)
+                  if (endedIndex !== -1) {
+                    const requestId = ++playRequestIdRef.current
+                    setIsLoading(true)
+                    void (async () => {
+                      try {
+                        const completed = await markPassageCompleteAndReadIds(
+                          user?.uid ?? null,
+                          endedDateKey,
+                          endedPassageId,
+                        )
+                        if (requestId !== playRequestIdRef.current) return
+                        const nextUnread =
+                          biblePassages
+                            .slice(endedIndex + 1)
+                            .find((p) => !completed.includes(p.id)) ??
+                          biblePassages.find(
+                            (p) => p.id !== endedPassageId && !completed.includes(p.id),
+                          ) ??
+                          null
+                        if (
+                          !nextUnread ||
+                          !ambientActiveRef.current ||
+                          ambientDismissedRef.current
+                        ) {
+                          wasPausedOrStoppedRef.current = true
+                          setIsLoading(false)
+                          setIsPlaying(false)
+                          return
+                        }
+                        const nextPassage = await queryClient.fetchQuery({
+                          queryKey: bsbPassageQueryKey(endedDateKey, nextUnread.reference),
+                          queryFn: () =>
+                            fetchBsbPassage(nextUnread.reference, nextUnread.chapters ?? []),
+                        })
+                        if (requestId !== playRequestIdRef.current) return
+                        const nextTracks = buildTracks(nextPassage)
+                        const firstTrack = nextTracks[0]
+                        const reader = firstTrack
+                          ? resolveReaderForChapter(firstTrack.audioLinks, preferredReader)
+                          : null
+                        const url = reader && firstTrack ? firstTrack.audioLinks[reader] : null
+                        if (!url || !ambientActiveRef.current || ambientDismissedRef.current) {
+                          wasPausedOrStoppedRef.current = true
+                          setIsLoading(false)
+                          setIsPlaying(false)
+                          return
+                        }
+                        const nextKey = `${endedDateKey}:${nextUnread.id}`
+                        setAmbientDismissed(false)
+                        setPassageKey(nextKey)
+                        setTracks(nextTracks)
+                        setActiveTrackIndex(0)
+                        setCurrentTime(0)
+                        setDuration(0)
+                        setError(null)
+                        playUrl(url, true)
+                        if (
+                          window.location.pathname === '/read' ||
+                          window.location.pathname === '/read/'
+                        ) {
+                          void navigate({
+                            to: '/read',
+                            search: (prev) => ({
+                              ...prev,
+                              passage: nextUnread.id,
+                            }),
+                            replace: true,
+                          })
+                        }
+                      } catch {
+                        if (requestId !== playRequestIdRef.current) return
+                        wasPausedOrStoppedRef.current = true
+                        setIsLoading(false)
+                        setIsPlaying(false)
+                      }
+                    })()
+                    return
+                  }
                 }
+                wasPausedOrStoppedRef.current = true
                 setIsPlaying(false)
                 setIsLoading(false)
                 return
@@ -593,10 +701,12 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                       : null
                     const url = reader && firstTrack ? firstTrack.audioLinks[reader] : null
                     if (!url || !ambientActiveRef.current || ambientDismissedRef.current) {
+                      wasPausedOrStoppedRef.current = true
                       setIsLoading(false)
                       setIsPlaying(false)
                       return
                     }
+                    setAmbientDismissed(false)
                     setPassageKey(nextKey)
                     setTracks(nextTracks)
                     setActiveTrackIndex(0)
@@ -617,6 +727,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                   })
                   .catch(() => {
                     if (requestId !== playRequestIdRef.current) return
+                    wasPausedOrStoppedRef.current = true
                     setIsLoading(false)
                     setIsPlaying(false)
                   })
@@ -624,10 +735,13 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
               }
             }
 
+            wasPausedOrStoppedRef.current = true
             setIsPlaying(false)
           }}
           onError={() => {
             if (!audioRef.current?.getAttribute('src')) return
+            swappingStreamRef.current = false
+            wasPausedOrStoppedRef.current = true
             setIsLoading(false)
             setIsPlaying(false)
             setError('Could not load chapter audio.')

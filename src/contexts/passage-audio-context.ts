@@ -25,7 +25,6 @@ export interface PassageAudioContextValue {
   ambientActive: boolean
   enterAmbient: () => void
   dismissAmbient: () => void
-  registerAmbientAdvance: (handler: (endedPassageKey: string) => boolean) => () => void
   startPassage: (passage: BsbPassageResult, passageKey: string) => void
   requestAutoplayForPassage: (
     nextPassageKey: string,

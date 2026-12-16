@@ -11,7 +11,11 @@ import {
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
-import { AUDIO_SPEED_OPTIONS, usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
+import {
+  AUDIO_SPEED_OPTIONS,
+  usePassageAudio,
+  usePassageAudioProgress,
+} from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { getAudioReaderLabel, resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -33,12 +37,11 @@ const WAVEFORM_BARS = [
 
 const READER_ORDER = ['souer', 'hays', 'david', 'gilbert']
 
-const PLAYBACK_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = AUDIO_SPEED_OPTIONS.map(
-  (rate) => ({
+const PLAYBACK_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> =
+  AUDIO_SPEED_OPTIONS.map((rate) => ({
     value: rate,
     label: `${rate}×`,
-  }),
-)
+  }))
 
 function formatTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds))
@@ -65,33 +68,17 @@ function AmbientSettingsBody({
   return (
     <div className="space-y-4">
       {availableReaders.length > 0 && (
-        <div className="space-y-2">
-          <span className="block text-sm font-medium leading-none">Narrator</span>
-          <div className="flex flex-wrap gap-1.5">
-            {availableReaders.map((readerId) => {
-              const selected = activeReader === readerId
-              return (
-                <button
-                  key={readerId}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => {
-                    hapticTap()
-                    onChangeReader(readerId)
-                  }}
-                  className={cn(
-                    'cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'text-foreground hover:bg-accent/50',
-                  )}
-                >
-                  {getAudioReaderLabel(readerId)}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <SegmentedControl
+          label="Narrator"
+          layout="scroll"
+          size="sm"
+          options={availableReaders.map((readerId) => ({
+            value: readerId,
+            label: getAudioReaderLabel(readerId),
+          }))}
+          value={activeReader}
+          onChange={onChangeReader}
+        />
       )}
 
       <SegmentedControl
@@ -267,7 +254,7 @@ export function AmbientAudioOverlay() {
       aria-label={`Ambient audio player for ${activeTrack.label}`}
       className="fixed inset-0 z-50 overflow-hidden overscroll-none bg-background/90 text-foreground backdrop-blur-xl animate-ambient-enter focus:outline-none"
     >
-      <AmbientGradientBackdrop variant="overlay" paused={!isPlaying} />
+      <AmbientGradientBackdrop variant="overlay" />
 
       <div className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
         <div className="flex shrink-0 items-center gap-2 pt-4 text-xs font-medium uppercase tracking-widest text-muted-foreground sm:pt-5">
@@ -313,181 +300,203 @@ export function AmbientAudioOverlay() {
           </div>
 
           <div className="w-full space-y-3 sm:space-y-4">
-          <div className="space-y-1.5">
-            <div className="relative flex h-6 w-full items-center">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none h-[3px] rounded-full bg-primary"
-                style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-                style={{ left: `clamp(1px, ${progressPercent}%, calc(100% - 1px))` }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none ml-auto h-[3px] rounded-full bg-foreground/15"
-                style={{ width: `max(0px, calc(${100 - progressPercent}% - 6px))` }}
-              />
-              <input
-                type="range"
-                min={0}
-                max={maxDuration || 100}
-                step={5}
-                value={maxDuration > 0 ? Math.min(displayTime, maxDuration) : 0}
-                disabled={maxDuration <= 0}
-                aria-label="Seek ambient audio"
-                aria-valuetext={
-                  maxDuration > 0
-                    ? `${formatTime(displayTime)} of ${formatTime(maxDuration)}`
-                    : 'Audio loading'
-                }
-                onPointerDown={() => {
-                  if (maxDuration > 0) {
-                    isPointerScrubbingRef.current = true
-                    setScrubTime(currentTime)
+            <div className="space-y-1.5">
+              <div className="relative flex h-6 w-full items-center">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none h-[3px] rounded-full bg-primary"
+                  style={{ width: `max(0px, calc(${progressPercent}% - 6px))` }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+                  style={{ left: `clamp(1px, ${progressPercent}%, calc(100% - 1px))` }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none ml-auto h-[3px] rounded-full bg-foreground/15"
+                  style={{ width: `max(0px, calc(${100 - progressPercent}% - 6px))` }}
+                />
+                <input
+                  type="range"
+                  min={0}
+                  max={maxDuration || 100}
+                  step={5}
+                  value={maxDuration > 0 ? Math.min(displayTime, maxDuration) : 0}
+                  disabled={maxDuration <= 0}
+                  aria-label="Seek ambient audio"
+                  aria-valuetext={
+                    maxDuration > 0
+                      ? `${formatTime(displayTime)} of ${formatTime(maxDuration)}`
+                      : 'Audio loading'
                   }
-                }}
-                onChange={(e) => {
-                  const val = Number(e.target.value)
-                  if (isPointerScrubbingRef.current) {
-                    setScrubTime(val)
-                  }
-                  seek(val)
-                }}
-                onPointerUp={() => {
-                  isPointerScrubbingRef.current = false
-                  setScrubTime(null)
-                }}
-                onPointerCancel={() => {
-                  isPointerScrubbingRef.current = false
-                  setScrubTime(null)
-                }}
-                onBlur={() => {
-                  isPointerScrubbingRef.current = false
-                  setScrubTime(null)
-                }}
-                className="absolute inset-0 m-0 h-full w-full cursor-pointer touch-pan-x opacity-0 disabled:cursor-not-allowed"
-              />
-            </div>
+                  onPointerDown={() => {
+                    if (maxDuration > 0) {
+                      isPointerScrubbingRef.current = true
+                      setScrubTime(currentTime)
+                    }
+                  }}
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    if (isPointerScrubbingRef.current) {
+                      setScrubTime(val)
+                    }
+                    seek(val)
+                  }}
+                  onPointerUp={() => {
+                    isPointerScrubbingRef.current = false
+                    setScrubTime(null)
+                  }}
+                  onPointerCancel={() => {
+                    isPointerScrubbingRef.current = false
+                    setScrubTime(null)
+                  }}
+                  onBlur={() => {
+                    isPointerScrubbingRef.current = false
+                    setScrubTime(null)
+                  }}
+                  className="absolute inset-0 m-0 h-full w-full cursor-pointer touch-pan-x opacity-0 disabled:cursor-not-allowed"
+                />
+              </div>
 
-            <div className="flex items-center justify-between text-xs tabular-nums text-muted-foreground">
-              <span>{formatTime(displayTime)}</span>
-              <span>{maxDuration > 0 ? formatTime(maxDuration) : '--:--'}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center gap-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-10 w-10 rounded-full text-muted-foreground"
-              onClick={() => {
-                hapticTap()
-                skipBy(-15)
-              }}
-              aria-label="Rewind 15 seconds"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </Button>
-
-            <Button
-              type="button"
-              variant="default"
-              size="icon"
-              className="h-12 w-12 rounded-full shadow-md"
-              onClick={() => {
-                hapticTap()
-                togglePlayPause()
-              }}
-              aria-label={isLoading ? 'Loading audio' : isPlaying ? 'Pause audio' : 'Play audio'}
-            >
-              {isLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : isPlaying ? (
-                <Pause className="h-5 w-5" />
-              ) : (
-                <Play className="h-5 w-5 translate-x-[1px]" />
-              )}
-            </Button>
-
-            <Button
-              ref={settingsTriggerRef}
-              type="button"
-              variant={settingsOpen ? 'secondary' : 'ghost'}
-              size="icon"
-              className="h-10 w-10 rounded-full text-muted-foreground"
-              aria-label="Ambient audio settings"
-              aria-expanded={settingsOpen}
-              aria-controls={isMobile ? undefined : 'ambient-inline-settings'}
-              onClick={() => {
-                hapticTap()
-                setSettingsOpen((prev) => !prev)
-              }}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-            </Button>
-          </div>
-
-          {!isMobile && (
-            <div
-              id="ambient-inline-settings"
-              aria-hidden={!settingsOpen}
-              inert={!settingsOpen}
-              className={cn(
-                'grid transition-[grid-template-rows,opacity,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                settingsOpen
-                  ? 'mt-4 grid-rows-[1fr] opacity-100'
-                  : 'pointer-events-none !mt-0 grid-rows-[0fr] opacity-0',
-              )}
-            >
-              <div className="overflow-hidden">
-                <div className="rounded-xl border border-border/80 bg-card/85 p-3.5 backdrop-blur-md dark:border-foreground/15">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                      Playback Settings
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticTap()
-                        setSettingsOpen(false)
-                        settingsTriggerRef.current?.focus()
-                      }}
-                      aria-label="Close playback settings"
-                      className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {settingsBody}
-                </div>
+              <div className="flex items-center justify-between text-xs tabular-nums text-muted-foreground">
+                <span>{formatTime(displayTime)}</span>
+                <span>{maxDuration > 0 ? formatTime(maxDuration) : '--:--'}</span>
               </div>
             </div>
-          )}
 
-          {error && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <span>{error}</span>
-              <button
+            <div className="flex items-center justify-center gap-4">
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 rounded-full text-muted-foreground"
                 onClick={() => {
                   hapticTap()
-                  retry()
+                  skipBy(-15)
                 }}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium underline underline-offset-2"
+                aria-label="Rewind 15 seconds"
               >
-                <RefreshCw className="h-3 w-3" />
-                Retry
-              </button>
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+
+              <div className="relative flex items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'pointer-events-none absolute inset-0 rounded-full bg-primary/25 transition-opacity duration-500',
+                    isPlaying && !isLoading
+                      ? 'animate-ambient-play-aura opacity-100'
+                      : 'scale-110 opacity-0',
+                  )}
+                />
+                <Button
+                  type="button"
+                  variant="default"
+                  size="icon"
+                  className="relative h-14 w-14 rounded-full bg-[linear-gradient(145deg,var(--primary)_0%,color-mix(in_srgb,var(--primary)_78%,var(--foreground))_100%)] text-primary-foreground shadow-[0_8px_24px_-4px_color-mix(in_srgb,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-[0_10px_28px_-4px_color-mix(in_srgb,var(--primary)_60%,transparent)] active:scale-95"
+                  onClick={() => {
+                    hapticTap()
+                    togglePlayPause()
+                  }}
+                  aria-label={isLoading ? 'Loading audio' : isPlaying ? 'Pause audio' : 'Play audio'}
+                >
+                  <Loader2
+                    className={cn(
+                      'absolute h-5 w-5 animate-spin transition-all duration-200',
+                      isLoading ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                    )}
+                  />
+                  <Pause
+                    className={cn(
+                      'absolute h-5 w-5 fill-current transition-all duration-200',
+                      !isLoading && isPlaying ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                    )}
+                  />
+                  <Play
+                    className={cn(
+                      'absolute h-5 w-5 translate-x-[1.5px] fill-current transition-all duration-200',
+                      !isLoading && !isPlaying ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                    )}
+                  />
+                </Button>
+              </div>
+
+              <Button
+                ref={settingsTriggerRef}
+                type="button"
+                variant={settingsOpen ? 'secondary' : 'ghost'}
+                size="icon"
+                className="h-10 w-10 rounded-full text-muted-foreground"
+                aria-label="Ambient audio settings"
+                aria-expanded={settingsOpen}
+                aria-controls={isMobile ? undefined : 'ambient-inline-settings'}
+                onClick={() => {
+                  hapticTap()
+                  setSettingsOpen((prev) => !prev)
+                }}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </Button>
             </div>
-          )}
-        </div>
+
+            {!isMobile && (
+              <div
+                id="ambient-inline-settings"
+                aria-hidden={!settingsOpen}
+                inert={!settingsOpen}
+                className={cn(
+                  'grid transition-[grid-template-rows,opacity,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                  settingsOpen
+                    ? 'mt-4 grid-rows-[1fr] opacity-100'
+                    : 'pointer-events-none !mt-0 grid-rows-[0fr] opacity-0',
+                )}
+              >
+                <div className="overflow-hidden">
+                  <div className="rounded-xl border border-border/80 bg-card/85 p-3.5 backdrop-blur-md dark:border-foreground/15">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Playback Settings
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticTap()
+                          setSettingsOpen(false)
+                          settingsTriggerRef.current?.focus()
+                        }}
+                        aria-label="Close playback settings"
+                        className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {settingsBody}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap()
+                    retry()
+                  }}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium underline underline-offset-2"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Retry
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <Button

@@ -1,5 +1,4 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
@@ -7,7 +6,6 @@ import {
   FONT_FAMILY_LABELS,
   TIMER_GOAL_OPTIONS,
   usePreferences,
-  type AppLogoVariant,
   type BackgroundAnimationSpeed,
   type BackgroundEffect,
   type ColorTheme,
@@ -156,47 +154,6 @@ export function ColorPaletteSelector() {
                 <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
                 <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
               </span>
-              <span>{label}</span>
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-const LOGO_VARIANTS: ReadonlyArray<{ id: AppLogoVariant; label: string }> = [
-  { id: 'classic', label: 'Classic' },
-  { id: 'alt', label: 'Open Cross' },
-]
-
-/** Selects which cross emblem is displayed as the app logo. */
-export function LogoVariantSelector() {
-  const { readingSettings, updateReadingSettings } = usePreferences()
-
-  return (
-    <div className="space-y-2.5">
-      <span className="block text-sm font-medium leading-none">App Logo</span>
-      <div className="grid grid-cols-2 gap-2">
-        {LOGO_VARIANTS.map(({ id, label }) => {
-          const selected = readingSettings.logoVariant === id
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => {
-                hapticTap()
-                void updateReadingSettings({ logoVariant: id })
-              }}
-              className={cn(
-                'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
-                selected
-                  ? 'border-primary bg-primary/10 text-foreground'
-                  : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <DevoLogo variant={id} className="h-6 w-6 shrink-0" />
               <span>{label}</span>
             </button>
           )

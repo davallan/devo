@@ -23,7 +23,7 @@ interface SegmentedControlProps<T extends string | number> {
   label?: string
   ariaLabel?: string
   as?: 'div' | 'nav'
-  layout?: 'grid' | 'inline'
+  layout?: 'grid' | 'inline' | 'scroll'
   size?: 'sm' | 'md'
   className?: string
   pillClassName?: string
@@ -58,6 +58,7 @@ export function SegmentedControl<T extends string | number>({
 }: SegmentedControlProps<T>) {
   const activeIndex = value === null ? -1 : options.findIndex((opt) => opt.value === value)
   const containerRef = useRef<HTMLElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const [indicator, setIndicator] = useState<IndicatorRect | null>(null)
 
   useLayoutEffect(() => {
@@ -73,14 +74,30 @@ export function SegmentedControl<T extends string | number>({
       if (!activeEl || activeEl.offsetWidth === 0) return
       const nextLeft = activeEl.offsetLeft
       const nextWidth = activeEl.offsetWidth
+      let shouldAnimate = false
       setIndicator((prev) => {
         if (prev && prev.left === nextLeft && prev.width === nextWidth) return prev
+        shouldAnimate = animateOnChange && prev !== null
         return {
           left: nextLeft,
           width: nextWidth,
-          animate: animateOnChange && prev !== null,
+          animate: shouldAnimate,
         }
       })
+
+      const scrollEl = scrollRef.current
+      if (layout === 'scroll' && scrollEl) {
+        const viewLeft = scrollEl.scrollLeft
+        const viewRight = viewLeft + scrollEl.clientWidth
+        const elLeft = nextLeft
+        const elRight = nextLeft + nextWidth
+        const behavior = shouldAnimate ? 'smooth' : 'auto'
+        if (elLeft < viewLeft) {
+          scrollEl.scrollTo({ left: Math.max(0, elLeft - 4), behavior })
+        } else if (elRight > viewRight) {
+          scrollEl.scrollTo({ left: elRight - scrollEl.clientWidth + 4, behavior })
+        }
+      }
     }
 
     measure(true)
@@ -88,21 +105,24 @@ export function SegmentedControl<T extends string | number>({
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => measure(false))
     observer.observe(containerEl)
+    if (scrollRef.current) observer.observe(scrollRef.current)
     return () => observer.disconnect()
   }, [activeIndex, options.length, layout, size])
 
   const isInline = layout === 'inline'
+  const isScroll = layout === 'scroll'
   const isMd = size === 'md'
 
   const trackClassName = cn(
     'relative items-center gap-1 rounded-lg bg-muted p-1',
-    isInline ? 'inline-flex' : 'grid',
+    isInline ? 'inline-flex' : isScroll ? 'inline-flex min-w-full' : 'grid',
     className,
   )
 
-  const trackStyle = isInline
-    ? undefined
-    : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }
+  const trackStyle =
+    isInline || isScroll
+      ? undefined
+      : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }
 
   const trackInner = (
     <>
@@ -131,11 +151,14 @@ export function SegmentedControl<T extends string | number>({
 
         const itemClassName = cn(
           'relative z-10 inline-flex items-center justify-center gap-1.5 font-medium transition-colors whitespace-nowrap',
+          isScroll && 'flex-1 shrink-0',
           isMd
             ? 'rounded-lg px-3 py-2 text-sm'
             : isInline
               ? 'rounded-md px-3 py-1 text-sm'
-              : 'rounded-md px-2 py-1.5 text-xs sm:text-sm',
+              : isScroll
+                ? 'rounded-md px-2.5 py-1.5 text-xs sm:text-sm'
+                : 'rounded-md px-2 py-1.5 text-xs sm:text-sm',
           isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
         )
 
@@ -227,12 +250,23 @@ export function SegmentedControl<T extends string | number>({
       </div>
     )
 
-  if (!label) return track
+  const wrappedTrack = isScroll ? (
+    <div
+      ref={scrollRef}
+      className="max-w-full overflow-x-auto rounded-lg bg-muted [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {track}
+    </div>
+  ) : (
+    track
+  )
+
+  if (!label) return wrappedTrack
 
   return (
     <div className="space-y-2.5">
       <span className="block text-sm font-medium leading-none">{label}</span>
-      {track}
+      {wrappedTrack}
     </div>
   )
 }

@@ -74,7 +74,7 @@ export function PrivacyPolicyPage() {
             </li>
             <li>
               <strong className="font-medium text-foreground">App preferences:</strong> Your chosen
-              theme, reading plan tracks, typography settings, audio reader/speed, logo preference,
+              theme, reading plan tracks, typography settings, audio reader/speed,
               and daily practice goal.
             </li>
           </ul>

@@ -1,6 +1,5 @@
 import {
   ColorPaletteSelector,
-  LogoVariantSelector,
   ReadingTypographyControls,
   ThemeSelector,
 } from '@/components/shared/PreferenceControls'
@@ -17,7 +16,6 @@ export function AppearanceSection() {
         <div className="space-y-5 pb-5">
           <ThemeSelector />
           <ColorPaletteSelector />
-          <LogoVariantSelector />
         </div>
 
         <div className="pt-5">

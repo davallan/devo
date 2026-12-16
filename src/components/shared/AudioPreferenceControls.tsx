@@ -9,7 +9,6 @@ import {
   getAudioReaderLabel,
 } from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 const JOHN_3_16_SAMPLES: Record<BsbPreviewReader, { url: string; start: number; end: number }> = {
   souer: {
@@ -28,6 +27,12 @@ const JOHN_3_16_SAMPLES: Record<BsbPreviewReader, { url: string; start: number; 
     end: 128.6,
   },
 }
+
+const READER_OPTIONS: ReadonlyArray<SegmentedControlOption<BsbPreviewReader>> =
+  BSB_PREVIEW_READERS.map((readerId) => ({
+    value: readerId,
+    label: getAudioReaderLabel(readerId),
+  }))
 
 const SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = AUDIO_SPEED_OPTIONS.map(
   (rate) => ({
@@ -146,34 +151,16 @@ export function AudioPreferenceControls() {
         }}
       />
 
-      <div className="space-y-2.5">
-        <span className="block text-sm font-medium leading-none">Narrator</span>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {BSB_PREVIEW_READERS.map((readerId) => {
-            const selected = selectedReader === readerId
-            return (
-              <button
-                key={readerId}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  hapticTap()
-                  void updateReadingSettings({ audioReader: readerId })
-                  playSample(readerId, readingSettings.audioPlaybackRate)
-                }}
-                className={cn(
-                  'cursor-pointer rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
-                  selected
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'text-foreground hover:bg-accent/50',
-                )}
-              >
-                {getAudioReaderLabel(readerId)}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <SegmentedControl
+        label="Narrator"
+        layout="scroll"
+        options={READER_OPTIONS}
+        value={selectedReader}
+        onChange={(readerId) => {
+          void updateReadingSettings({ audioReader: readerId })
+          playSample(readerId, readingSettings.audioPlaybackRate)
+        }}
+      />
 
       <SegmentedControl
         label="Playback Speed"
