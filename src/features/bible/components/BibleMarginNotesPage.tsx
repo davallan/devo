@@ -43,19 +43,26 @@ function MarginNotePreviewBody({ body }: { body: string }) {
     }
   }, [previewEl, body])
 
+  const fadeMask = isOverflowing
+    ? 'linear-gradient(to bottom, black calc(100% - 2rem), transparent 100%)'
+    : undefined
+
   return (
-    <div className="relative">
-      <div ref={setPreviewEl} className="max-h-24 overflow-hidden">
-        <MarkdownContent disableLinks className="text-sm text-foreground/85">
-          {body}
-        </MarkdownContent>
-      </div>
-      {isOverflowing && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-card via-card/85 to-transparent"
-        />
-      )}
+    <div
+      ref={setPreviewEl}
+      style={
+        fadeMask
+          ? {
+              maskImage: fadeMask,
+              WebkitMaskImage: fadeMask,
+            }
+          : undefined
+      }
+      className="max-h-24 overflow-hidden"
+    >
+      <MarkdownContent disableLinks className="text-sm text-foreground/85">
+        {body}
+      </MarkdownContent>
     </div>
   )
 }
