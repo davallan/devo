@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -38,6 +39,7 @@ interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElemen
   subtitle?: string
   onBack: () => void
   backLabel?: string
+  asMobileDrawer?: boolean
   containerClassName?: string
   children: React.ReactNode | ((ctx: { isMobileLayout: boolean }) => React.ReactNode)
 }
@@ -52,6 +54,7 @@ export function AdaptiveForm({
   subtitle,
   onBack,
   backLabel = 'Back',
+  asMobileDrawer = false,
   containerClassName,
   children,
   className,
@@ -189,14 +192,68 @@ export function AdaptiveForm({
     </form>
   )
 
+  const drawerDragRef = useRef<{ x: number; y: number; time: number; locked: boolean } | null>(null)
+  const [drawerDragX, setDrawerDragX] = useState(0)
+  const [isDrawerDragging, setIsDrawerDragging] = useState(false)
+
+  const handleDrawerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!asMobileDrawer || e.touches.length !== 1) return
+    const t = e.touches[0]
+    drawerDragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: false }
+  }
+
+  const handleDrawerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = drawerDragRef.current
+    if (!asMobileDrawer || !start || e.touches.length !== 1) return
+    if (window.getSelection()?.toString().trim()) return
+
+    const t = e.touches[0]
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (!start.locked) {
+      if (dx > 12 && dx > Math.abs(dy) * 1.4) {
+        start.locked = true
+        setIsDrawerDragging(true)
+      } else if (Math.abs(dy) > 12) {
+        drawerDragRef.current = null
+        return
+      } else {
+        return
+      }
+    }
+    setDrawerDragX(Math.max(0, dx))
+  }
+
+  const handleDrawerTouchEnd = () => {
+    const start = drawerDragRef.current
+    drawerDragRef.current = null
+    setIsDrawerDragging(false)
+    if (!start || !start.locked) {
+      setDrawerDragX(0)
+      return
+    }
+    const elapsed = Math.max(1, Date.now() - start.time)
+    const velocity = drawerDragX / elapsed
+    if (drawerDragX > 90 || (drawerDragX > 36 && velocity > 0.45)) {
+      setDrawerDragX(0)
+      onBackRef.current()
+      return
+    }
+    setDrawerDragX(0)
+  }
+
   if (isMobile) {
-    return (
+    const mobileBody = (
       <div
         onMouseDownCapture={(e) => {
           if (e.target instanceof HTMLElement && e.target.closest('button')) {
             e.preventDefault()
           }
         }}
+        onTouchStart={asMobileDrawer ? handleDrawerTouchStart : undefined}
+        onTouchMove={asMobileDrawer ? handleDrawerTouchMove : undefined}
+        onTouchEnd={asMobileDrawer ? handleDrawerTouchEnd : undefined}
+        onTouchCancel={asMobileDrawer ? handleDrawerTouchEnd : undefined}
         style={{
           top: `${viewport.top}px`,
           left: `${viewport.left}px`,
@@ -205,6 +262,10 @@ export function AdaptiveForm({
             viewport.height !== null
               ? `${viewport.height}px`
               : 'calc(100dvh - env(keyboard-inset-height, 0px))',
+          transform: drawerDragX > 0 ? `translateX(${drawerDragX}px)` : undefined,
+          transition: isDrawerDragging
+            ? 'none'
+            : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className={cn(
           'fixed z-40 flex flex-col overflow-hidden bg-background px-2.5 pt-safe pb-3',
@@ -223,6 +284,34 @@ export function AdaptiveForm({
         <div className="flex min-h-0 flex-1 flex-col pt-4">{formElement}</div>
       </div>
     )
+
+    if (asMobileDrawer) {
+      return (
+        <DialogPrimitive.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) onBackRef.current()
+          }}
+        >
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px]" />
+            <DialogPrimitive.Content
+              aria-describedby={undefined}
+              className="focus:outline-none"
+              onOpenAutoFocus={(e) => {
+                // Allow MarkdownEditor's autoFocus to take focus cleanly
+                e.preventDefault()
+              }}
+            >
+              <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+              {mobileBody}
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      )
+    }
+
+    return mobileBody
   }
 
   return (

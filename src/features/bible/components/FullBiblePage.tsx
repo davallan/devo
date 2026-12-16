@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -6,12 +7,13 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  StickyNote,
+  Feather,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
@@ -70,9 +72,33 @@ export function FullBiblePage() {
 
   const isMobile = useIsMobile()
   const [notesOpen, setNotesOpen] = useState<boolean>(loadDesktopNotesOpen)
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const touchStartRef = useRef<{
+    x: number
+    y: number
+    time: number
+    locked: boolean
+    width: number
+  } | null>(null)
+  const peekTimerRef = useRef<number | null>(null)
+  const [peekTranslateX, setPeekTranslateX] = useState<number | null>(null)
+  const [isPeeking, setIsPeeking] = useState(false)
 
-  const openMobileNotes = () => {
+  useEffect(() => {
+    return () => {
+      if (peekTimerRef.current !== null) {
+        window.clearTimeout(peekTimerRef.current)
+      }
+    }
+  }, [])
+
+  const openMobileNotes = (skipSlideIn = false) => {
+    if (skipSlideIn && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('devo:skip_notes_slide', '1')
+      } catch {
+        // Ignore storage errors
+      }
+    }
     void navigate({
       to: '/bible/notes',
       search: { book: book.bookId, chapter },
@@ -82,7 +108,7 @@ export function FullBiblePage() {
   const handleToggleNotes = () => {
     hapticTap()
     if (isMobile) {
-      openMobileNotes()
+      openMobileNotes(false)
       return
     }
     setNotesOpen((prev) => {
@@ -101,24 +127,74 @@ export function FullBiblePage() {
       touchStartRef.current = null
       return
     }
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current)
+      peekTimerRef.current = null
+    }
     const touch = e.touches[0]
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: Date.now(),
+      locked: false,
+      width: window.innerWidth,
+    }
   }
 
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = touchStartRef.current
-    touchStartRef.current = null
-    if (!isMobile || !start || e.changedTouches.length !== 1) return
-
+    if (!isMobile || !start || e.touches.length !== 1) return
     if (window.getSelection()?.toString().trim()) return
 
-    const touch = e.changedTouches[0]
+    const touch = e.touches[0]
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
-    if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      hapticTap()
-      openMobileNotes()
+    if (!start.locked) {
+      if (dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        start.locked = true
+        setIsPeeking(true)
+      } else if (Math.abs(dy) > 12) {
+        touchStartRef.current = null
+        return
+      } else {
+        return
+      }
     }
+
+    const pulled = Math.min(start.width, Math.max(0, -dx))
+    setPeekTranslateX(start.width - pulled)
+  }
+
+  const handleTouchEnd = () => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    setIsPeeking(false)
+    if (!isMobile || !start || !start.locked) {
+      setPeekTranslateX(null)
+      return
+    }
+
+    const currentX = peekTranslateX ?? start.width
+    const pulled = start.width - currentX
+    const elapsed = Math.max(1, Date.now() - start.time)
+    const velocity = pulled / elapsed
+
+    if (pulled > 90 || (pulled > 36 && velocity > 0.45)) {
+      hapticTap()
+      setPeekTranslateX(0)
+      peekTimerRef.current = window.setTimeout(() => {
+        peekTimerRef.current = null
+        openMobileNotes(true)
+        setPeekTranslateX(null)
+      }, 180)
+      return
+    }
+
+    setPeekTranslateX(start.width)
+    peekTimerRef.current = window.setTimeout(() => {
+      peekTimerRef.current = null
+      setPeekTranslateX(null)
+    }, 200)
   }
 
   useEffect(() => {
@@ -212,7 +288,9 @@ export function FullBiblePage() {
     <div
       className="space-y-4"
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
     >
       <div
         className={cn(
@@ -305,17 +383,22 @@ export function FullBiblePage() {
                 type="button"
                 variant={!isMobile && notesOpen ? 'secondary' : 'ghost'}
                 size="sm"
-                className="relative h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
                 onClick={handleToggleNotes}
                 aria-label={!isMobile && notesOpen ? 'Hide margin notes' : 'Open margin notes'}
                 aria-pressed={!isMobile && notesOpen}
               >
-                <StickyNote className="h-3.5 w-3.5" />
+                <Feather
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    hasNotes && 'text-primary sm:text-current',
+                  )}
+                />
                 <span className="hidden sm:inline">Notes</span>
-                {hasNotes && (isMobile || !notesOpen) && (
+                {hasNotes && !notesOpen && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary sm:static"
+                    className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
                   />
                 )}
               </Button>
@@ -379,6 +462,36 @@ export function FullBiblePage() {
       </div>
 
       <ReadingWatermark />
+
+      {isMobile &&
+        peekTranslateX !== null &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${peekTranslateX}px)`,
+              transition: isPeeking ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+            className="fixed inset-0 z-50 flex flex-col bg-background px-2.5 pt-safe pb-3 shadow-2xl"
+          >
+            <div className="shrink-0 pt-4">
+              <PageHeader
+                title="Margin Notes"
+                subtitle={`${book.name} ${chapter}`}
+                onBack={() => undefined}
+                backLabel="Back to passage"
+              />
+            </div>
+            <div className="mt-4 flex-1 rounded-lg border border-input bg-card p-3 font-reading text-base text-muted-foreground">
+              {noteBody.trim() ? (
+                <p className="line-clamp-6 whitespace-pre-wrap text-foreground">{noteBody}</p>
+              ) : (
+                <p>Write margin notes for {book.name} {chapter}…</p>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
 
       <VerseContextMenu
         selectedVerse={selectedVerse}

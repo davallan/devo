@@ -37,7 +37,6 @@ function MarginNotesFormContent({
   const lastSavedRef = useRef(remoteBody)
   const debounceRef = useRef<number | null>(null)
   const onSaveRef = useRef(onSave)
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     onSaveRef.current = onSave
@@ -105,46 +104,28 @@ function MarginNotesFormContent({
     onBack()
   }
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) {
-      touchStartRef.current = null
-      return
+  const [skipSlideIn] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try {
+      const flag = window.sessionStorage.getItem('devo:skip_notes_slide') === '1'
+      if (flag) window.sessionStorage.removeItem('devo:skip_notes_slide')
+      return flag
+    } catch {
+      return false
     }
-    const touch = e.touches[0]
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
-  }
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = touchStartRef.current
-    touchStartRef.current = null
-    if (!start || e.changedTouches.length !== 1) return
-
-    if (window.getSelection()?.toString().trim()) return
-
-    const touch = e.changedTouches[0]
-    const dx = touch.clientX - start.x
-    const dy = touch.clientY - start.y
-    if (dx > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      hapticTap()
-      onBack()
-    }
-  }
+  })
 
   return (
-    <div
-      className="h-full"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+    <AdaptiveForm
+      title="Margin Notes"
+      subtitle={passageTitle}
+      onBack={onBack}
+      backLabel="Back to passage"
+      onSubmit={handleSubmit}
+      asMobileDrawer
+      containerClassName={skipSlideIn ? undefined : 'animate-slide-in-right'}
+      className="space-y-3"
     >
-      <AdaptiveForm
-        title="Margin Notes"
-        subtitle={passageTitle}
-        onBack={onBack}
-        backLabel="Back to passage"
-        onSubmit={handleSubmit}
-        containerClassName="animate-slide-in-right"
-        className="space-y-3"
-      >
       {({ isMobileLayout }) => (
         <>
           <MarkdownEditor
@@ -189,8 +170,7 @@ function MarginNotesFormContent({
           </div>
         </>
       )}
-      </AdaptiveForm>
-    </div>
+    </AdaptiveForm>
   )
 }
 

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { Check, Loader2, NotebookPen, StickyNote, X } from 'lucide-react'
+import { Check, Feather, Loader2, NotebookPen, X } from 'lucide-react'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -70,7 +70,7 @@ export function VerseContextMenu({
           {savingQuote ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <StickyNote className="h-3.5 w-3.5" />
+            <Feather className="h-3.5 w-3.5" />
           )}
           <span>Margin note</span>
         </Button>
