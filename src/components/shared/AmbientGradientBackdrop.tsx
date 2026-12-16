@@ -27,19 +27,19 @@ const EFFECT_SPEED_MULTIPLIER = {
 
 const THEME_MESH_COLORS: Record<ColorTheme, { light: string[]; dark: string[] }> = {
   parchment: {
-    light: ['#FAF8F5', '#F2EDE6', '#EDE5DA', '#DECBB9'],
+    light: ['#FAF8F5', '#F4EFE8', '#EBE2D5', '#DFD0BE'],
     dark: ['#121110', '#1C1A17', '#2E2A24', '#4A3828'],
   },
   sepia: {
-    light: ['#F4ECD8', '#EAE0C8', '#E2D5B7', '#D2BA94'],
+    light: ['#F4ECD8', '#ECE2CB', '#E2D4B7', '#D3C09B'],
     dark: ['#1A1612', '#241E18', '#382F26', '#543D28'],
   },
   sage: {
-    light: ['#F4F7F4', '#E7EEE8', '#DCE6DE', '#C2D6C8'],
+    light: ['#F4F7F4', '#EAEFE9', '#DDE7DF', '#C9DACD'],
     dark: ['#101512', '#18201B', '#28352D', '#2F4A39'],
   },
   slate: {
-    light: ['#F5F7FA', '#E9EEF5', '#DFE6F0', '#C5D3E6'],
+    light: ['#F5F7FA', '#EBF0F6', '#DFE6F0', '#CCD9EA'],
     dark: ['#0F141C', '#171F2B', '#263142', '#2E405B'],
   },
   midnight: {
@@ -138,11 +138,11 @@ export function AmbientGradientBackdrop({
         isOverlay ? 'absolute' : 'fixed -z-10',
         isOverlay
           ? paused
-            ? 'opacity-55 dark:opacity-45'
-            : 'opacity-85 dark:opacity-75'
+            ? 'opacity-60 dark:opacity-45'
+            : 'opacity-90 dark:opacity-75'
           : readingSettings.colorTheme === 'midnight'
             ? 'opacity-45'
-            : 'opacity-65 dark:opacity-55',
+            : 'opacity-70 dark:opacity-55',
         className,
       )}
     >
@@ -164,15 +164,15 @@ export function AmbientGradientBackdrop({
           fit="cover"
           originY={0}
           colorBack={colors[0]}
-          colorBloom={colors[3]}
-          colors={[colors[2], colors[3], colors[1]]}
+          colorBloom={colors[2]}
+          colors={[colors[2], colors[3], colors[3]]}
           offsetY={-0.6}
           density={0.42}
           spotty={0.55}
           midSize={0.32}
           midIntensity={0.5}
-          intensity={0.78}
-          bloom={0.45}
+          intensity={isDark ? 0.78 : 0.62}
+          bloom={isDark ? 0.45 : 0}
         />
       ) : (
         <MeshGradient
