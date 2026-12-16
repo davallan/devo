@@ -1,11 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  StickyNote,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
 import {
@@ -20,10 +27,24 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
+import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
+
+const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
+
+function loadDesktopNotesOpen(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(MARGIN_NOTES_OPEN_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
 
 export function FullBiblePage() {
   const search = useSearch({ from: '/bible/' })
@@ -37,6 +58,67 @@ export function FullBiblePage() {
   const searchBook = getBibleBook(search.book)
   const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
   const chapter = clampChapter(book, searchBook ? search.chapter : biblePosition.chapter)
+  const marginPassageKey = `${book.bookId}:${chapter}`
+
+  const {
+    noteBody,
+    loading: loadingMarginNote,
+    syncError: marginNoteSyncError,
+    saveMarginNote,
+  } = useMarginNotes(marginPassageKey)
+
+  const isMobile = useIsMobile()
+  const [notesOpen, setNotesOpen] = useState<boolean>(loadDesktopNotesOpen)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+
+  const openMobileNotes = () => {
+    void navigate({
+      to: '/bible/notes',
+      search: { book: book.bookId, chapter },
+    })
+  }
+
+  const handleToggleNotes = () => {
+    hapticTap()
+    if (isMobile) {
+      openMobileNotes()
+      return
+    }
+    setNotesOpen((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, String(next))
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next
+    })
+  }
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobile || e.touches.length !== 1) {
+      touchStartRef.current = null
+      return
+    }
+    const touch = e.touches[0]
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!isMobile || !start || e.changedTouches.length !== 1) return
+
+    if (window.getSelection()?.toString().trim()) return
+
+    const touch = e.changedTouches[0]
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      hapticTap()
+      openMobileNotes()
+    }
+  }
 
   useEffect(() => {
     if (biblePosition.bookId !== book.bookId || biblePosition.chapter !== chapter) {
@@ -71,6 +153,7 @@ export function FullBiblePage() {
     handlePassageMouseMove,
     handlePassageClick,
     addSelectedVerseToReflection,
+    addSelectedVerseToMarginNote,
     clearSelection,
   } = useVerseSelection({
     passageRef: `${book.name} ${chapter}`,
@@ -78,6 +161,11 @@ export function FullBiblePage() {
       const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveReflection(activeDateKey, activeReflection?.title ?? '', nextBody)
+    },
+    onAddToMarginNote: async (quote) => {
+      const existing = noteBody.trim()
+      const nextBody = existing ? `${existing}\n\n${quote}` : quote
+      await saveMarginNote(marginPassageKey, nextBody)
     },
   })
 
@@ -117,9 +205,20 @@ export function FullBiblePage() {
     })
   }
 
+  const hasNotes = noteBody.trim().length > 0
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className="space-y-4"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2',
+          !notesOpen && 'md:mx-auto md:max-w-2xl',
+        )}
+      >
         {prevTarget ? (
           <Button
             type="button"
@@ -178,61 +277,105 @@ export function FullBiblePage() {
         )}
       </div>
 
-      <PassageCard
-        passageKey={`bible:${book.bookId}:${chapter}`}
-        loadingLabel={`${book.name} ${chapter}`}
-        passageData={chapterData}
-        loading={loadingChapter}
-        errorCode={errorCode}
-        readingSettings={readingSettings}
-        passageContainerRef={passageContainerRef}
-        onMouseMove={handlePassageMouseMove}
-        onMouseLeave={clearHoverHighlight}
-        onClick={handlePassageClick}
-        onRetry={() => {
-          void refetchChapter()
-        }}
-        footer={
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-            {prevTarget ? (
+      <div
+        className={cn(
+          notesOpen
+            ? 'md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'
+            : 'md:mx-auto md:max-w-2xl',
+        )}
+      >
+        <div className={cn(!isMobile && notesOpen && 'block')}>
+          <PassageCard
+            passageKey={`bible:${book.bookId}:${chapter}`}
+            loadingLabel={`${book.name} ${chapter}`}
+            passageData={chapterData}
+            loading={loadingChapter}
+            errorCode={errorCode}
+            readingSettings={readingSettings}
+            passageContainerRef={passageContainerRef}
+            onMouseMove={handlePassageMouseMove}
+            onMouseLeave={clearHoverHighlight}
+            onClick={handlePassageClick}
+            onRetry={() => {
+              void refetchChapter()
+            }}
+            headerActions={
               <Button
                 type="button"
-                variant="outline"
+                variant={!isMobile && notesOpen ? 'secondary' : 'outline'}
                 size="sm"
-                className="min-w-0 max-w-full"
-                onClick={() => {
-                  hapticTap()
-                  goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
-                }}
+                className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                onClick={handleToggleNotes}
+                aria-label={!isMobile && notesOpen ? 'Hide margin notes' : 'Open margin notes'}
+                aria-pressed={!isMobile && notesOpen}
               >
-                <ArrowLeft className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {prevTarget.book.name} {prevTarget.chapter}
-                </span>
+                <StickyNote className="h-3.5 w-3.5" />
+                <span>Notes</span>
+                {hasNotes && (isMobile || !notesOpen) && (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-primary"
+                  />
+                )}
               </Button>
-            ) : (
-              <span />
-            )}
+            }
+            footer={
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+                {prevTarget ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-w-0 max-w-full"
+                    onClick={() => {
+                      hapticTap()
+                      goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
+                    }}
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {prevTarget.book.name} {prevTarget.chapter}
+                    </span>
+                  </Button>
+                ) : (
+                  <span />
+                )}
 
-            {nextTarget && (
-              <Button
-                type="button"
-                size="sm"
-                className="min-w-0 max-w-full"
-                onClick={() => {
-                  hapticTap()
-                  goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
-                }}
-              >
-                <span className="truncate">
-                  {nextTarget.book.name} {nextTarget.chapter}
-                </span>
-                <ArrowRight className="h-4 w-4 shrink-0" />
-              </Button>
-            )}
+                {nextTarget && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-w-0 max-w-full"
+                    onClick={() => {
+                      hapticTap()
+                      goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
+                    }}
+                  >
+                    <span className="truncate">
+                      {nextTarget.book.name} {nextTarget.chapter}
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0" />
+                  </Button>
+                )}
+              </div>
+            }
+          />
+        </div>
+
+        {!isMobile && notesOpen && (
+          <div className="md:sticky md:top-16 md:h-[calc(100dvh-10rem)] md:min-h-[320px]">
+            <MarginNotesPanel
+              passageKey={marginPassageKey}
+              passageTitle={`${book.name} ${chapter}`}
+              noteBody={noteBody}
+              loading={loadingMarginNote}
+              syncError={marginNoteSyncError}
+              onSave={saveMarginNote}
+              onClose={handleToggleNotes}
+            />
           </div>
-        }
-      />
+        )}
+      </div>
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
@@ -241,6 +384,7 @@ export function FullBiblePage() {
         errorMessage={saveError}
         hasFloatingNav={false}
         onAddToReflection={() => void addSelectedVerseToReflection()}
+        onAddToMarginNote={() => void addSelectedVerseToMarginNote()}
         onClearSelection={clearSelection}
       />
     </div>

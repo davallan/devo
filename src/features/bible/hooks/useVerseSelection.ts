@@ -12,6 +12,7 @@ import { hapticSuccess, hapticTap } from '@/lib/haptics'
 interface UseVerseSelectionOptions {
   passageRef: string | undefined
   onAddQuote: (quote: string) => Promise<void>
+  onAddToMarginNote?: (quote: string) => Promise<void>
 }
 
 interface SelectionState {
@@ -23,6 +24,7 @@ interface SelectionState {
 export function useVerseSelection({
   passageRef,
   onAddQuote,
+  onAddToMarginNote,
 }: UseVerseSelectionOptions) {
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
@@ -142,28 +144,44 @@ export function useVerseSelection({
     setSelectionState({ passageRef, anchor: activeSelection.anchor, current: range })
   }
 
-  const addSelectedVerseToReflection = async () => {
-    if (!selectedVerse || savingQuote) return
+  const saveQuoteTo = async (
+    handler: ((quote: string) => Promise<void>) | undefined,
+    destinationLabel: string,
+    errorFallback: string,
+  ) => {
+    if (!selectedVerse || !handler || savingQuote) return
     setSaveError(null)
     setSavingQuote(true)
     const isDevo = selectedVerse.book === 'devo'
     try {
       const attribution = isDevo ? selectedVerse.reference : `${selectedVerse.reference} (BSB)`
       const quote = `> ${selectedVerse.text}\n> — **${attribution}**`
-      await onAddQuote(quote)
+      await handler(quote)
       hapticSuccess()
-      setAddedFeedback(selectedVerse.reference)
+      setAddedFeedback(`${selectedVerse.reference} ${destinationLabel}`)
       setSelectionState(null)
     } catch {
-      setSaveError(
-        isDevo
-          ? 'Could not save selection to reflection. Please try again.'
-          : 'Could not save verse to reflection. Please try again.',
-      )
+      setSaveError(errorFallback)
     } finally {
       setSavingQuote(false)
     }
   }
+
+  const addSelectedVerseToReflection = () =>
+    saveQuoteTo(
+      onAddQuote,
+      'to reflection',
+      selectedVerse?.book === 'devo'
+        ? 'Could not save selection to reflection. Please try again.'
+        : 'Could not save verse to reflection. Please try again.',
+    )
+
+  const addSelectedVerseToMarginNote = () =>
+    saveQuoteTo(
+      onAddToMarginNote,
+      'to margin notes',
+      'Could not save verse to margin notes. Please try again.',
+    )
 
   return {
     passageContainerRef,
@@ -175,6 +193,7 @@ export function useVerseSelection({
     handlePassageMouseMove,
     handlePassageClick,
     addSelectedVerseToReflection,
+    addSelectedVerseToMarginNote,
     clearSelection: () => {
       setSaveError(null)
       setSelectionState(null)
