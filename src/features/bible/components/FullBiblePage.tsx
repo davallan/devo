@@ -97,8 +97,10 @@ export function FullBiblePage() {
 
   const isMobile = useIsMobileDrawer()
   const marginEditorHandleRef = useRef<MarginNotesEditorHandle | null>(null)
-  const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(loadDesktopNotesOpen)
-  const [mobileNotesOpen, setMobileNotesOpen] = useState(false)
+  const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(
+    () => Boolean(search.notes) || loadDesktopNotesOpen(),
+  )
+  const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
   const touchStartRef = useRef<{
     x: number

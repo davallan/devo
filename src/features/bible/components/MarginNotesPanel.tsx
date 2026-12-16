@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, PanelRightClose } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { Library, Loader2, PanelRightClose } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
@@ -178,6 +179,22 @@ function MarginNotesEditor({
                 Sync error
               </span>
             ) : null}
+
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground"
+            >
+              <Link
+                to="/bible/notes"
+                onClick={() => hapticTap()}
+                aria-label="Browse all margin notes"
+                title="All margin notes"
+              >
+                <Library className="h-4 w-4" />
+              </Link>
+            </Button>
 
             {onClose && (
               <Button

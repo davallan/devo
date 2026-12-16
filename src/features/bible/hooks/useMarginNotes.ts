@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteDoc, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
+import { BIBLE_BOOKS, type BibleBook, getBibleBook } from '@/features/bible/data/bibleBooks'
 import { db } from '@/lib/firebase'
 import { awaitFirestoreWrite, toMillis } from '@/lib/firestore'
 
@@ -10,7 +20,48 @@ export interface MarginNoteEntry {
   updatedAt: number
 }
 
+export interface MarginNoteListItem extends MarginNoteEntry {
+  book: BibleBook | null
+  chapter: number | null
+  title: string
+  canonicalOrder: number
+}
+
 const LOCAL_STORAGE_KEY = 'devo:margin_notes:v1'
+const LOCAL_UPDATED_EVENT = 'devo:margin-notes-updated'
+const BOOK_INDEX_BY_ID = new Map(BIBLE_BOOKS.map((book, index) => [book.bookId, index]))
+
+export function parseMarginPassageKey(
+  passageKey: string,
+): { book: BibleBook; chapter: number } | null {
+  const [rawBookId, rawChapter] = passageKey.split(':')
+  const book = getBibleBook(rawBookId)
+  if (!book) return null
+  const chapter = Number.parseInt(rawChapter ?? '', 10)
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) return null
+  return { book, chapter }
+}
+
+function toMarginNoteListItem(entry: MarginNoteEntry): MarginNoteListItem {
+  const parsed = parseMarginPassageKey(entry.passageKey)
+  if (!parsed) {
+    return {
+      ...entry,
+      book: null,
+      chapter: null,
+      title: entry.passageKey,
+      canonicalOrder: Number.MAX_SAFE_INTEGER,
+    }
+  }
+  const bookIndex = BOOK_INDEX_BY_ID.get(parsed.book.bookId) ?? Number.MAX_SAFE_INTEGER
+  return {
+    ...entry,
+    book: parsed.book,
+    chapter: parsed.chapter,
+    title: `${parsed.book.name} ${parsed.chapter}`,
+    canonicalOrder: bookIndex * 1000 + parsed.chapter,
+  }
+}
 
 function loadLocalMarginNotes(): Record<string, MarginNoteEntry> {
   if (typeof window === 'undefined') return {}
@@ -40,6 +91,7 @@ function saveLocalMarginNotes(entries: Record<string, MarginNoteEntry>): void {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries))
+    window.dispatchEvent(new CustomEvent(LOCAL_UPDATED_EVENT))
   } catch {
     // Ignore storage quota errors
   }
@@ -199,4 +251,99 @@ export function useMarginNotes(passageKey: string) {
     syncError,
     saveMarginNote,
   }
+}
+
+function readLocalMarginNoteList(): MarginNoteEntry[] {
+  return Object.values(loadLocalMarginNotes())
+    .filter((entry) => entry.body.trim().length > 0)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Lists all non-empty saved margin notes for browsing and searching. */
+export function useMarginNotesList() {
+  const { user } = useAuth()
+  const isLocalOnly = !db
+
+  const [localNotes, setLocalNotes] = useState<MarginNoteEntry[]>(() =>
+    isLocalOnly ? readLocalMarginNoteList() : [],
+  )
+
+  useEffect(() => {
+    if (!isLocalOnly) return
+    const refresh = () => setLocalNotes(readLocalMarginNoteList())
+    const rafId = window.requestAnimationFrame(refresh)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_STORAGE_KEY || e.key === null) {
+        refresh()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener(LOCAL_UPDATED_EVENT, refresh)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener(LOCAL_UPDATED_EVENT, refresh)
+    }
+  }, [isLocalOnly])
+
+  const [remoteState, setRemoteState] = useState<{
+    uid: string
+    notes: MarginNoteEntry[]
+    error: string | null
+  } | null>(null)
+
+  useEffect(() => {
+    if (!db || !user) return
+
+    const uid = user.uid
+    const q = query(
+      collection(db, 'users', uid, 'marginNotes'),
+      orderBy('updatedAt', 'desc'),
+    )
+
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const notes: MarginNoteEntry[] = []
+        for (const d of snapshot.docs) {
+          const data = d.data()
+          const body = String(data.body ?? '')
+          if (!body.trim()) continue
+          notes.push({
+            passageKey: String(data.passageKey ?? d.id),
+            body,
+            updatedAt: toMillis(data.updatedAt),
+          })
+        }
+        notes.sort((a, b) => b.updatedAt - a.updatedAt)
+        setRemoteState({ uid, notes, error: null })
+      },
+      (err) => {
+        console.error('Failed to load margin notes:', err)
+        setRemoteState((prev) => ({
+          uid,
+          notes: prev?.uid === uid ? prev.notes : [],
+          error: 'Could not load margin notes. Check your connection and try again.',
+        }))
+      },
+    )
+
+    return unsub
+  }, [user])
+
+  const rawNotes = useMemo(
+    () =>
+      isLocalOnly
+        ? localNotes
+        : user && remoteState?.uid === user.uid
+          ? remoteState.notes
+          : [],
+    [isLocalOnly, localNotes, user, remoteState],
+  )
+
+  const notes = useMemo(() => rawNotes.map(toMarginNoteListItem), [rawNotes])
+  const loading = Boolean(db && user) && remoteState?.uid !== user?.uid
+  const error = !isLocalOnly && user && remoteState?.uid === user.uid ? remoteState.error : null
+
+  return { notes, loading, error }
 }
