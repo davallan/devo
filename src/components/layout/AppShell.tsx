@@ -4,6 +4,7 @@ import { AppHeader } from '@/components/layout/AppHeader'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { usePreferences } from '@/contexts/preferences-context'
+import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { cn } from '@/lib/utils'
 
 function isStandaloneFormRoute(pathname: string): boolean {
@@ -63,6 +64,7 @@ export function AppShell() {
       </main>
 
       {!hideFloatingNav && <PrimaryNavTabs variant="floating" />}
+      <AmbientAudioOverlay />
     </div>
   )
 }

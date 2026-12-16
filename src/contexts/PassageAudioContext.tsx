@@ -1,17 +1,22 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import {
   type AudioTrack,
   PassageAudioContext,
   PassageAudioProgressContext,
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { getBibleBook } from '@/features/bible/data/bibleBooks'
 import {
   type BsbPassageResult,
+  fetchBsbPassage,
   getAudioReaderLabel,
   resolveReaderForChapter,
 } from '@/features/bible/lib/bsbApi'
 import { useWakeLock } from '@/hooks/useWakeLock'
+
+const AMBIENT_IDLE_MS = 20_000
 
 function buildTracks(passage: BsbPassageResult): AudioTrack[] {
   return passage.chapters
@@ -38,6 +43,7 @@ function setMediaSessionAction(
 }
 
 export function PassageAudioProvider({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate()
   const { readingSettings } = usePreferences()
   const preferredReader = readingSettings.audioReader
   const playbackRate = readingSettings.audioPlaybackRate
@@ -56,15 +62,72 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [pendingAutoplayKey, setPendingAutoplayKey] = useState<string | null>(null)
+  const [ambientActive, setAmbientActive] = useState(false)
+  const [ambientDismissed, setAmbientDismissed] = useState(false)
+
+  const ambientActiveRef = useRef(ambientActive)
+  const ambientDismissedRef = useRef(ambientDismissed)
+
+  useEffect(() => {
+    ambientActiveRef.current = ambientActive
+  }, [ambientActive])
+
+  useEffect(() => {
+    ambientDismissedRef.current = ambientDismissed
+  }, [ambientDismissed])
 
   const activeTrack = tracks[activeTrackIndex] ?? null
   const activeReader = activeTrack
     ? resolveReaderForChapter(activeTrack.audioLinks, preferredReader)
     : null
+  const activeReaderLabel = activeReader ? getAudioReaderLabel(activeReader) : null
   const activeUrl =
     activeTrack && activeReader ? (activeTrack.audioLinks[activeReader] ?? null) : null
 
   useWakeLock(isOpen && isPlaying)
+
+  // Enter ambient mode after 20s of active playback with no UI interaction or scrolling
+  useEffect(() => {
+    if (!isOpen || !isPlaying || ambientActive || ambientDismissed) return
+
+    let timerId: number | null = null
+    const schedule = () => {
+      if (timerId !== null) window.clearTimeout(timerId)
+      timerId = window.setTimeout(() => {
+        timerId = null
+        setAmbientActive(true)
+      }, AMBIENT_IDLE_MS)
+    }
+
+    schedule()
+    const interactionEvents: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'touchstart',
+      'wheel',
+      'scroll',
+    ]
+    for (const evt of interactionEvents) {
+      window.addEventListener(evt, schedule, { passive: true, capture: true })
+    }
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId)
+      for (const evt of interactionEvents) {
+        window.removeEventListener(evt, schedule, { capture: true })
+      }
+    }
+  }, [isOpen, isPlaying, ambientActive, ambientDismissed])
+
+  const enterAmbient = useCallback(() => {
+    setAmbientDismissed(false)
+    setAmbientActive(true)
+  }, [])
+
+  const dismissAmbient = useCallback(() => {
+    setAmbientActive(false)
+    setAmbientDismissed(true)
+  }, [])
 
   // Keep playbackRate synced on the HTMLAudioElement
   useEffect(() => {
@@ -129,6 +192,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const startPassage = useCallback(
     (passage: BsbPassageResult, nextKey: string) => {
       setPendingAutoplayKey(null)
+      setAmbientDismissed(false)
       const nextTracks = buildTracks(passage)
       if (nextTracks.length === 0) return
       const firstTrack = nextTracks[0]
@@ -337,10 +401,14 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       tracks,
       activeTrackIndex,
       activeTrack,
+      activeReaderLabel,
       isPlaying,
       isLoading,
       error,
       pendingAutoplayKey,
+      ambientActive,
+      enterAmbient,
+      dismissAmbient,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -359,10 +427,14 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       tracks,
       activeTrackIndex,
       activeTrack,
+      activeReaderLabel,
       isPlaying,
       isLoading,
       error,
       pendingAutoplayKey,
+      ambientActive,
+      enterAmbient,
+      dismissAmbient,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -421,10 +493,63 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
           onEnded={() => {
             setIsLoading(false)
             if (activeTrackIndex < tracks.length - 1) {
+              const nextInQueue = tracks[activeTrackIndex + 1]
+              if (
+                ambientActiveRef.current &&
+                activeTrack &&
+                nextInQueue &&
+                nextInQueue.bookId !== activeTrack.bookId
+              ) {
+                setIsPlaying(false)
+                return
+              }
               selectTrack(activeTrackIndex + 1, true)
-            } else {
-              setIsPlaying(false)
+              return
             }
+
+            if (ambientActiveRef.current && !ambientDismissedRef.current && activeTrack) {
+              const book = getBibleBook(activeTrack.bookId)
+              if (book && activeTrack.chapterNumber < book.chapters) {
+                const nextChapter = activeTrack.chapterNumber + 1
+                const nextRef = `${book.name} ${nextChapter}`
+                const nextKey = `bible:${book.bookId}:${nextChapter}`
+                void fetchBsbPassage(nextRef, [
+                  { book: book.name, bookId: book.bookId, chapter: nextChapter },
+                ])
+                  .then((nextPassage) => {
+                    const nextTracks = buildTracks(nextPassage)
+                    const firstTrack = nextTracks[0]
+                    const reader = firstTrack
+                      ? resolveReaderForChapter(firstTrack.audioLinks, preferredReader)
+                      : null
+                    const url = reader && firstTrack ? firstTrack.audioLinks[reader] : null
+                    if (!url || !ambientActiveRef.current || ambientDismissedRef.current) {
+                      setIsPlaying(false)
+                      return
+                    }
+                    setPassageKey(nextKey)
+                    setTracks(nextTracks)
+                    setActiveTrackIndex(0)
+                    setCurrentTime(0)
+                    setDuration(0)
+                    setError(null)
+                    playUrl(url, true)
+                    if (window.location.pathname === '/bible') {
+                      void navigate({
+                        to: '/bible',
+                        search: { book: book.bookId, chapter: nextChapter },
+                        replace: true,
+                      })
+                    }
+                  })
+                  .catch(() => {
+                    setIsPlaying(false)
+                  })
+                return
+              }
+            }
+
+            setIsPlaying(false)
           }}
           onError={() => {
             if (!audioRef.current?.getAttribute('src')) return

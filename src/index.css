@@ -490,12 +490,29 @@
   animation: chain-recording 2.4s linear infinite;
 }
 
+@keyframes ambient-wave {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 0.95;
+  }
+}
+
+.animate-ambient-wave {
+  animation: ambient-wave 1.3s ease-in-out infinite;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tab-enter,
   .animate-slide-in-right,
   .animate-slide-in-bottom,
   .animate-chain-fill,
-  .animate-chain-recording {
+  .animate-chain-recording,
+  .animate-ambient-wave {
     animation: none;
   }
 }
@@ -519,6 +536,10 @@
 
 .bible-passage .bible-verse-selected {
   background-color: color-mix(in oklch, var(--primary) 18%, transparent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--primary) 70%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
   border-radius: 0.2em;
   padding-block: 0.08em;
   box-decoration-break: clone;

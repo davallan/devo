@@ -52,6 +52,16 @@ function findQuoteParent(node: LexicalNode | null): QuoteNode | null {
   return null
 }
 
+function isAtStartOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: QuoteNode): boolean {
+  if (offset !== 0) return false
+  let current: LexicalNode | null = anchorNode
+  while (current && current !== quoteNode) {
+    if (current.getPreviousSibling() !== null) return false
+    current = current.getParent()
+  }
+  return current === quoteNode
+}
+
 function isAtEndOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: QuoteNode): boolean {
   if ($isTextNode(anchorNode)) {
     if (offset < anchorNode.getTextContentSize()) return false
@@ -104,6 +114,14 @@ const quoteBreakoutPlugin = realmPlugin({
             const paragraph = $createParagraphNode()
             quoteNode.insertAfter(paragraph)
             paragraph.select()
+            return true
+          }
+
+          // Pressing Enter at the very start of a quote inserts a normal line above it
+          if (isAtStartOfQuote(anchorNode, selection.anchor.offset, quoteNode)) {
+            event?.preventDefault()
+            const paragraph = $createParagraphNode()
+            quoteNode.insertBefore(paragraph)
             return true
           }
 
@@ -200,13 +218,36 @@ function EditorToolbar() {
 
       if (isQuote) {
         const quoteNodes = new Set<QuoteNode>()
-        for (const node of selection.getNodes()) {
-          const quote = findQuoteParent(node)
+        const selectedParagraphs = new Set<LexicalNode>()
+
+        if (selection.isCollapsed()) {
+          const anchorNode = selection.anchor.getNode()
+          const quote = findQuoteParent(anchorNode)
           if (quote) quoteNodes.add(quote)
-        }
-        if (quoteNodes.size === 0) {
-          const quote = findQuoteParent(selection.anchor.getNode())
-          if (quote) quoteNodes.add(quote)
+          let p: LexicalNode | null = anchorNode
+          while (p && p !== quote && !$isParagraphNode(p)) {
+            p = p.getParent()
+          }
+          if (p && $isParagraphNode(p)) selectedParagraphs.add(p)
+        } else {
+          const isBackward = selection.isBackward()
+          const endPoint = isBackward ? selection.anchor : selection.focus
+          const endBlock = endPoint.getNode().getTopLevelElement()
+          const skipEndBlock = endPoint.offset === 0 && endBlock !== null
+
+          for (const node of selection.getNodes()) {
+            const topLevel = node.getTopLevelElement()
+            if (skipEndBlock && topLevel === endBlock && node !== endPoint.getNode()) {
+              continue
+            }
+            const quote = findQuoteParent(node)
+            if (quote) quoteNodes.add(quote)
+            let p: LexicalNode | null = node
+            while (p && p !== quote && !$isParagraphNode(p)) {
+              p = p.getParent()
+            }
+            if (p && $isParagraphNode(p)) selectedParagraphs.add(p)
+          }
         }
 
         for (const quote of quoteNodes) {
@@ -216,13 +257,32 @@ function EditorToolbar() {
             quote.replace(paragraph)
             paragraph.select()
           } else if (children.every((child) => $isParagraphNode(child))) {
-            const firstChild = children[0]
-            for (const child of children) {
-              quote.insertBefore(child)
-            }
-            quote.remove()
-            if (selection.anchor.getNode() === quote) {
-              firstChild.selectEnd()
+            const anyUnselected = children.some((child) => !selectedParagraphs.has(child))
+            if (!anyUnselected || selectedParagraphs.size === 0) {
+              const firstChild = children[0]
+              for (const child of children) {
+                quote.insertBefore(child)
+              }
+              quote.remove()
+              if (selection.anchor.getNode() === quote) {
+                firstChild.selectEnd()
+              }
+            } else {
+              // Split quote around only the selected paragraph(s) so surrounding quoted lines stay intact
+              let currentQuote: QuoteNode | null = null
+              for (const child of children) {
+                if (selectedParagraphs.has(child)) {
+                  quote.insertBefore(child)
+                  currentQuote = null
+                } else {
+                  if (!currentQuote) {
+                    currentQuote = $createQuoteNode()
+                    quote.insertBefore(currentQuote)
+                  }
+                  currentQuote.append(child)
+                }
+              }
+              quote.remove()
             }
           } else {
             quote.replace($createParagraphNode(), true)
@@ -234,15 +294,24 @@ function EditorToolbar() {
       // Wrap selected top-level blocks in a QuoteNode containing ParagraphNode(s)
       // so MDXEditor exports valid `blockquote > paragraph` markdown on save.
       const topLevelBlocks = new Set<LexicalNode>()
-      for (const node of selection.getNodes()) {
-        const topLevel = node.getTopLevelElement()
+      if (selection.isCollapsed()) {
+        const topLevel = selection.anchor.getNode().getTopLevelElement()
         if (topLevel && !findQuoteParent(topLevel)) {
           topLevelBlocks.add(topLevel)
         }
-      }
-      if (topLevelBlocks.size === 0) {
-        const topLevel = selection.anchor.getNode().getTopLevelElement()
-        if (topLevel && !findQuoteParent(topLevel)) {
+      } else {
+        const isBackward = selection.isBackward()
+        const startPoint = isBackward ? selection.focus : selection.anchor
+        const endPoint = isBackward ? selection.anchor : selection.focus
+        const startBlock = startPoint.getNode().getTopLevelElement()
+        const endBlock = endPoint.getNode().getTopLevelElement()
+        const skipEndBlock =
+          endPoint.offset === 0 && endBlock !== null && endBlock !== startBlock
+
+        for (const node of selection.getNodes()) {
+          const topLevel = node.getTopLevelElement()
+          if (!topLevel || findQuoteParent(topLevel)) continue
+          if (skipEndBlock && topLevel === endBlock) continue
           topLevelBlocks.add(topLevel)
         }
       }

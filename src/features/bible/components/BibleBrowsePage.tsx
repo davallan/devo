@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Search } from 'lucide-react'
+import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { ArrowRight, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -146,6 +147,14 @@ export function BibleBrowsePage() {
         subtitle="Berean Standard Bible"
         onBack={handleBack}
         backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
+        actions={
+          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+            <Link to="/bible/history">
+              <History className="h-3.5 w-3.5" />
+              <span>History</span>
+            </Link>
+          </Button>
+        }
       />
 
       <div className="space-y-3">

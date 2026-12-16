@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleBrowsePage } from '@/features/bible/components/BibleBrowsePage'
+import { BibleHistoryPage } from '@/features/bible/components/BibleHistoryPage'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
 import { FullBiblePage } from '@/features/bible/components/FullBiblePage'
 import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
@@ -93,6 +94,12 @@ const bibleBrowseRoute = createRoute({
     view: search.view === 'chapters' || search.view === 'books' ? search.view : undefined,
   }),
   component: BibleBrowsePage,
+})
+
+const bibleHistoryRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'history',
+  component: BibleHistoryPage,
 })
 
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
@@ -228,7 +235,7 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
-  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute]),
+  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute, bibleHistoryRoute]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,

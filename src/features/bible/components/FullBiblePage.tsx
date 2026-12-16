@@ -29,6 +29,7 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
+import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
@@ -186,6 +187,8 @@ export function FullBiblePage() {
     }, 200)
   }
 
+  const recordBibleVisit = useRecordBibleVisit()
+
   useEffect(() => {
     if (biblePosition.bookId !== book.bookId || biblePosition.chapter !== chapter) {
       setBiblePosition(book.bookId, chapter)
@@ -202,6 +205,11 @@ export function FullBiblePage() {
     error: chapterError,
     refetch: refetchChapter,
   } = useBibleChapterQuery(book, chapter)
+
+  useEffect(() => {
+    if (!chapterData) return
+    void recordBibleVisit(book.bookId, book.name, chapter)
+  }, [chapterData, book.bookId, book.name, chapter, recordBibleVisit])
 
   const errorCode = chapterError
     ? chapterError instanceof Error

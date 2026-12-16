@@ -62,6 +62,7 @@ export function PassageCard({
     nextTrack,
     retry,
     close,
+    enterAmbient,
   } = usePassageAudio()
 
   useEffect(() => {
@@ -76,12 +77,12 @@ export function PassageCard({
   const isCurrentAudioOpen = isOpen && audioPassageKey === passageKey
   const isCurrentAudioPlaying = isCurrentAudioOpen && isPlaying
 
-  const stickySentinelRef = useRef<HTMLDivElement | null>(null)
+  const headerRef = useRef<HTMLDivElement | null>(null)
   const [isStickyFloating, setIsStickyFloating] = useState(false)
 
   useEffect(() => {
-    const sentinel = stickySentinelRef.current
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return
+    const header = headerRef.current
+    if (!header || typeof IntersectionObserver === 'undefined') return
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -89,9 +90,40 @@ export function PassageCard({
       },
       { threshold: 0 },
     )
-    observer.observe(sentinel)
+    observer.observe(header)
     return () => observer.disconnect()
   }, [passageData])
+
+  const actionButtons =
+    hasAudio || headerActions ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {headerActions}
+        {hasAudio && (
+          <Button
+            type="button"
+            variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+            onClick={() => {
+              hapticTap()
+              if (!isCurrentAudioOpen) {
+                startPassage(passageData!, passageKey)
+              } else {
+                togglePlayPause()
+              }
+            }}
+            aria-label={isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
+          >
+            {isCurrentAudioPlaying ? (
+              <Pause className="h-3.5 w-3.5" />
+            ) : (
+              <Headphones className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
+          </Button>
+        )}
+      </div>
+    ) : null
 
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
@@ -111,68 +143,30 @@ export function PassageCard({
           </div>
         ) : passageData ? (
           <div>
-            <div ref={stickySentinelRef} aria-hidden="true" className="-mt-px h-px w-full" />
-            <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 mb-4 min-h-[3.5rem]">
+            <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 h-0 overflow-visible">
               <div
+                aria-hidden={!isStickyFloating}
                 className={cn(
-                  'flex items-center justify-between gap-3 transition-[background-color,border-color,box-shadow] duration-150',
-                  isStickyFloating
-                    ? 'rounded-xl border border-border/80 bg-card/95 px-4 py-2 shadow-xs backdrop-blur-md dark:border-foreground/15'
-                    : 'border-b pb-3',
+                  'flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/95 px-4 py-2 shadow-xs backdrop-blur-md transition-opacity duration-150 dark:border-foreground/15',
+                  isStickyFloating ? 'opacity-100' : 'pointer-events-none opacity-0',
                 )}
               >
-                <div className="min-w-0">
-                  <h2
-                    className={cn(
-                      'truncate font-serif font-semibold',
-                      isStickyFloating ? 'text-base leading-tight' : 'text-xl',
-                    )}
-                  >
-                    {passageData.canonical}
-                  </h2>
-                  <p
-                    className={cn(
-                      'text-xs text-muted-foreground',
-                      isStickyFloating && 'hidden',
-                    )}
-                  >
-                    Berean Standard Bible
-                  </p>
-                </div>
-                {(hasAudio || headerActions) && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {headerActions}
-                    {hasAudio && (
-                      <Button
-                        type="button"
-                        variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
-                        size="sm"
-                        className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                        onClick={() => {
-                          hapticTap()
-                          if (!isCurrentAudioOpen) {
-                            startPassage(passageData, passageKey)
-                          } else {
-                            togglePlayPause()
-                          }
-                        }}
-                        aria-label={
-                          isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
-                        }
-                      >
-                        {isCurrentAudioPlaying ? (
-                          <Pause className="h-3.5 w-3.5" />
-                        ) : (
-                          <Headphones className="h-3.5 w-3.5" />
-                        )}
-                        <span className="hidden sm:inline">
-                          {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
-                        </span>
-                      </Button>
-                    )}
-                  </div>
-                )}
+                <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
+                  {passageData.canonical}
+                </span>
+                {actionButtons}
               </div>
+            </div>
+
+            <div
+              ref={headerRef}
+              className="mb-4 flex items-center justify-between gap-3 border-b pb-3"
+            >
+              <div className="min-w-0">
+                <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+                <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+              </div>
+              {actionButtons}
             </div>
 
             {isCurrentAudioOpen && (
@@ -190,6 +184,7 @@ export function PassageCard({
                 onNextTrack={nextTrack}
                 onRetry={retry}
                 onClose={close}
+                onEnterAmbient={enterAmbient}
               />
             )}
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  AudioWaveform,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -34,6 +35,7 @@ interface PassageAudioPlayerProps {
   onNextTrack: () => void
   onRetry: () => void
   onClose: () => void
+  onEnterAmbient: () => void
 }
 
 export function PassageAudioPlayer({
@@ -50,6 +52,7 @@ export function PassageAudioPlayer({
   onNextTrack,
   onRetry,
   onClose,
+  onEnterAmbient,
 }: PassageAudioPlayerProps) {
   const { currentTime, duration } = usePassageAudioProgress()
   const [scrubTime, setScrubTime] = useState<number | null>(null)
@@ -149,6 +152,21 @@ export function PassageAudioPlayer({
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
           />
         </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0 text-muted-foreground"
+          onClick={() => {
+            hapticTap()
+            onEnterAmbient()
+          }}
+          aria-label="Enter ambient mode"
+          title="Ambient mode"
+        >
+          <AudioWaveform className="h-3.5 w-3.5" />
+        </Button>
 
         <Button
           type="button"

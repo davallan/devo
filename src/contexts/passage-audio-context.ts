@@ -17,10 +17,14 @@ export interface PassageAudioContextValue {
   tracks: AudioTrack[]
   activeTrackIndex: number
   activeTrack: AudioTrack | null
+  activeReaderLabel: string | null
   isPlaying: boolean
   isLoading: boolean
   error: string | null
   pendingAutoplayKey: string | null
+  ambientActive: boolean
+  enterAmbient: () => void
+  dismissAmbient: () => void
   startPassage: (passage: BsbPassageResult, passageKey: string) => void
   requestAutoplayForPassage: (
     nextPassageKey: string,
