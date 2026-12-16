@@ -161,10 +161,12 @@ export function AmbientGradientBackdrop({
       ) : effect === 'rays' ? (
         <GodRays
           {...commonProps}
+          fit="cover"
+          originY={0}
           colorBack={colors[0]}
           colorBloom={colors[3]}
           colors={[colors[2], colors[3], colors[1]]}
-          offsetY={-0.65}
+          offsetY={-0.6}
           density={0.42}
           spotty={0.55}
           midSize={0.32}
