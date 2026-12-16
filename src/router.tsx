@@ -9,6 +9,7 @@ import {
 import { RootLayout } from '@/components/layout/RootLayout'
 import { BibleBrowsePage } from '@/features/bible/components/BibleBrowsePage'
 import { BibleHistoryPage } from '@/features/bible/components/BibleHistoryPage'
+import { BibleMarginNotesPage } from '@/features/bible/components/BibleMarginNotesPage'
 import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
 import { FullBiblePage } from '@/features/bible/components/FullBiblePage'
 import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
@@ -53,7 +54,7 @@ const readRoute = createRoute({
 
 const validateBiblePositionSearch = (
   search: Record<string, unknown>,
-): { book?: string; chapter?: number } => {
+): { book?: string; chapter?: number; notes?: boolean } => {
   const rawBook =
     typeof search.book === 'string' && search.book.trim()
       ? search.book.trim().toUpperCase()
@@ -68,7 +69,9 @@ const validateBiblePositionSearch = (
     typeof parsedChapter === 'number' && Number.isInteger(parsedChapter) && parsedChapter >= 1
       ? parsedChapter
       : undefined
-  return { book: rawBook, chapter }
+  const notes =
+    search.notes === true || search.notes === 'true' || search.notes === '1' ? true : undefined
+  return { book: rawBook, chapter, notes }
 }
 
 const bibleRoute = createRoute({
@@ -100,6 +103,12 @@ const bibleHistoryRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: 'history',
   component: BibleHistoryPage,
+})
+
+const bibleNotesRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'notes',
+  component: BibleMarginNotesPage,
 })
 
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
@@ -141,6 +150,9 @@ const prayIndexRoute = createRoute({
 const prayNewRoute = createRoute({
   getParentRoute: () => prayRoute,
   path: 'new',
+  validateSearch: (search: Record<string, unknown>): { from?: 'verse' } => ({
+    from: search.from === 'verse' ? 'verse' : undefined,
+  }),
   component: PrayerFormPage,
 })
 
@@ -235,7 +247,7 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
-  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute, bibleHistoryRoute]),
+  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute, bibleHistoryRoute, bibleNotesRoute]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,

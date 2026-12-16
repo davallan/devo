@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom'
 import { Loader2, Pause, Play, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
+import { NarratorRadioList } from '@/components/shared/NarratorRadioList'
+import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -17,7 +20,7 @@ import {
   usePassageAudioProgress,
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { getAudioReaderLabel, resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
+import { resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { lockBodyScroll } from '@/lib/scrollLock'
@@ -68,33 +71,11 @@ function AmbientSettingsBody({
   return (
     <div className="space-y-4">
       {availableReaders.length > 0 && (
-        <div className="space-y-2">
-          <span className="block text-sm font-medium leading-none">Narrator</span>
-          <div className="grid grid-cols-1 gap-2">
-            {availableReaders.map((readerId) => {
-              const selected = activeReader === readerId
-              return (
-                <button
-                  key={readerId}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => {
-                    hapticTap()
-                    onChangeReader(readerId)
-                  }}
-                  className={cn(
-                    'cursor-pointer whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'text-foreground hover:bg-accent/50',
-                  )}
-                >
-                  {getAudioReaderLabel(readerId)}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <NarratorRadioList
+          readers={availableReaders}
+          value={activeReader}
+          onChange={onChangeReader}
+        />
       )}
 
       <SegmentedControl
@@ -129,6 +110,7 @@ export function AmbientAudioOverlay() {
 
   const [scrubTime, setScrubTime] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [scrollContainerEl, setScrollContainerEl] = useState<HTMLDivElement | null>(null)
   const isPointerScrubbingRef = useRef(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const drawerContentRef = useRef<HTMLDivElement | null>(null)
@@ -140,6 +122,7 @@ export function AmbientAudioOverlay() {
   }, [settingsOpen])
 
   const isVisible = ambientActive && isOpen && Boolean(activeTrack)
+  const hasMoreBelow = useHasMoreBelow(isVisible ? scrollContainerEl : null, settingsOpen)
   const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
   const [prevSessionKey, setPrevSessionKey] = useState('')
   const sessionKey = isVisible ? trackKey : ''
@@ -272,7 +255,10 @@ export function AmbientAudioOverlay() {
     >
       <AmbientGradientBackdrop variant="overlay" />
 
-      <div className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+      <div
+        ref={setScrollContainerEl}
+        className="relative z-10 flex h-full w-full flex-col items-center justify-between overflow-y-auto overscroll-contain touch-pan-y px-6 pt-safe pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+      >
         <div className="flex shrink-0 items-center gap-2 pt-4 text-xs font-medium uppercase tracking-widest text-muted-foreground sm:pt-5">
           <DevoLogo className="h-5 w-5 opacity-80" />
           <span>Ambient Listening</span>
@@ -528,6 +514,12 @@ export function AmbientAudioOverlay() {
           Dismiss
         </Button>
       </div>
+
+      <ScrollOverflowIndicator
+        visible={hasMoreBelow}
+        fadeClassName="from-background via-background/85"
+        className="z-20"
+      />
 
       {isMobile && settingsOpen && (
         <div

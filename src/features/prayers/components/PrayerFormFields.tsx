@@ -8,6 +8,7 @@ interface PrayerFormFieldsProps {
   onTitleChange: (value: string) => void
   onBodyChange: (value: string) => void
   autoFocusTitle?: boolean
+  autoFocusBody?: boolean
   bodyPlaceholder?: string
   layout?: 'autoGrow' | 'fillHeight'
 }
@@ -18,6 +19,7 @@ export function PrayerFormFields({
   onTitleChange,
   onBodyChange,
   autoFocusTitle = false,
+  autoFocusBody = false,
   bodyPlaceholder = 'Write your prayer…',
   layout = 'autoGrow',
 }: PrayerFormFieldsProps) {
@@ -39,11 +41,13 @@ export function PrayerFormFields({
       />
 
       <MarkdownEditor
-        variant="basic"
+        variant="rich"
         value={body}
         onChange={onBodyChange}
         placeholder={bodyPlaceholder}
+        autoFocus={autoFocusBody}
         fillHeight={isFill}
+        overflowFadeClassName={isFill ? 'from-card via-card/85' : 'from-background via-background/85'}
         className={cn(
           'relative rounded-t-none focus-within:z-10',
           isFill ? 'bg-card' : 'min-h-[140px]',

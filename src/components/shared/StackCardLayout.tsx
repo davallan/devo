@@ -1,4 +1,7 @@
 import type React from 'react'
+import { useState } from 'react'
+import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 
 interface StackCardLayoutProps {
   eyebrow: string
@@ -19,6 +22,9 @@ export function StackCardLayout({
   total,
   footerHint = 'Swipe card to continue',
 }: StackCardLayoutProps) {
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const hasMoreBelow = useHasMoreBelow(scrollEl)
+
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col space-y-4">
@@ -30,7 +36,12 @@ export function StackCardLayout({
           {headerAction && <div className="shrink-0">{headerAction}</div>}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
+        <div className="relative min-h-0 flex-1">
+          <div ref={setScrollEl} className="h-full overflow-y-auto pr-1">
+            {children}
+          </div>
+          <ScrollOverflowIndicator visible={hasMoreBelow} fadeClassName="from-card via-card/85" />
+        </div>
       </div>
 
       <div className="mt-4 flex items-center justify-between pt-2 text-xs text-muted-foreground">

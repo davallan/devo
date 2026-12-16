@@ -8,25 +8,24 @@ import { Card, CardContent } from '@/components/ui/card'
 import { usePreferences } from '@/contexts/preferences-context'
 import { PrayerCardStack } from '@/features/prayers/components/PrayerCardStack'
 import { PrayerListItem } from '@/features/prayers/components/PrayerListItem'
-import { usePrayerReorder } from '@/features/prayers/hooks/usePrayerReorder'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
 import { hapticTap } from '@/lib/haptics'
 
 export function PrayerListPage() {
   const { readingSettings, updateReadingSettings } = usePreferences()
   const viewMode = readingSettings.prayerViewMode
-  const { prayers, loading, syncError, reorderPrayers } = usePrayers()
+  const { prayers, loading, syncError, reorderPrayers, deletePrayer } = usePrayers()
 
-  const {
-    draggingId,
-    displayed,
-    setRowRef,
-    handleDragHandlePointerDown,
-    handleDragHandlePointerMove,
-    handleDragHandlePointerEnd,
-    handleDragHandlePointerCancel,
-    handleDragHandleKeyDown,
-  } = usePrayerReorder(prayers, reorderPrayers)
+  const movePrayer = (index: number, delta: -1 | 1) => {
+    const targetIndex = index + delta
+    if (targetIndex < 0 || targetIndex >= prayers.length) return
+    const nextOrder = prayers.map((p) => p.id)
+    const [moved] = nextOrder.splice(index, 1)
+    nextOrder.splice(targetIndex, 0, moved)
+    void reorderPrayers(nextOrder).catch((err) => {
+      console.error('Failed to reorder prayers:', err)
+    })
+  }
 
   return (
     <div className="space-y-4">
@@ -82,8 +81,12 @@ export function PrayerListPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'stack' ? (
-        <PrayerCardStack prayers={displayed} />
-      ) : displayed.length === 0 ? (
+        <PrayerCardStack
+          prayers={prayers}
+          onMovePrayer={movePrayer}
+          onDeletePrayer={deletePrayer}
+        />
+      ) : prayers.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-sm text-muted-foreground">
@@ -92,20 +95,17 @@ export function PrayerListPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="overflow-hidden">
+        <Card>
           <div className="divide-y divide-border">
-            {displayed.map((item) => (
+            {prayers.map((item, index) => (
               <PrayerListItem
                 key={item.id}
                 item={item}
-                showDragHandle={displayed.length > 1}
-                isDragging={draggingId === item.id}
-                setRowRef={(el) => setRowRef(item.id, el)}
-                onDragPointerDown={(e) => handleDragHandlePointerDown(e, item.id)}
-                onDragPointerMove={handleDragHandlePointerMove}
-                onDragPointerEnd={handleDragHandlePointerEnd}
-                onDragPointerCancel={handleDragHandlePointerCancel}
-                onDragKeyDown={(e) => handleDragHandleKeyDown(e, item.id)}
+                canMoveUp={index > 0}
+                canMoveDown={index < prayers.length - 1}
+                onMoveUp={() => movePrayer(index, -1)}
+                onMoveDown={() => movePrayer(index, 1)}
+                onDelete={() => deletePrayer(item.id)}
               />
             ))}
           </div>

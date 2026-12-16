@@ -1,6 +1,7 @@
+import type React from 'react'
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, History, Search } from 'lucide-react'
+import { ArrowRight, Feather, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -148,12 +149,20 @@ export function BibleBrowsePage() {
         onBack={handleBack}
         backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
         actions={
-          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-            <Link to="/bible/history">
-              <History className="h-3.5 w-3.5" />
-              <span>History</span>
-            </Link>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <Link to="/bible/notes">
+                <Feather className="h-3.5 w-3.5" />
+                <span>Notes</span>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <Link to="/bible/history">
+                <History className="h-3.5 w-3.5" />
+                <span>History</span>
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -210,7 +219,15 @@ export function BibleBrowsePage() {
               No matching books found.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            <div
+              style={
+                {
+                  '--book-rows-mobile': Math.max(1, Math.ceil(displayedBooks.length / 2)),
+                  '--book-rows-sm': Math.max(1, Math.ceil(displayedBooks.length / 3)),
+                } as React.CSSProperties
+              }
+              className="grid grid-flow-col grid-cols-2 grid-rows-[repeat(var(--book-rows-mobile),minmax(0,1fr))] gap-1.5 sm:grid-cols-3 sm:grid-rows-[repeat(var(--book-rows-sm),minmax(0,1fr))]"
+            >
               {displayedBooks.map((book) => {
                 const isCurrent = book.bookId === currentBook.bookId
                 return (

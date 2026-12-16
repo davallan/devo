@@ -10,19 +10,25 @@ interface CardStackProps<T> {
   getKey: (item: T, index: number) => string
   renderCard: (item: T, index: number, helpers: { resetToStart: () => void }) => React.ReactNode
   isDraggable?: (item: T, index: number) => boolean
+  initialIndex?: number
+  onIndexChange?: (index: number) => void
   statusLabel?: (currentIndex: number, total: number) => string
   renderEndAction?: (helpers: { resetToStart: () => void }) => React.ReactNode
   onComplete?: () => void
 }
 
-const SWIPE_THRESHOLD = 75
-const FLICK_MIN_DISTANCE = 35
-const FLICK_VELOCITY = 0.35
+const TOUCH_SWIPE_THRESHOLD = 75
+const DESKTOP_SWIPE_THRESHOLD = 44
+const TOUCH_FLICK_MIN_DISTANCE = 35
+const DESKTOP_FLICK_MIN_DISTANCE = 22
+const TOUCH_FLICK_VELOCITY = 0.35
+const DESKTOP_FLICK_VELOCITY = 0.22
 const DRAG_LOCK_DISTANCE = 5
 const EXIT_OFFSET_X = 440
 
 type PointerDragState = {
   id: number
+  pointerType: string
   x: number
   y: number
   time: number
@@ -37,12 +43,15 @@ export function CardStack<T>({
   getKey,
   renderCard,
   isDraggable = () => true,
+  initialIndex = 0,
+  onIndexChange,
   statusLabel,
   renderEndAction,
   onComplete,
 }: CardStackProps<T>) {
-  const [rawIndex, setRawIndex] = useState(0)
+  const [rawIndex, setRawIndex] = useState(() => Math.max(0, initialIndex))
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
+  const [activeSwipeThreshold, setActiveSwipeThreshold] = useState(TOUCH_SWIPE_THRESHOLD)
   const [isDragging, setIsDragging] = useState(false)
   const [exitDirection, setExitDirection] = useState<1 | -1 | null>(null)
 
@@ -89,6 +98,10 @@ export function CardStack<T>({
   const totalCards = items.length
   const currentIndex = Math.min(rawIndex, Math.max(0, totalCards - 1))
   const currentItem = items[currentIndex]
+
+  useEffect(() => {
+    onIndexChange?.(currentIndex)
+  }, [currentIndex, onIndexChange])
   const isLastCard = currentIndex >= totalCards - 1
   const canSwipeCurrent =
     Boolean(currentItem) &&
@@ -137,8 +150,14 @@ export function CardStack<T>({
     const target = e.target as HTMLElement
     if (target.closest('button, input, textarea, a')) return
 
+    const isDesktopSwipe =
+      e.pointerType !== 'touch' ||
+      (typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches)
+    setActiveSwipeThreshold(isDesktopSwipe ? DESKTOP_SWIPE_THRESHOLD : TOUCH_SWIPE_THRESHOLD)
+
     pointerStartRef.current = {
       id: e.pointerId,
+      pointerType: e.pointerType,
       x: e.clientX,
       y: e.clientY,
       time: performance.now(),
@@ -190,9 +209,17 @@ export function CardStack<T>({
     const dx = e.clientX - start.x
     const elapsed = Math.max(1, performance.now() - start.time)
     const velocity = Math.abs(dx) / elapsed
+    const isDesktopSwipe =
+      start.pointerType !== 'touch' ||
+      (typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches)
+    const swipeThreshold = isDesktopSwipe ? DESKTOP_SWIPE_THRESHOLD : TOUCH_SWIPE_THRESHOLD
+    const flickMinDistance = isDesktopSwipe
+      ? DESKTOP_FLICK_MIN_DISTANCE
+      : TOUCH_FLICK_MIN_DISTANCE
+    const flickVelocity = isDesktopSwipe ? DESKTOP_FLICK_VELOCITY : TOUCH_FLICK_VELOCITY
     const shouldAdvance =
-      Math.abs(dx) >= SWIPE_THRESHOLD ||
-      (Math.abs(dx) >= FLICK_MIN_DISTANCE && velocity >= FLICK_VELOCITY)
+      Math.abs(dx) >= swipeThreshold ||
+      (Math.abs(dx) >= flickMinDistance && velocity >= flickVelocity)
 
     if (shouldAdvance) {
       advanceCard(dx >= 0 ? 1 : -1)
@@ -210,7 +237,7 @@ export function CardStack<T>({
     setDragOffset({ x: 0, y: 0 })
   }
 
-  const dragProgress = Math.min(1, Math.abs(dragOffset.x) / SWIPE_THRESHOLD)
+  const dragProgress = Math.min(1, Math.abs(dragOffset.x) / activeSwipeThreshold)
   const visibleLayers = Math.min(3, totalCards - currentIndex)
 
   return (

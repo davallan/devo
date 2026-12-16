@@ -9,7 +9,6 @@ import {
   Feather,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { MarginNotesPanel, type MarginNotesEditorHandle } from '@/features/bible/components/MarginNotesPanel'
@@ -33,12 +32,13 @@ import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
-import { useReflections } from '@/features/reflect/hooks/useReflections'
+import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
+const VISIT_RECORD_DELAY_MS = 10_000
 
 function useIsMobileDrawer(): boolean {
   const [matches, setMatches] = useState(() =>
@@ -75,12 +75,6 @@ export function FullBiblePage() {
     isPlaying: isAudioPlaying,
     requestAutoplayForPassage,
   } = usePassageAudio()
-  const { activeDateKey } = useActiveDate()
-  const {
-    currentEntry: activeReflection,
-    loading: loadingReflection,
-    saveReflection,
-  } = useReflections(activeDateKey)
 
   const searchBook = getBibleBook(search.book)
   const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
@@ -97,8 +91,10 @@ export function FullBiblePage() {
 
   const isMobile = useIsMobileDrawer()
   const marginEditorHandleRef = useRef<MarginNotesEditorHandle | null>(null)
-  const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(loadDesktopNotesOpen)
-  const [mobileNotesOpen, setMobileNotesOpen] = useState(false)
+  const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(
+    () => Boolean(search.notes) || loadDesktopNotesOpen(),
+  )
+  const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
   const touchStartRef = useRef<{
     x: number
@@ -241,7 +237,50 @@ export function FullBiblePage() {
 
   useEffect(() => {
     if (!chapterData) return
-    void recordBibleVisit(book.bookId, book.name, chapter)
+
+    let remainingMs = VISIT_RECORD_DELAY_MS
+    let startedAt: number | null = null
+    let timerId: number | null = null
+    let recorded = false
+
+    const stopTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+        timerId = null
+      }
+      if (startedAt !== null) {
+        remainingMs = Math.max(0, remainingMs - (Date.now() - startedAt))
+        startedAt = null
+      }
+    }
+
+    const startTimer = () => {
+      if (recorded || timerId !== null) return
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      startedAt = Date.now()
+      timerId = window.setTimeout(() => {
+        timerId = null
+        startedAt = null
+        recorded = true
+        void recordBibleVisit(book.bookId, book.name, chapter)
+      }, remainingMs)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        startTimer()
+      } else {
+        stopTimer()
+      }
+    }
+
+    startTimer()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopTimer()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [chapterData, book.bookId, book.name, chapter, recordBibleVisit])
 
   const errorCode = chapterError
@@ -259,18 +298,14 @@ export function FullBiblePage() {
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
+    createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
     passageRef: `${book.name} ${chapter}`,
-    onAddQuote: async (quote) => {
-      if (loadingReflection) {
-        throw new Error('Reflections are still loading. Please try again.')
-      }
-      const existing = (activeReflection?.body ?? '').trim()
-      const nextBody = existing ? `${existing}\n\n${quote}` : quote
-      await saveReflection(activeDateKey, activeReflection?.title ?? '', nextBody)
+    onCreatePrayer: ({ quote, reference }) => {
+      saveNewPrayerDraft({ title: reference, body: `${quote}\n\n` })
+      void navigate({ to: '/pray/new', search: { from: 'verse' } })
     },
     onAddToMarginNote: async (quote) => {
       if (loadingMarginNote) {
@@ -280,6 +315,17 @@ export function FullBiblePage() {
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveMarginNote(marginPassageKey, nextBody)
       marginEditorHandleRef.current?.setExternalBody(nextBody)
+      if (isMobile) {
+        setMobileOpenedBySwipe(false)
+        setMobileNotesOpen(true)
+      } else {
+        setDesktopNotesOpen(true)
+        try {
+          window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
     },
   })
 
@@ -530,7 +576,7 @@ export function FullBiblePage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         hasFloatingNav={false}
-        onAddToReflection={() => void addSelectedVerseToReflection()}
+        onCreatePrayer={() => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={() => void addSelectedVerseToMarginNote()}
         onClearSelection={clearSelection}
       />

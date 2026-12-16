@@ -1,95 +1,81 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Pencil, Plus, RotateCcw } from 'lucide-react'
+import { Plus, RotateCcw } from 'lucide-react'
 import { CardStack } from '@/components/shared/CardStack'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { StackCardLayout } from '@/components/shared/StackCardLayout'
 import { Button } from '@/components/ui/button'
+import { PrayerActionMenu } from '@/features/prayers/components/PrayerActionMenu'
 import type { PrayerItem } from '@/features/prayers/hooks/usePrayers'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 
+const STACK_RETURN_TARGET_KEY = 'devo:prayer_stack_return_target'
+
+interface StackReturnTarget {
+  prayerId: string
+  index: number
+}
+
+function saveStackReturnTarget(prayerId: string, index: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(
+      STACK_RETURN_TARGET_KEY,
+      JSON.stringify({ prayerId, index } satisfies StackReturnTarget),
+    )
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readInitialStackIndex(prayers: PrayerItem[]): number {
+  if (typeof window === 'undefined' || prayers.length === 0) return 0
+  try {
+    const raw = window.sessionStorage.getItem(STACK_RETURN_TARGET_KEY)
+    if (!raw) return 0
+    const parsed = JSON.parse(raw) as Partial<StackReturnTarget>
+    if (typeof parsed.prayerId === 'string') {
+      const matchIndex = prayers.findIndex((p) => p.id === parsed.prayerId)
+      if (matchIndex !== -1) return matchIndex
+    }
+    if (typeof parsed.index === 'number' && Number.isInteger(parsed.index) && parsed.index >= 0) {
+      return Math.min(parsed.index, prayers.length)
+    }
+    return 0
+  } catch {
+    return 0
+  }
+}
+
 interface PrayerCardStackProps {
   prayers: PrayerItem[]
+  onMovePrayer: (index: number, delta: -1 | 1) => void
+  onDeletePrayer: (id: string) => Promise<void>
 }
 
 type StackEntry =
   | { type: 'prayer'; prayer: PrayerItem }
   | { type: 'prompt' }
 
-function PrayerCardMenu({ prayerId }: { prayerId: string }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement | null>(null)
+export function PrayerCardStack({
+  prayers,
+  onMovePrayer,
+  onDeletePrayer,
+}: PrayerCardStackProps) {
+  const [initialIndex] = useState(() => readInitialStackIndex(prayers))
 
   useEffect(() => {
-    if (!open) return
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false)
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.removeItem(STACK_RETURN_TARGET_KEY)
+      } catch {
+        // Ignore storage errors
       }
-    }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
-
-  return (
-    <div
-      ref={containerRef}
-      className="relative"
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <button
-        type="button"
-        onClick={() => {
-          hapticTap()
-          setOpen((prev) => !prev)
-        }}
-        aria-label="Prayer options"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <ChevronDown className="h-4 w-4" />
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          aria-label="Prayer actions"
-          className="absolute right-0 top-full z-30 mt-1 w-32 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
-        >
-          <Link
-            to="/pray/$prayerId/edit"
-            params={{ prayerId }}
-            role="menuitem"
-            onClick={() => {
-              hapticTap()
-              setOpen(false)
-            }}
-            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-          >
-            <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Edit</span>
-          </Link>
-        </div>
-      )}
-    </div>
-  )
-}
-
-export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
   const items: StackEntry[] = [
     ...prayers.map((prayer): StackEntry => ({ type: 'prayer', prayer })),
     { type: 'prompt' },
@@ -98,6 +84,7 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
   return (
     <CardStack
       items={items}
+      initialIndex={initialIndex}
       getKey={(entry) => (entry.type === 'prayer' ? entry.prayer.id : 'add-prayer-prompt')}
       isDraggable={(entry) => entry.type === 'prayer'}
       statusLabel={(idx) =>
@@ -166,7 +153,17 @@ export function PrayerCardStack({ prayers }: PrayerCardStackProps) {
           <StackCardLayout
             eyebrow={prayer.title ? formattedDate : 'Prayer'}
             title={prayer.title || formattedDate}
-            headerAction={<PrayerCardMenu prayerId={prayer.id} />}
+            headerAction={
+              <PrayerActionMenu
+                prayerId={prayer.id}
+                canMoveUp={index > 0}
+                canMoveDown={index < prayers.length - 1}
+                onEditClick={() => saveStackReturnTarget(prayer.id, index)}
+                onMoveUp={() => onMovePrayer(index, -1)}
+                onMoveDown={() => onMovePrayer(index, 1)}
+                onDelete={() => onDeletePrayer(prayer.id)}
+              />
+            }
             index={index}
             total={prayers.length}
           >

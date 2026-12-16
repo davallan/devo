@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { useCanGoBack, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router'
 import { Loader2, Plus, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
@@ -9,12 +9,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
+import { clearNewPrayerDraft, readNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 interface PrayerFormContentProps {
   isEdit: boolean
   initialTitle: string
   initialBody: string
+  autoFocusBody?: boolean
+  backLabel?: string
   onSave: (title: string, body: string) => Promise<void>
   onDelete?: () => Promise<void>
   onCancel: () => void
@@ -24,6 +27,8 @@ function PrayerFormContent({
   isEdit,
   initialTitle,
   initialBody,
+  autoFocusBody = false,
+  backLabel = 'Back to prayers',
   onSave,
   onDelete,
   onCancel,
@@ -56,7 +61,7 @@ function PrayerFormContent({
     <AdaptiveForm
       title={pageTitle}
       onBack={onCancel}
-      backLabel="Back to prayers"
+      backLabel={backLabel}
       onSubmit={handleSubmit}
       className="space-y-3"
     >
@@ -67,7 +72,8 @@ function PrayerFormContent({
             body={body}
             onTitleChange={setTitle}
             onBodyChange={setBody}
-            autoFocusTitle
+            autoFocusTitle={!autoFocusBody}
+            autoFocusBody={autoFocusBody}
             layout={isMobileLayout ? 'fillHeight' : 'autoGrow'}
           />
 
@@ -130,15 +136,32 @@ function PrayerFormContent({
 }
 
 export function PrayerFormPage() {
+  const router = useRouter()
   const navigate = useNavigate()
+  const canGoBack = useCanGoBack()
   const { prayerId } = useParams({ strict: false })
+  const search = useSearch({ strict: false }) as { from?: 'verse' }
   const isEdit = Boolean(prayerId)
+  const isFromVerse = !isEdit && search.from === 'verse'
+  const [verseDraft] = useState(() => (isFromVerse ? readNewPrayerDraft() : null))
   const { prayers, loading, addPrayer, updatePrayer, deletePrayer } = usePrayers()
   const [isDeleting, setIsDeleting] = useState(false)
+
+  useEffect(() => {
+    if (!isFromVerse) return
+    const timer = window.setTimeout(() => {
+      clearNewPrayerDraft()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [isFromVerse])
 
   const goBack = () => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur()
+    }
+    if (isFromVerse && canGoBack) {
+      router.history.back()
+      return
     }
     void navigate({ to: '/pray' })
   }
@@ -172,10 +195,12 @@ export function PrayerFormPage() {
 
   return (
     <PrayerFormContent
-      key={existingPrayer?.id ?? 'new'}
+      key={existingPrayer?.id ?? (verseDraft ? `new:${verseDraft.title}` : 'new')}
       isEdit={isEdit}
-      initialTitle={existingPrayer?.title ?? ''}
-      initialBody={existingPrayer?.body ?? ''}
+      initialTitle={existingPrayer?.title ?? verseDraft?.title ?? ''}
+      initialBody={existingPrayer?.body ?? verseDraft?.body ?? ''}
+      autoFocusBody={Boolean(verseDraft?.body)}
+      backLabel={isFromVerse && canGoBack ? 'Back' : 'Back to prayers'}
       onSave={async (title, body) => {
         if (isEdit && existingPrayer) {
           await updatePrayer(existingPrayer.id, title, body)

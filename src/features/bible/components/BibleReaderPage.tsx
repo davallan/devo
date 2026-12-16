@@ -22,6 +22,7 @@ import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useSpurgeonDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
@@ -143,6 +144,7 @@ export function BibleReaderPage() {
     handlePassageMouseMove,
     handlePassageClick,
     addSelectedVerseToReflection,
+    createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
     passageRef: currentPassage
@@ -157,6 +159,10 @@ export function BibleReaderPage() {
       const existing = (activeReflection?.body ?? '').trim()
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveReflection(dateKey, activeReflection?.title ?? '', nextBody)
+    },
+    onCreatePrayer: ({ quote, reference }) => {
+      saveNewPrayerDraft({ title: reference, body: `${quote}\n\n` })
+      void navigate({ to: '/pray/new', search: { from: 'verse' } })
     },
   })
 
@@ -330,6 +336,7 @@ export function BibleReaderPage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         onAddToReflection={() => void addSelectedVerseToReflection()}
+        onCreatePrayer={() => void createPrayerFromSelectedVerse()}
         onClearSelection={clearSelection}
       />
 

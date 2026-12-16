@@ -11,8 +11,18 @@ import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 interface UseVerseSelectionOptions {
   passageRef: string | undefined
-  onAddQuote: (quote: string) => Promise<void>
+  onAddQuote?: (quote: string) => Promise<void>
   onAddToMarginNote?: (quote: string) => Promise<void>
+  onCreatePrayer?: (payload: { quote: string; reference: string }) => Promise<void> | void
+}
+
+function formatSelectionQuote(selectedVerse: ExtractedVerse): string {
+  if (selectedVerse.book === 'devo') {
+    return `${selectedVerse.groups.map((g) => `> ${g.text}`).join('\n>\n')}\n> — **${selectedVerse.reference}**`
+  }
+  return selectedVerse.groups
+    .map((g) => `> ${g.text}\n> — **${g.reference} (BSB)**`)
+    .join('\n\n')
 }
 
 interface SelectionState {
@@ -25,6 +35,7 @@ export function useVerseSelection({
   passageRef,
   onAddQuote,
   onAddToMarginNote,
+  onCreatePrayer,
 }: UseVerseSelectionOptions) {
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
@@ -164,13 +175,8 @@ export function useVerseSelection({
     if (!selectedVerse || !handler || savingQuote) return
     setSaveError(null)
     setSavingQuote(true)
-    const isDevo = selectedVerse.book === 'devo'
     try {
-      const quote = isDevo
-        ? `${selectedVerse.groups.map((g) => `> ${g.text}`).join('\n>\n')}\n> — **${selectedVerse.reference}**`
-        : selectedVerse.groups
-            .map((g) => `> ${g.text}\n> — **${g.reference} (BSB)**`)
-            .join('\n\n')
+      const quote = formatSelectionQuote(selectedVerse)
       await handler(quote)
       hapticSuccess()
       setAddedFeedback(`${selectedVerse.reference} ${destinationLabel}`)
@@ -198,6 +204,15 @@ export function useVerseSelection({
       'Could not save verse to margin notes. Please try again.',
     )
 
+  const createPrayerFromSelectedVerse = async () => {
+    if (!selectedVerse || !onCreatePrayer || savingQuote) return
+    hapticTap()
+    const quote = formatSelectionQuote(selectedVerse)
+    const reference = selectedVerse.reference
+    setSelectionState(null)
+    await onCreatePrayer({ quote, reference })
+  }
+
   return {
     passageContainerRef,
     selectedVerse,
@@ -209,6 +224,7 @@ export function useVerseSelection({
     handlePassageClick,
     addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
+    createPrayerFromSelectedVerse,
     clearSelection: () => {
       setSaveError(null)
       setSelectionState(null)

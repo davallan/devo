@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Square, Volume2 } from 'lucide-react'
+import { NarratorRadioList } from '@/components/shared/NarratorRadioList'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { AUDIO_SPEED_OPTIONS, usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
@@ -9,7 +10,6 @@ import {
   getAudioReaderLabel,
 } from '@/features/bible/lib/bsbApi'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 const JOHN_3_16_SAMPLES: Record<BsbPreviewReader, { url: string; start: number; end: number }> = {
   souer: {
@@ -146,34 +146,18 @@ export function AudioPreferenceControls() {
         }}
       />
 
-      <div className="space-y-2.5">
-        <span className="block text-sm font-medium leading-none">Narrator</span>
-        <div className="grid grid-cols-1 gap-2">
-          {BSB_PREVIEW_READERS.map((readerId) => {
-            const selected = selectedReader === readerId
-            return (
-              <button
-                key={readerId}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  hapticTap()
-                  void updateReadingSettings({ audioReader: readerId })
-                  playSample(readerId, readingSettings.audioPlaybackRate)
-                }}
-                className={cn(
-                  'cursor-pointer whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
-                  selected
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'text-foreground hover:bg-accent/50',
-                )}
-              >
-                {getAudioReaderLabel(readerId)}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <NarratorRadioList
+        readers={BSB_PREVIEW_READERS}
+        value={selectedReader}
+        onChange={(readerId) => {
+          const nextReader = readerId as BsbPreviewReader
+          void updateReadingSettings({ audioReader: nextReader })
+          playSample(nextReader, readingSettings.audioPlaybackRate)
+        }}
+        onReselect={(readerId) => {
+          playSample(readerId as BsbPreviewReader, readingSettings.audioPlaybackRate)
+        }}
+      />
 
       <SegmentedControl
         label="Playback Speed"

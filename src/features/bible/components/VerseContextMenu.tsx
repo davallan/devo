@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { Check, Feather, Loader2, NotebookPen, X } from 'lucide-react'
+import { Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -17,8 +17,9 @@ interface VerseContextMenuProps {
   addedFeedback: string | null
   errorMessage?: string | null
   hasFloatingNav?: boolean
-  onAddToReflection: () => void
+  onAddToReflection?: () => void
   onAddToMarginNote?: () => void
+  onCreatePrayer?: () => void
   onClearSelection: () => void
 }
 
@@ -30,6 +31,7 @@ export function VerseContextMenu({
   hasFloatingNav = true,
   onAddToReflection,
   onAddToMarginNote,
+  onCreatePrayer,
   onClearSelection,
 }: VerseContextMenuProps) {
   const isMobile = useIsMobile()
@@ -42,23 +44,40 @@ export function VerseContextMenu({
       ? 'Tap sentences to select or deselect'
       : 'Tap verses to select or deselect'
 
+  const actionCount = [onAddToReflection, onAddToMarginNote, onCreatePrayer].filter(Boolean).length
+
   const actionButtons = (
     <div className="flex shrink-0 items-center gap-2">
-      <Button
-        type="button"
-        variant={onAddToMarginNote ? 'outline' : 'default'}
-        size="sm"
-        disabled={savingQuote}
-        onClick={onAddToReflection}
-        className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
-      >
-        {savingQuote ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <NotebookPen className="h-3.5 w-3.5" />
-        )}
-        <span>{onAddToMarginNote ? 'Reflection' : 'Add to reflection'}</span>
-      </Button>
+      {onAddToReflection && (
+        <Button
+          type="button"
+          variant={actionCount > 1 ? 'outline' : 'default'}
+          size="sm"
+          disabled={savingQuote}
+          onClick={onAddToReflection}
+          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+        >
+          {savingQuote ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <NotebookPen className="h-3.5 w-3.5" />
+          )}
+          <span>{actionCount > 1 ? 'Reflection' : 'Add to reflection'}</span>
+        </Button>
+      )}
+      {onCreatePrayer && (
+        <Button
+          type="button"
+          variant={onAddToMarginNote ? 'outline' : 'default'}
+          size="sm"
+          disabled={savingQuote}
+          onClick={onCreatePrayer}
+          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+        >
+          <HeartHandshake className="h-3.5 w-3.5" />
+          <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
+        </Button>
+      )}
       {onAddToMarginNote && (
         <Button
           type="button"
