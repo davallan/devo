@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
+const VISIT_RECORD_DELAY_MS = 10_000
 
 function useIsMobileDrawer(): boolean {
   const [matches, setMatches] = useState(() =>
@@ -243,7 +244,50 @@ export function FullBiblePage() {
 
   useEffect(() => {
     if (!chapterData) return
-    void recordBibleVisit(book.bookId, book.name, chapter)
+
+    let remainingMs = VISIT_RECORD_DELAY_MS
+    let startedAt: number | null = null
+    let timerId: number | null = null
+    let recorded = false
+
+    const stopTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+        timerId = null
+      }
+      if (startedAt !== null) {
+        remainingMs = Math.max(0, remainingMs - (Date.now() - startedAt))
+        startedAt = null
+      }
+    }
+
+    const startTimer = () => {
+      if (recorded || timerId !== null) return
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      startedAt = Date.now()
+      timerId = window.setTimeout(() => {
+        timerId = null
+        startedAt = null
+        recorded = true
+        void recordBibleVisit(book.bookId, book.name, chapter)
+      }, remainingMs)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        startTimer()
+      } else {
+        stopTimer()
+      }
+    }
+
+    startTimer()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopTimer()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [chapterData, book.bookId, book.name, chapter, recordBibleVisit])
 
   const errorCode = chapterError
