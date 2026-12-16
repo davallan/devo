@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
+import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -122,7 +123,8 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 pt-safe pb-safe">
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-8 pt-safe pb-safe">
+      <AmbientGradientBackdrop variant="app" />
       <div className="mb-6 flex flex-col items-center text-center">
         <DevoLogo className="mb-2 h-14 w-14" />
         <h1 className="font-serif text-3xl font-semibold tracking-tight">Devo</h1>

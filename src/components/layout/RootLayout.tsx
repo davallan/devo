@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { AppShell } from '@/components/layout/AppShell'
+import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { useAuth } from '@/contexts/auth-context'
 import { ActiveDateProvider } from '@/contexts/ActiveDateContext'
@@ -20,7 +21,8 @@ export function RootLayout() {
   if (isFirebaseConfigured && !user) {
     if (PUBLIC_LEGAL_PATHS.has(pathname)) {
       return (
-        <div className="min-h-screen bg-background px-3 py-8 text-foreground pt-safe sm:px-4 sm:py-10">
+        <div className="relative isolate min-h-screen bg-background px-3 py-8 text-foreground pt-safe sm:px-4 sm:py-10">
+          <AmbientGradientBackdrop variant="app" />
           <div className="mx-auto w-full max-w-2xl">
             <Outlet />
           </div>

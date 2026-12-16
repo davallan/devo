@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react'
+import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { usePassageAudio, usePassageAudioProgress } from '@/contexts/passage-audio-context'
@@ -129,14 +130,16 @@ export function AmbientAudioOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label={`Ambient audio player for ${activeTrack.label}`}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-none touch-none bg-background/92 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-tab-enter focus:outline-none"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between overflow-hidden overscroll-none touch-none bg-background/90 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-ambient-enter focus:outline-none"
     >
-      <div className="flex items-center gap-2 pt-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+      <AmbientGradientBackdrop variant="overlay" paused={!isPlaying} />
+
+      <div className="relative z-10 flex items-center gap-2 pt-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
         <DevoLogo className="h-5 w-5 opacity-80" />
         <span>Ambient Listening</span>
       </div>
 
-      <div className="flex w-full max-w-sm flex-col items-center gap-8">
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-8 animate-ambient-content-enter">
         <div className="space-y-1.5 text-center">
           <h2 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
             {activeTrack.label}
@@ -299,7 +302,7 @@ export function AmbientAudioOverlay() {
           hapticTap()
           dismissAmbient()
         }}
-        className="text-muted-foreground hover:text-foreground"
+        className="relative z-10 text-muted-foreground hover:text-foreground"
       >
         Dismiss
       </Button>

@@ -168,7 +168,7 @@ export function AppHeader() {
   }).join(', ')
 
   return (
-    <header className="relative z-40 bg-background/85 backdrop-blur-md pt-safe">
+    <header className="relative z-40 pt-safe">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link
           to="/read"
