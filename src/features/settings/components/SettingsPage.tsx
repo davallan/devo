@@ -85,9 +85,9 @@ export function SettingsPage() {
 
       <Card>
         <CardHeader className="pb-6">
-          <CardTitle className="text-base">App Cache</CardTitle>
+          <CardTitle className="text-base">App Updates</CardTitle>
           <CardDescription>
-            Clear cached offline files and reload the latest version of Devo.
+            Reload Devo to get the latest app updates and improvements.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -103,7 +103,7 @@ export function SettingsPage() {
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            {refreshingPwa ? 'Refreshing…' : 'Reset & Recache App'}
+            {refreshingPwa ? 'Updating…' : 'Check for Updates'}
           </Button>
         </CardContent>
       </Card>
