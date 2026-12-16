@@ -12,7 +12,8 @@ export type ReadingFontFamily =
   | 'humanist-sans'
   | 'dyslexic'
   | 'mono'
-export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
+export type ConcreteColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
+export type ColorTheme = ConcreteColorTheme | 'random'
 export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'random' | 'none'
 export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'
 export type PrayerViewMode = 'list' | 'stack'
@@ -59,6 +60,35 @@ export const COLOR_PALETTE_LABELS: Record<ColorTheme, string> = {
   sage: 'Sage',
   slate: 'Slate',
   midnight: 'Midnight',
+  random: 'Random',
+}
+
+const LIGHT_SAFE_COLOR_THEMES: readonly ConcreteColorTheme[] = [
+  'parchment',
+  'sepia',
+  'sage',
+  'slate',
+]
+const ALL_CONCRETE_COLOR_THEMES: readonly ConcreteColorTheme[] = [
+  ...LIGHT_SAFE_COLOR_THEMES,
+  'midnight',
+]
+
+const SESSION_RANDOM_LIGHT_THEME: ConcreteColorTheme =
+  LIGHT_SAFE_COLOR_THEMES[Math.floor(Math.random() * LIGHT_SAFE_COLOR_THEMES.length)]
+const SESSION_RANDOM_DARK_THEME: ConcreteColorTheme =
+  ALL_CONCRETE_COLOR_THEMES[Math.floor(Math.random() * ALL_CONCRETE_COLOR_THEMES.length)]
+
+/**
+ * Resolves `'random'` to a stable per-session concrete palette, excluding
+ * `'midnight'` when the user prefers light mode.
+ */
+export function resolveEffectiveColorTheme(
+  colorTheme: ColorTheme,
+  prefersDark: boolean,
+): ConcreteColorTheme {
+  if (colorTheme !== 'random') return colorTheme
+  return prefersDark ? SESSION_RANDOM_DARK_THEME : SESSION_RANDOM_LIGHT_THEME
 }
 
 export const FONT_FAMILY_LABELS: Record<ReadingFontFamily, string> = {

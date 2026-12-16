@@ -7,10 +7,12 @@ import {
   DEFAULT_READING_SETTINGS,
   DEFAULT_TIMER_GOAL_MINUTES,
   PreferencesContext,
+  resolveEffectiveColorTheme,
   TIMER_GOAL_OPTIONS,
   type BackgroundAnimationSpeed,
   type BackgroundEffect,
   type ColorTheme,
+  type ConcreteColorTheme,
   type PrayerViewMode,
   type ReadingFontFamily,
   type ReadingFontSize,
@@ -42,7 +44,8 @@ function isColorTheme(val: unknown): val is ColorTheme {
     val === 'sepia' ||
     val === 'sage' ||
     val === 'slate' ||
-    val === 'midnight'
+    val === 'midnight' ||
+    val === 'random'
   )
 }
 
@@ -248,7 +251,7 @@ function saveLocalReadingSettings(settings: ReadingSettings): void {
   }
 }
 
-const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> = {
+const THEME_BACKGROUND_HEX: Record<ConcreteColorTheme, { light: string; dark: string }> = {
   parchment: { light: '#FAF8F5', dark: '#121110' },
   sepia: { light: '#F4ECD8', dark: '#1A1612' },
   sage: { light: '#F4F7F4', dark: '#101512' },
@@ -256,7 +259,7 @@ const THEME_BACKGROUND_HEX: Record<ColorTheme, { light: string; dark: string }> 
   midnight: { light: '#000000', dark: '#000000' },
 }
 
-function syncRootBackground(colorTheme: ColorTheme, isDark: boolean): void {
+function syncRootBackground(colorTheme: ConcreteColorTheme, isDark: boolean): void {
   if (typeof document === 'undefined') return
   const hex = THEME_BACKGROUND_HEX[colorTheme][isDark ? 'dark' : 'light']
   document.documentElement.style.backgroundColor = hex
@@ -309,18 +312,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
 
-    if (readingSettings.colorTheme === 'parchment') {
-      delete root.dataset.colorTheme
-    } else {
-      root.dataset.colorTheme = readingSettings.colorTheme
-    }
-
     const applyTheme = () => {
       const isDark = theme === 'dark' || (theme === 'system' && media.matches)
-      const effectiveDark = isDark || readingSettings.colorTheme === 'midnight'
+      const resolvedTheme = resolveEffectiveColorTheme(readingSettings.colorTheme, isDark)
+      if (resolvedTheme === 'parchment') {
+        delete root.dataset.colorTheme
+      } else {
+        root.dataset.colorTheme = resolvedTheme
+      }
+      const effectiveDark = isDark || resolvedTheme === 'midnight'
       root.classList.toggle('dark', isDark)
       root.style.colorScheme = effectiveDark ? 'dark' : 'light'
-      syncRootBackground(readingSettings.colorTheme, effectiveDark)
+      syncRootBackground(resolvedTheme, effectiveDark)
     }
 
     applyTheme()

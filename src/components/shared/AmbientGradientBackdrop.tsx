@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GodRays, MeshGradient, SmokeRing } from '@paper-design/shaders-react'
-import type { BackgroundAnimationSpeed, ColorTheme } from '@/contexts/preferences-context'
-import { usePreferences } from '@/contexts/preferences-context'
+import {
+  resolveEffectiveColorTheme,
+  usePreferences,
+  type BackgroundAnimationSpeed,
+  type ConcreteColorTheme,
+} from '@/contexts/preferences-context'
 import { cn } from '@/lib/utils'
 
 interface AmbientGradientBackdropProps {
@@ -29,7 +33,7 @@ const RANDOM_EFFECT_POOL = ['mesh', 'smoke', 'rays'] as const
 const SESSION_RANDOM_EFFECT =
   RANDOM_EFFECT_POOL[Math.floor(Math.random() * RANDOM_EFFECT_POOL.length)]
 
-const THEME_MESH_COLORS: Record<ColorTheme, { light: string[]; dark: string[] }> = {
+const THEME_MESH_COLORS: Record<ConcreteColorTheme, { light: string[]; dark: string[] }> = {
   parchment: {
     light: ['#FAF8F5', '#F4EFE8', '#EBE2D5', '#DFD0BE'],
     dark: ['#121110', '#1C1A17', '#2E2A24', '#4A3828'],
@@ -100,14 +104,16 @@ export function AmbientGradientBackdrop({
     }
   }, [])
 
-  const isDark =
-    readingSettings.colorTheme === 'midnight' ||
-    theme === 'dark' ||
-    (theme === 'system' && systemDark)
+  const systemOrManualDark = theme === 'dark' || (theme === 'system' && systemDark)
+  const resolvedColorTheme = resolveEffectiveColorTheme(
+    readingSettings.colorTheme,
+    systemOrManualDark,
+  )
+  const isDark = resolvedColorTheme === 'midnight' || systemOrManualDark
 
   const colors = useMemo(
-    () => THEME_MESH_COLORS[readingSettings.colorTheme][isDark ? 'dark' : 'light'],
-    [readingSettings.colorTheme, isDark],
+    () => THEME_MESH_COLORS[resolvedColorTheme][isDark ? 'dark' : 'light'],
+    [resolvedColorTheme, isDark],
   )
 
   const isOverlay = variant === 'overlay'
@@ -146,7 +152,7 @@ export function AmbientGradientBackdrop({
           ? paused
             ? 'opacity-60 dark:opacity-45'
             : 'opacity-90 dark:opacity-75'
-          : readingSettings.colorTheme === 'midnight'
+          : resolvedColorTheme === 'midnight'
             ? 'opacity-45'
             : 'opacity-70 dark:opacity-55',
         className,

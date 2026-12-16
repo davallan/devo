@@ -36,6 +36,7 @@ const COLOR_PALETTES: ReadonlyArray<{
   { id: 'sage', label: COLOR_PALETTE_LABELS.sage, bg: '#F4F7F4', accent: '#3B6248' },
   { id: 'slate', label: COLOR_PALETTE_LABELS.slate, bg: '#F5F7FA', accent: '#36537A' },
   { id: 'midnight', label: COLOR_PALETTE_LABELS.midnight, bg: '#000000', accent: '#9BB5E0' },
+  { id: 'random', label: COLOR_PALETTE_LABELS.random, bg: '#FAF8F5', accent: '#7C5338' },
 ]
 
 const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
@@ -153,8 +154,19 @@ export function ColorPaletteSelector() {
                 className="flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/15"
                 aria-hidden="true"
               >
-                <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
-                <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
+                {id === 'random' ? (
+                  <span className="grid h-full w-full grid-cols-2 grid-rows-2">
+                    <span className="bg-[#7C5338]" />
+                    <span className="bg-[#D3C09B]" />
+                    <span className="bg-[#3B6248]" />
+                    <span className="bg-[#36537A]" />
+                  </span>
+                ) : (
+                  <>
+                    <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
+                    <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
+                  </>
+                )}
               </span>
               <span>{label}</span>
             </button>
