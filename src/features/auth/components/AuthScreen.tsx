@@ -6,9 +6,8 @@ import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
+import { Input, InputGroup } from '@/components/ui/input'
 import { useAuth } from '@/contexts/auth-context'
-import { cn } from '@/lib/utils'
 
 const HAS_VISITED_STORAGE_KEY = 'devo:has_visited'
 
@@ -142,7 +141,7 @@ export function AuthScreen() {
         </CardHeader>
         <CardContent className="space-y-4">
           <form onSubmit={handleSubmit} className="space-y-3">
-            <div>
+            <InputGroup className="divide-y divide-input">
               <Input
                 type="email"
                 placeholder="Email"
@@ -151,7 +150,7 @@ export function AuthScreen() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                className="relative rounded-b-none border-b-0 focus-visible:z-10"
+                className="rounded-none border-0 bg-transparent focus-visible:border-transparent focus-visible:ring-0"
               />
               <Input
                 type="password"
@@ -162,10 +161,7 @@ export function AuthScreen() {
                 required
                 minLength={6}
                 autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                className={cn(
-                  'relative focus-visible:z-10',
-                  mode === 'signup' ? 'rounded-none border-b-0' : 'rounded-t-none',
-                )}
+                className="rounded-none border-0 bg-transparent focus-visible:border-transparent focus-visible:ring-0"
               />
               {mode === 'signup' && (
                 <Input
@@ -177,10 +173,10 @@ export function AuthScreen() {
                   required
                   minLength={6}
                   autoComplete="new-password"
-                  className="relative rounded-t-none focus-visible:z-10"
+                  className="rounded-none border-0 bg-transparent focus-visible:border-transparent focus-visible:ring-0"
                 />
               )}
-            </div>
+            </InputGroup>
 
             {mode === 'signup' && (
               <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">

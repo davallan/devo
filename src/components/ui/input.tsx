@@ -16,4 +16,18 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
 )
 Input.displayName = 'Input'
 
-export { Input }
+const InputGroup = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
+    <div
+      ref={ref}
+      className={cn(
+        'overflow-hidden rounded-lg border border-input bg-background focus-within:outline-none focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/35',
+        className,
+      )}
+      {...props}
+    />
+  ),
+)
+InputGroup.displayName = 'InputGroup'
+
+export { Input, InputGroup }

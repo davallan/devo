@@ -63,6 +63,7 @@ function PrayerFormContent({
       title={pageTitle}
       onBack={onCancel}
       backLabel={backLabel}
+      autoComplete="off"
       onSubmit={handleSubmit}
       className="space-y-3"
     >
