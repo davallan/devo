@@ -9,6 +9,8 @@ import {
   PreferencesContext,
   TIMER_GOAL_OPTIONS,
   type AppLogoVariant,
+  type BackgroundAnimationSpeed,
+  type BackgroundEffect,
   type ColorTheme,
   type PrayerViewMode,
   type ReadingFontFamily,
@@ -43,6 +45,14 @@ function isColorTheme(val: unknown): val is ColorTheme {
     val === 'slate' ||
     val === 'midnight'
   )
+}
+
+function isBackgroundEffect(val: unknown): val is BackgroundEffect {
+  return val === 'mesh' || val === 'smoke' || val === 'rays' || val === 'none'
+}
+
+function isBackgroundSpeed(val: unknown): val is BackgroundAnimationSpeed {
+  return val === 'off' || val === 'slow' || val === 'normal' || val === 'fast'
 }
 
 function isReadingFontFamily(val: unknown): val is ReadingFontFamily {
@@ -163,7 +173,7 @@ function saveLocalOnboardingCompleted(completed: boolean): void {
 
 function mergeReadingSettings(
   base: ReadingSettings,
-  patch: Partial<ReadingSettings>,
+  patch: Partial<ReadingSettings> & { backgroundAnimated?: unknown },
   legacyPlanId?: unknown,
 ): ReadingSettings {
   const hasExplicitTracks =
@@ -172,8 +182,18 @@ function mergeReadingSettings(
     typeof patch.showNt === 'boolean'
   const fallbackShowOt = !hasExplicitTracks && legacyPlanId === 'nt-psalms' ? false : base.showOt
 
+  const resolvedSpeed: BackgroundAnimationSpeed = isBackgroundSpeed(patch.backgroundSpeed)
+    ? patch.backgroundSpeed
+    : patch.backgroundAnimated === false
+      ? 'off'
+      : base.backgroundSpeed
+
   const merged: ReadingSettings = {
     colorTheme: isColorTheme(patch.colorTheme) ? patch.colorTheme : base.colorTheme,
+    backgroundEffect: isBackgroundEffect(patch.backgroundEffect)
+      ? patch.backgroundEffect
+      : base.backgroundEffect,
+    backgroundSpeed: resolvedSpeed,
     fontFamily: isReadingFontFamily(patch.fontFamily) ? patch.fontFamily : base.fontFamily,
     fontSize: normalizeReadingFontSize(patch.fontSize, base.fontSize),
     lineSpacing: isReadingLineSpacing(patch.lineSpacing) ? patch.lineSpacing : base.lineSpacing,

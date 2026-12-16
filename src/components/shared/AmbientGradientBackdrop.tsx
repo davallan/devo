@@ -1,3 +1,7 @@
+import { useEffect, useMemo, useState } from 'react'
+import { GodRays, MeshGradient, SmokeRing } from '@paper-design/shaders-react'
+import type { BackgroundAnimationSpeed, ColorTheme } from '@/contexts/preferences-context'
+import { usePreferences } from '@/contexts/preferences-context'
 import { cn } from '@/lib/utils'
 
 interface AmbientGradientBackdropProps {
@@ -6,38 +10,177 @@ interface AmbientGradientBackdropProps {
   className?: string
 }
 
+const FAST_BASE_SPEED = { app: 0.9, overlay: 1.15 } as const
+
+const SPEED_SCALE: Record<BackgroundAnimationSpeed, number> = {
+  off: 0,
+  slow: 0.25,
+  normal: 0.5,
+  fast: 1,
+}
+
+const EFFECT_SPEED_MULTIPLIER = {
+  mesh: 1,
+  smoke: 2.2,
+  rays: 2.2,
+} as const
+
+const THEME_MESH_COLORS: Record<ColorTheme, { light: string[]; dark: string[] }> = {
+  parchment: {
+    light: ['#FAF8F5', '#F2EDE6', '#EDE5DA', '#DECBB9'],
+    dark: ['#121110', '#1C1A17', '#2E2A24', '#4A3828'],
+  },
+  sepia: {
+    light: ['#F4ECD8', '#EAE0C8', '#E2D5B7', '#D2BA94'],
+    dark: ['#1A1612', '#241E18', '#382F26', '#543D28'],
+  },
+  sage: {
+    light: ['#F4F7F4', '#E7EEE8', '#DCE6DE', '#C2D6C8'],
+    dark: ['#101512', '#18201B', '#28352D', '#2F4A39'],
+  },
+  slate: {
+    light: ['#F5F7FA', '#E9EEF5', '#DFE6F0', '#C5D3E6'],
+    dark: ['#0F141C', '#171F2B', '#263142', '#2E405B'],
+  },
+  midnight: {
+    light: ['#000000', '#06070A', '#10131C', '#1B2436'],
+    dark: ['#000000', '#06070A', '#10131C', '#1B2436'],
+  },
+}
+
+function checkWebGl2Support(): boolean {
+  if (typeof document === 'undefined') return false
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2')
+    if (!gl) return false
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
- * Subtle, slow-morphing globular gradient layer using the active theme's CSS variables.
- * Place inside a `relative isolate` container with `bg-background` when using `-z-10`.
+ * Hardware-accelerated WebGL gradient backdrop powered by `@paper-design/shaders-react`,
+ * synchronized to the active theme palette, background style/speed preference, and `prefers-reduced-motion`.
  */
 export function AmbientGradientBackdrop({
   variant = 'app',
   paused = false,
   className,
 }: AmbientGradientBackdropProps) {
+  const { theme, readingSettings } = usePreferences()
+  const [webGlSupported] = useState(checkWebGl2Support)
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  )
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  )
+
+  useEffect(() => {
+    const darkMq = window.matchMedia('(prefers-color-scheme: dark)')
+    const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onDarkChange = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    const onMotionChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
+    darkMq.addEventListener('change', onDarkChange)
+    motionMq.addEventListener('change', onMotionChange)
+    return () => {
+      darkMq.removeEventListener('change', onDarkChange)
+      motionMq.removeEventListener('change', onMotionChange)
+    }
+  }, [])
+
+  const isDark =
+    readingSettings.colorTheme === 'midnight' ||
+    theme === 'dark' ||
+    (theme === 'system' && systemDark)
+
+  const colors = useMemo(
+    () => THEME_MESH_COLORS[readingSettings.colorTheme][isDark ? 'dark' : 'light'],
+    [readingSettings.colorTheme, isDark],
+  )
+
   const isOverlay = variant === 'overlay'
+  const effect =
+    readingSettings.backgroundEffect === 'none'
+      ? isOverlay
+        ? 'mesh'
+        : 'none'
+      : readingSettings.backgroundEffect
+
+  if (!webGlSupported || effect === 'none') return null
+
+  const fastSpeed = isOverlay ? FAST_BASE_SPEED.overlay : FAST_BASE_SPEED.app
+  const baseSpeed = reducedMotion || paused ? 0 : fastSpeed * SPEED_SCALE[readingSettings.backgroundSpeed]
+  const speed = baseSpeed * EFFECT_SPEED_MULTIPLIER[effect]
+  const frame = speed === 0 ? 12 : 0
+
+  const commonProps = {
+    speed,
+    frame,
+    minPixelRatio: 1,
+    maxPixelCount: 640 * 480,
+    className: 'h-full w-full',
+    style: { width: '100%', height: '100%' },
+  }
 
   return (
     <div
       aria-hidden="true"
       className={cn(
         'pointer-events-none inset-0 overflow-hidden transition-opacity duration-1000',
-        isOverlay
-          ? 'absolute blur-[72px] sm:blur-[96px]'
-          : 'fixed -z-10 blur-[80px] sm:blur-[110px]',
-        paused && 'ambient-blobs-paused',
+        isOverlay ? 'absolute' : 'fixed -z-10',
         isOverlay
           ? paused
-            ? 'opacity-45 dark:opacity-35'
-            : 'opacity-80 dark:opacity-60'
-          : 'opacity-50 dark:opacity-35',
+            ? 'opacity-55 dark:opacity-45'
+            : 'opacity-85 dark:opacity-75'
+          : readingSettings.colorTheme === 'midnight'
+            ? 'opacity-45'
+            : 'opacity-65 dark:opacity-55',
         className,
       )}
     >
-      <div className="ambient-blob ambient-blob-1 -top-[12%] -left-[10%] h-[58vmax] w-[58vmax] max-h-[560px] max-w-[560px]" />
-      <div className="ambient-blob ambient-blob-2 -right-[14%] top-[18%] h-[52vmax] w-[52vmax] max-h-[520px] max-w-[520px]" />
-      <div className="ambient-blob ambient-blob-3 -bottom-[16%] left-[12%] h-[60vmax] w-[60vmax] max-h-[580px] max-w-[580px]" />
-      <div className="ambient-blob ambient-blob-4 left-[28%] top-[32%] h-[42vmax] w-[42vmax] max-h-[420px] max-w-[420px]" />
+      {effect === 'smoke' ? (
+        <SmokeRing
+          {...commonProps}
+          colorBack={colors[0]}
+          colors={[colors[3], colors[2], colors[1]]}
+          radius={0.52}
+          thickness={0.8}
+          innerShape={0.85}
+          noiseScale={1.8}
+          noiseIterations={4}
+          scale={isOverlay ? 1.3 : 1.4}
+        />
+      ) : effect === 'rays' ? (
+        <GodRays
+          {...commonProps}
+          colorBack={colors[0]}
+          colorBloom={colors[3]}
+          colors={[colors[2], colors[3], colors[1]]}
+          offsetY={-0.65}
+          density={0.42}
+          spotty={0.55}
+          midSize={0.32}
+          midIntensity={0.5}
+          intensity={0.78}
+          bloom={0.45}
+        />
+      ) : (
+        <MeshGradient
+          {...commonProps}
+          colors={colors}
+          distortion={isOverlay ? 0.85 : 0.75}
+          swirl={isOverlay ? 0.28 : 0.22}
+          scale={isOverlay ? 1.1 : 1.15}
+        />
+      )}
     </div>
   )
 }

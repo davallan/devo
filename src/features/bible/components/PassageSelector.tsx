@@ -38,8 +38,8 @@ export function PassageSelector({
             className={cn(
               'flex items-center justify-between gap-2 rounded-xl border pr-3.5 transition-colors',
               isSelected
-                ? 'border-primary bg-primary/5 shadow-xs'
-                : 'bg-card hover:bg-accent/50',
+                ? 'border-primary bg-[color-mix(in_srgb,var(--primary)_7%,var(--card))] shadow-xs'
+                : 'bg-card hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--card))]',
             )}
           >
             <button

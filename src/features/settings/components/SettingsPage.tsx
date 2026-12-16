@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ChevronRight, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { BackgroundEffectSelector } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AccountApiSection } from '@/features/settings/components/AccountApiSection'
@@ -10,12 +11,14 @@ import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 export function SettingsPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
   const [refreshingPwa, setRefreshingPwa] = useState(false)
+  const [funOpen, setFunOpen] = useState(false)
 
   const handleBack = () => {
     if (canGoBack) {
@@ -103,6 +106,39 @@ export function SettingsPage() {
             {refreshingPwa ? 'Refreshing…' : 'Reset & Recache App'}
           </Button>
         </CardContent>
+      </Card>
+
+      <Card>
+        <button
+          type="button"
+          aria-expanded={funOpen}
+          aria-controls="just-for-fun-settings"
+          onClick={() => {
+            hapticTap()
+            setFunOpen((prev) => !prev)
+          }}
+          className={cn(
+            'flex w-full cursor-pointer items-center justify-between gap-3 p-5 text-left transition-colors hover:bg-accent/30 sm:p-6',
+            funOpen ? 'rounded-t-xl' : 'rounded-xl',
+          )}
+        >
+          <div className="space-y-1.5">
+            <CardTitle className="text-base">Just for Fun</CardTitle>
+            <CardDescription>Ambient gradient background styles and motion.</CardDescription>
+          </div>
+          <ChevronDown
+            className={cn(
+              'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
+              funOpen && 'rotate-180',
+            )}
+          />
+        </button>
+
+        {funOpen && (
+          <CardContent id="just-for-fun-settings" className="border-t pt-5">
+            <BackgroundEffectSelector />
+          </CardContent>
+        )}
       </Card>
 
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">

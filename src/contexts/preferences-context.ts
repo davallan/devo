@@ -13,11 +13,15 @@ export type ReadingFontFamily =
   | 'dyslexic'
   | 'mono'
 export type ColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
+export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'none'
+export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'
 export type PrayerViewMode = 'list' | 'stack'
 export type AppLogoVariant = 'classic' | 'alt'
 
 export interface ReadingSettings {
   colorTheme: ColorTheme
+  backgroundEffect: BackgroundEffect
+  backgroundSpeed: BackgroundAnimationSpeed
   fontFamily: ReadingFontFamily
   fontSize: ReadingFontSize
   lineSpacing: ReadingLineSpacing
@@ -35,6 +39,8 @@ export interface ReadingSettings {
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   colorTheme: 'parchment',
+  backgroundEffect: 'mesh',
+  backgroundSpeed: 'normal',
   fontFamily: 'serif',
   fontSize: 'base',
   lineSpacing: 'normal',

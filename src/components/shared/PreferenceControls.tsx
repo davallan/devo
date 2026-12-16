@@ -8,6 +8,8 @@ import {
   TIMER_GOAL_OPTIONS,
   usePreferences,
   type AppLogoVariant,
+  type BackgroundAnimationSpeed,
+  type BackgroundEffect,
   type ColorTheme,
   type ReadingFontFamily,
   type ReadingFontSize,
@@ -200,6 +202,74 @@ export function LogoVariantSelector() {
           )
         })}
       </div>
+    </div>
+  )
+}
+
+const BACKGROUND_EFFECTS: ReadonlyArray<{
+  id: BackgroundEffect
+  label: string
+  description: string
+}> = [
+  { id: 'mesh', label: 'Flowing Mesh', description: 'Soft drifting color waves' },
+  { id: 'smoke', label: 'Ambient Halo', description: 'Gentle glowing ring' },
+  { id: 'rays', label: 'Sunbeams', description: 'Soft light from above' },
+  { id: 'none', label: 'Solid', description: 'Original solid background' },
+]
+
+const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundAnimationSpeed>> = [
+  { value: 'off', label: 'Off' },
+  { value: 'slow', label: 'Slow' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'fast', label: 'Fast' },
+]
+
+/** Selects the ambient background shader style and animation speed. */
+export function BackgroundEffectSelector() {
+  const { readingSettings, updateReadingSettings } = usePreferences()
+  const isDisabled = readingSettings.backgroundEffect === 'none'
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2.5">
+        <span className="block text-sm font-medium leading-none">Background</span>
+        <div className="grid grid-cols-2 gap-2">
+          {BACKGROUND_EFFECTS.map(({ id, label, description }) => {
+            const selected = readingSettings.backgroundEffect === id
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  hapticTap()
+                  void updateReadingSettings({ backgroundEffect: id })
+                }}
+                className={cn(
+                  'flex flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer',
+                  selected
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className="text-xs font-medium leading-tight text-foreground">{label}</span>
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  {description}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {!isDisabled && (
+        <SegmentedControl
+          label="Animation Speed"
+          options={BACKGROUND_SPEED_OPTIONS}
+          value={readingSettings.backgroundSpeed}
+          onChange={(backgroundSpeed) => void updateReadingSettings({ backgroundSpeed })}
+        />
+      )}
     </div>
   )
 }
