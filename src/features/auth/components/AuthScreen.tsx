@@ -141,7 +141,7 @@ export function AuthScreen() {
         </CardHeader>
         <CardContent className="space-y-4">
           <form onSubmit={handleSubmit} className="space-y-3">
-            <InputGroup className="divide-y divide-input">
+            <InputGroup>
               <Input
                 type="email"
                 placeholder="Email"

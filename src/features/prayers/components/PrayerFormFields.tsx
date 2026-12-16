@@ -27,10 +27,7 @@ export function PrayerFormFields({
 
   return (
     <InputGroup
-      className={cn(
-        'divide-y divide-input',
-        isFill && 'flex min-h-0 flex-1 flex-col bg-card',
-      )}
+      className={cn(isFill && 'flex min-h-0 flex-1 flex-col bg-card')}
     >
       <Input
         type="text"

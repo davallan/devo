@@ -764,3 +764,7 @@
 .devo-mdx-editor .mdxeditor-toolbar.devo-mdx-toolbar svg {
   color: inherit;
 }
+
+.devo-input-group > :not(:first-child) {
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
