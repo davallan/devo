@@ -39,11 +39,12 @@ export function PrayerFormFields({
       />
 
       <MarkdownEditor
-        variant="basic"
+        variant="rich"
         value={body}
         onChange={onBodyChange}
         placeholder={bodyPlaceholder}
         fillHeight={isFill}
+        overflowFadeClassName={isFill ? 'from-card via-card/85' : 'from-background via-background/85'}
         className={cn(
           'relative rounded-t-none focus-within:z-10',
           isFill ? 'bg-card' : 'min-h-[140px]',

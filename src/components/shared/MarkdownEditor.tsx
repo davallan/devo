@@ -453,8 +453,8 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
 
 /**
  * WYSIWYG Markdown editor powered by @mdxeditor/editor with a bottom toolbar shown on focus.
- * - `basic`: 3 heading levels, bold, italic, bullet lists (prayers)
- * - `rich`: adds quotations (reflections)
+ * - `basic`: 3 heading levels, bold, italic, bullet lists
+ * - `rich`: adds quotations (reflections, prayers, margin notes)
  */
 export function MarkdownEditor({
   value,
