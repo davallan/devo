@@ -9,7 +9,6 @@ import {
   Feather,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { MarginNotesPanel, type MarginNotesEditorHandle } from '@/features/bible/components/MarginNotesPanel'
@@ -33,7 +32,7 @@ import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
-import { useReflections } from '@/features/reflect/hooks/useReflections'
+import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -76,12 +75,6 @@ export function FullBiblePage() {
     isPlaying: isAudioPlaying,
     requestAutoplayForPassage,
   } = usePassageAudio()
-  const { activeDateKey } = useActiveDate()
-  const {
-    currentEntry: activeReflection,
-    loading: loadingReflection,
-    saveReflection,
-  } = useReflections(activeDateKey)
 
   const searchBook = getBibleBook(search.book)
   const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
@@ -305,18 +298,14 @@ export function FullBiblePage() {
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
+    createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
     passageRef: `${book.name} ${chapter}`,
-    onAddQuote: async (quote) => {
-      if (loadingReflection) {
-        throw new Error('Reflections are still loading. Please try again.')
-      }
-      const existing = (activeReflection?.body ?? '').trim()
-      const nextBody = existing ? `${existing}\n\n${quote}` : quote
-      await saveReflection(activeDateKey, activeReflection?.title ?? '', nextBody)
+    onCreatePrayer: ({ quote, reference }) => {
+      saveNewPrayerDraft({ title: reference, body: `${quote}\n\n` })
+      void navigate({ to: '/pray/new', search: { from: 'verse' } })
     },
     onAddToMarginNote: async (quote) => {
       if (loadingMarginNote) {
@@ -587,7 +576,7 @@ export function FullBiblePage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         hasFloatingNav={false}
-        onAddToReflection={() => void addSelectedVerseToReflection()}
+        onCreatePrayer={() => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={() => void addSelectedVerseToMarginNote()}
         onClearSelection={clearSelection}
       />

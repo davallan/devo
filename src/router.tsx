@@ -150,6 +150,9 @@ const prayIndexRoute = createRoute({
 const prayNewRoute = createRoute({
   getParentRoute: () => prayRoute,
   path: 'new',
+  validateSearch: (search: Record<string, unknown>): { from?: 'verse' } => ({
+    from: search.from === 'verse' ? 'verse' : undefined,
+  }),
   component: PrayerFormPage,
 })
 
