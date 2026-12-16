@@ -147,7 +147,7 @@ export function PassageCard({
                         type="button"
                         variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
                         size="sm"
-                        className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                        className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
                         onClick={() => {
                           hapticTap()
                           if (!isCurrentAudioOpen) {
@@ -165,7 +165,9 @@ export function PassageCard({
                         ) : (
                           <Headphones className="h-3.5 w-3.5" />
                         )}
-                        <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
+                        <span className="hidden sm:inline">
+                          {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
+                        </span>
                       </Button>
                     )}
                   </div>

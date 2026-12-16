@@ -13,34 +13,93 @@ const BottomDrawerContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     showClose?: boolean
   }
->(({ className, children, showClose = true, ...props }, ref) => (
-  <BottomDrawerPortal>
-    <DialogPrimitive.Content
-      ref={ref}
-      onOpenAutoFocus={(e) => {
-        // Keep focus/scroll position in the passage when selecting verses or sentences
-        e.preventDefault()
-      }}
-      className={cn(
-        'animate-slide-in-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
-        className,
-      )}
-      {...props}
-    >
-      <div
-        aria-hidden="true"
-        className="mx-auto mb-3 h-1 w-9 rounded-full bg-muted-foreground/25"
-      />
-      {children}
-      {showClose && (
-        <DialogPrimitive.Close className="absolute right-3.5 top-3.5 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+>(({ className, children, showClose = false, style, ...props }, ref) => {
+  const closeBtnRef = React.useRef<HTMLButtonElement | null>(null)
+  const dragStartRef = React.useRef<{ y: number; time: number } | null>(null)
+  const [dragY, setDragY] = React.useState(0)
+  const [isDragging, setIsDragging] = React.useState(false)
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return
+    dragStartRef.current = { y: e.touches[0].clientY, time: Date.now() }
+    setIsDragging(true)
+  }
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = dragStartRef.current
+    if (!start || e.touches.length !== 1) return
+    const delta = e.touches[0].clientY - start.y
+    if (delta > 0) {
+      setDragY(delta)
+    } else {
+      // Subtle resistance when pulling slightly upward
+      setDragY(delta * 0.15)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    const start = dragStartRef.current
+    dragStartRef.current = null
+    setIsDragging(false)
+    if (!start) {
+      setDragY(0)
+      return
+    }
+    const elapsed = Math.max(1, Date.now() - start.time)
+    const velocity = dragY / elapsed
+    if (dragY > 72 || (dragY > 24 && velocity > 0.45)) {
+      setDragY(0)
+      closeBtnRef.current?.click()
+      return
+    }
+    setDragY(0)
+  }
+
+  return (
+    <BottomDrawerPortal>
+      <DialogPrimitive.Content
+        ref={ref}
+        onOpenAutoFocus={(e) => {
+          // Keep focus/scroll position in the passage when selecting verses or sentences
+          e.preventDefault()
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        style={{
+          ...style,
+          transform: dragY !== 0 ? `translateY(${dragY}px)` : undefined,
+          transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        className={cn(
+          'animate-slide-in-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg touch-none rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
+          className,
+        )}
+        {...props}
+      >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1 w-9 rounded-full bg-muted-foreground/25"
+        />
+        {children}
+        <DialogPrimitive.Close
+          ref={closeBtnRef}
+          className={cn(
+            showClose
+              ? 'absolute right-3.5 top-3.5 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer'
+              : 'sr-only',
+          )}
+          tabIndex={showClose ? 0 : -1}
+          aria-hidden={!showClose}
+        >
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </BottomDrawerPortal>
-))
+      </DialogPrimitive.Content>
+    </BottomDrawerPortal>
+  )
+})
 BottomDrawerContent.displayName = 'BottomDrawerContent'
 
 const BottomDrawerTitle = React.forwardRef<

@@ -305,17 +305,17 @@ export function FullBiblePage() {
                 type="button"
                 variant={!isMobile && notesOpen ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                className="relative h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
                 onClick={handleToggleNotes}
                 aria-label={!isMobile && notesOpen ? 'Hide margin notes' : 'Open margin notes'}
                 aria-pressed={!isMobile && notesOpen}
               >
                 <StickyNote className="h-3.5 w-3.5" />
-                <span>Notes</span>
+                <span className="hidden sm:inline">Notes</span>
                 {hasNotes && (isMobile || !notesOpen) && (
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-primary"
+                    className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary sm:static"
                   />
                 )}
               </Button>

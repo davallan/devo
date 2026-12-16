@@ -94,15 +94,15 @@ export function VerseContextMenu({
             <BottomDrawerContent
               aria-label={`Selected ${selectedVerse.reference}`}
               onInteractOutside={(e) => {
-                // Allow tapping another verse/sentence in the passage to extend selection
-                const target = e.target as HTMLElement | null
-                if (target?.closest('.bible-passage-selectable')) {
-                  e.preventDefault()
-                }
+                // Keep the page behind the drawer interactive (scrolling, extending verse range, etc.)
+                e.preventDefault()
+              }}
+              onPointerDownOutside={(e) => {
+                e.preventDefault()
               }}
             >
               <div className="space-y-3">
-                <div className="pr-7">
+                <div>
                   <BottomDrawerTitle className="truncate">
                     {selectedVerse.reference}
                   </BottomDrawerTitle>
