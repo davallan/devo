@@ -119,6 +119,7 @@ export function AppHeader() {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
+  const isProgressOpen = progressOpen && !isBible
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const progressContainerRef = useRef<HTMLDivElement | null>(null)
@@ -126,7 +127,7 @@ export function AppHeader() {
   const progressTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
-    if (!menuOpen && !progressOpen) return
+    if (!menuOpen && !isProgressOpen) return
 
     const handleDocumentPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return
@@ -135,7 +136,7 @@ export function AppHeader() {
       }
       const insideProgressPopover = progressContainerRef.current?.contains(e.target) ?? false
       const insideMobileProgress = mobileProgressRef.current?.contains(e.target) ?? false
-      if (progressOpen && !insideProgressPopover && !insideMobileProgress) {
+      if (isProgressOpen && !insideProgressPopover && !insideMobileProgress) {
         setProgressOpen(false)
       }
     }
@@ -146,7 +147,7 @@ export function AppHeader() {
         setMenuOpen(false)
         triggerRef.current?.focus()
       }
-      if (progressOpen) {
+      if (isProgressOpen) {
         setProgressOpen(false)
         progressTriggerRef.current?.focus()
       }
@@ -158,7 +159,7 @@ export function AppHeader() {
       document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [menuOpen, progressOpen])
+  }, [menuOpen, isProgressOpen])
 
   const completedCount = PROGRESS_RINGS.filter(({ id }) => timers[id] >= goalSeconds).length
 
@@ -218,7 +219,8 @@ export function AppHeader() {
         <PrimaryNavTabs variant="header" />
 
         <div className="flex items-center gap-1.5">
-          <div ref={progressContainerRef} className="relative">
+          {!isBible && (
+            <div ref={progressContainerRef} className="relative">
               <button
                 ref={progressTriggerRef}
                 type="button"
@@ -230,7 +232,7 @@ export function AppHeader() {
                 }}
                 aria-label={`Daily progress: ${progressSummary}`}
                 aria-haspopup="dialog"
-                aria-expanded={progressOpen}
+                aria-expanded={isProgressOpen}
               >
                 <svg viewBox="0 0 36 14" className="h-[21px] w-[54px]" aria-hidden="true">
                   <defs>
@@ -331,10 +333,10 @@ export function AppHeader() {
               <div
                 role="dialog"
                 aria-label="Daily practice progress"
-                aria-hidden={!progressOpen}
+                aria-hidden={!isProgressOpen}
                 className={cn(
                   'absolute right-0 top-full z-40 mt-2 hidden w-64 origin-top-right rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-out sm:block',
-                  progressOpen
+                  isProgressOpen
                     ? 'translate-y-0 scale-100 opacity-100'
                     : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
                 )}
@@ -348,6 +350,7 @@ export function AppHeader() {
                 />
               </div>
             </div>
+          )}
 
           <div ref={menuContainerRef} className="relative">
             <Button
@@ -431,32 +434,34 @@ export function AppHeader() {
         </div>
       </div>
 
-      <div
-        ref={mobileProgressRef}
-        role="region"
-        aria-label="Daily practice progress"
-        aria-hidden={!progressOpen}
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-out sm:hidden',
-          progressOpen
-            ? 'grid-rows-[1fr] opacity-100'
-            : 'pointer-events-none grid-rows-[0fr] opacity-0',
-        )}
-      >
-        <div className="overflow-hidden">
-          <div className="border-t border-border/60 px-4 pb-3.5 pt-2.5">
-            <div className="mx-auto max-w-2xl">
-              <ProgressSummaryContent
-                timers={timers}
-                goalSeconds={goalSeconds}
-                activeTimerTab={activeTimerTab}
-                isTimerActive={isTimerActive}
-                completedCount={completedCount}
-              />
+      {!isBible && (
+        <div
+          ref={mobileProgressRef}
+          role="region"
+          aria-label="Daily practice progress"
+          aria-hidden={!isProgressOpen}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-200 ease-out sm:hidden',
+            isProgressOpen
+              ? 'grid-rows-[1fr] opacity-100'
+              : 'pointer-events-none grid-rows-[0fr] opacity-0',
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="border-t border-border/60 px-4 pb-3.5 pt-2.5">
+              <div className="mx-auto max-w-2xl">
+                <ProgressSummaryContent
+                  timers={timers}
+                  goalSeconds={goalSeconds}
+                  activeTimerTab={activeTimerTab}
+                  isTimerActive={isTimerActive}
+                  completedCount={completedCount}
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </header>
   )
 }
