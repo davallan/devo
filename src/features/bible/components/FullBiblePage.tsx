@@ -326,6 +326,17 @@ export function FullBiblePage() {
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveMarginNote(marginPassageKey, nextBody)
       marginEditorHandleRef.current?.setExternalBody(nextBody)
+      if (isMobile) {
+        setMobileOpenedBySwipe(false)
+        setMobileNotesOpen(true)
+      } else {
+        setDesktopNotesOpen(true)
+        try {
+          window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
     },
   })
 
