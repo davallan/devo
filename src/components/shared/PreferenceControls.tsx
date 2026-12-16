@@ -1,5 +1,7 @@
+import { useId } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   COLOR_PALETTE_LABELS,
@@ -168,11 +170,11 @@ const BACKGROUND_EFFECTS: ReadonlyArray<{
   label: string
   description: string
 }> = [
-  { id: 'mesh', label: 'Flowing Mesh', description: 'Soft drifting color waves' },
+  { id: 'mesh', label: 'Lava Lamp', description: 'Soft drifting color waves' },
   { id: 'smoke', label: 'Ambient Halo', description: 'Gentle glowing ring' },
   { id: 'rays', label: 'Sunbeams', description: 'Soft light from above' },
+  { id: 'none', label: 'Boring', description: 'Solid background' },
   { id: 'random', label: 'Random', description: 'New animation each visit' },
-  { id: 'none', label: 'Solid', description: 'Original solid background' },
 ]
 
 const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundAnimationSpeed>> = [
@@ -185,40 +187,51 @@ const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundA
 /** Selects the ambient background shader style and animation speed. */
 export function BackgroundEffectSelector() {
   const { readingSettings, updateReadingSettings } = usePreferences()
+  const groupId = useId()
+  const labelId = `${groupId}-label`
   const isDisabled = readingSettings.backgroundEffect === 'none'
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="space-y-2.5">
-        <span className="block text-sm font-medium leading-none">Background</span>
-        <div className="grid grid-cols-2 gap-2">
+        <span id={labelId} className="block text-sm font-medium leading-none">
+          Background
+        </span>
+        <RadioGroup
+          aria-labelledby={labelId}
+          value={readingSettings.backgroundEffect}
+          onValueChange={(nextEffect) => {
+            hapticTap()
+            void updateReadingSettings({ backgroundEffect: nextEffect as BackgroundEffect })
+          }}
+        >
           {BACKGROUND_EFFECTS.map(({ id, label, description }) => {
+            const itemId = `${groupId}-${id}`
             const selected = readingSettings.backgroundEffect === id
             return (
-              <button
+              <label
                 key={id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  hapticTap()
-                  void updateReadingSettings({ backgroundEffect: id })
-                }}
+                htmlFor={itemId}
                 className={cn(
-                  'flex flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer',
-                  id === 'none' && 'col-span-2',
+                  'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors',
                   selected
-                    ? 'border-primary bg-primary/10 text-foreground'
-                    : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
+                    ? 'border-primary/60 bg-primary/10 text-foreground'
+                    : 'border-border text-foreground hover:bg-accent/50',
                 )}
               >
-                <span className="text-xs font-medium leading-tight text-foreground">{label}</span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
-                  {description}
+                <RadioGroupItem id={itemId} value={id} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium leading-tight text-foreground">
+                    {label}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                    {description}
+                  </span>
                 </span>
-              </button>
+              </label>
             )
           })}
-        </div>
+        </RadioGroup>
       </div>
 
       {!isDisabled && (

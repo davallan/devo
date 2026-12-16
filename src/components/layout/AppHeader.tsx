@@ -458,7 +458,7 @@ export function AppHeader() {
                   ) : (
                     <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
                   )}
-                  <span>{updatingApp ? 'Updating…' : 'Check for Updates'}</span>
+                  <span>{updatingApp ? 'Refreshing…' : 'Refresh'}</span>
                 </button>
               </div>
             )}
