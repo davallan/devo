@@ -24,6 +24,7 @@ interface PassageCardProps {
   onMouseLeave: () => void
   onClick: (e: React.MouseEvent<HTMLDivElement>) => void
   onRetry: () => void
+  headerActions?: React.ReactNode
   footer?: React.ReactNode
 }
 
@@ -39,6 +40,7 @@ export function PassageCard({
   onMouseLeave,
   onClick,
   onRetry,
+  headerActions,
   footer,
 }: PassageCardProps) {
   const {
@@ -97,31 +99,36 @@ export function PassageCard({
                 <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
                 <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
               </div>
-              {hasAudio && (
-                <Button
-                  type="button"
-                  variant={isCurrentAudioOpen ? 'secondary' : 'outline'}
-                  size="sm"
-                  className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
-                  onClick={() => {
-                    hapticTap()
-                    if (!isCurrentAudioOpen) {
-                      startPassage(passageData, passageKey)
-                    } else {
-                      togglePlayPause()
-                    }
-                  }}
-                  aria-label={
-                    isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
-                  }
-                >
-                  {isCurrentAudioPlaying ? (
-                    <Pause className="h-3.5 w-3.5" />
-                  ) : (
-                    <Headphones className="h-3.5 w-3.5" />
+              {(hasAudio || headerActions) && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {headerActions}
+                  {hasAudio && (
+                    <Button
+                      type="button"
+                      variant={isCurrentAudioOpen ? 'secondary' : 'outline'}
+                      size="sm"
+                      className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                      onClick={() => {
+                        hapticTap()
+                        if (!isCurrentAudioOpen) {
+                          startPassage(passageData, passageKey)
+                        } else {
+                          togglePlayPause()
+                        }
+                      }}
+                      aria-label={
+                        isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
+                      }
+                    >
+                      {isCurrentAudioPlaying ? (
+                        <Pause className="h-3.5 w-3.5" />
+                      ) : (
+                        <Headphones className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
+                    </Button>
                   )}
-                  <span>{isCurrentAudioPlaying ? 'Pause' : 'Listen'}</span>
-                </Button>
+                </div>
               )}
             </div>
 

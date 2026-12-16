@@ -38,6 +38,7 @@ interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElemen
   subtitle?: string
   onBack: () => void
   backLabel?: string
+  containerClassName?: string
   children: React.ReactNode | ((ctx: { isMobileLayout: boolean }) => React.ReactNode)
 }
 
@@ -51,6 +52,7 @@ export function AdaptiveForm({
   subtitle,
   onBack,
   backLabel = 'Back',
+  containerClassName,
   children,
   className,
   onFocusCapture,
@@ -204,7 +206,10 @@ export function AdaptiveForm({
               ? `${viewport.height}px`
               : 'calc(100dvh - env(keyboard-inset-height, 0px))',
         }}
-        className="fixed z-40 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3"
+        className={cn(
+          'fixed z-40 flex flex-col overflow-hidden bg-background px-3 pt-safe pb-3',
+          containerClassName,
+        )}
       >
         <div className="shrink-0 pt-4">
           <PageHeader
@@ -221,7 +226,7 @@ export function AdaptiveForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className={cn('space-y-4', containerClassName)}>
       <PageHeader
         title={title}
         subtitle={subtitle}

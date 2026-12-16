@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   $createHeadingNode,
   $createQuoteNode,
@@ -21,6 +21,7 @@ import {
   listsPlugin,
   markdownShortcutPlugin,
   MDXEditor,
+  type MDXEditorMethods,
   quotePlugin,
   realmPlugin,
   toolbarPlugin,
@@ -134,6 +135,7 @@ export interface MarkdownEditorProps {
   placeholder?: string
   autoFocus?: boolean
   fillHeight?: boolean
+  persistentToolbar?: boolean
   className?: string
 }
 
@@ -339,8 +341,21 @@ export function MarkdownEditor({
   placeholder,
   autoFocus = false,
   fillHeight = false,
+  persistentToolbar = false,
   className,
 }: MarkdownEditorProps) {
+  const editorRef = useRef<MDXEditorMethods | null>(null)
+  const lastEmittedRef = useRef(value)
+
+  useEffect(() => {
+    if (value === lastEmittedRef.current) return
+    lastEmittedRef.current = value
+    const editor = editorRef.current
+    if (editor && editor.getMarkdown() !== value) {
+      editor.setMarkdown(value)
+    }
+  }, [value])
+
   const plugins = useMemo(
     () => [
       quotePlugin(),
@@ -357,18 +372,30 @@ export function MarkdownEditor({
     [],
   )
 
+  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null
+    if (!target) return
+    if (target.closest('.devo-mdx-toolbar')) return
+    if (target.closest('[contenteditable="true"]')) return
+    editorRef.current?.focus()
+  }
+
   return (
     <div
+      onClick={handleContainerClick}
       className={cn(
-        'devo-mdx-editor relative flex flex-col overflow-hidden rounded-lg border border-input bg-background ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring',
+        'devo-mdx-editor relative flex flex-col overflow-hidden rounded-lg border border-input bg-background focus-within:outline-none focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/35 cursor-text',
         fillHeight ? 'min-h-0 flex-1' : 'min-h-[160px]',
+        persistentToolbar && 'devo-mdx-toolbar-persistent',
         className,
       )}
     >
       <MDXEditor
+        ref={editorRef}
         markdown={value}
         onChange={(nextMarkdown, initialMarkdownNormalize) => {
           if (initialMarkdownNormalize) return
+          lastEmittedRef.current = nextMarkdown
           onChange(nextMarkdown)
         }}
         plugins={plugins}
