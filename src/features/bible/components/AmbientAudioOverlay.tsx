@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Loader2, Pause, Play, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
+import { NarratorRadioList } from '@/components/shared/NarratorRadioList'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -17,7 +18,7 @@ import {
   usePassageAudioProgress,
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { getAudioReaderLabel, resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
+import { resolveReaderForChapter } from '@/features/bible/lib/bsbApi'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { lockBodyScroll } from '@/lib/scrollLock'
@@ -68,33 +69,11 @@ function AmbientSettingsBody({
   return (
     <div className="space-y-4">
       {availableReaders.length > 0 && (
-        <div className="space-y-2">
-          <span className="block text-sm font-medium leading-none">Narrator</span>
-          <div className="grid grid-cols-1 gap-2">
-            {availableReaders.map((readerId) => {
-              const selected = activeReader === readerId
-              return (
-                <button
-                  key={readerId}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => {
-                    hapticTap()
-                    onChangeReader(readerId)
-                  }}
-                  className={cn(
-                    'cursor-pointer whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'text-foreground hover:bg-accent/50',
-                  )}
-                >
-                  {getAudioReaderLabel(readerId)}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <NarratorRadioList
+          readers={availableReaders}
+          value={activeReader}
+          onChange={onChangeReader}
+        />
       )}
 
       <SegmentedControl
