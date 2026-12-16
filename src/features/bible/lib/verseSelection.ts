@@ -1,6 +1,16 @@
+export interface ExtractedVerseGroup {
+  reference: string
+  text: string
+  book: string
+  chapter: number
+  verse: number
+}
+
 export interface ExtractedVerse {
   reference: string
   text: string
+  groups: ExtractedVerseGroup[]
+  keys: string[]
   nodes: Text[]
   elements: HTMLElement[]
   book: string
@@ -126,6 +136,30 @@ function collectVerseSegments(
   return segments
 }
 
+function getSegmentKey(segment: { book: string; chapter: number; verse: number }): string {
+  return `${segment.book}|${segment.chapter}|${segment.verse}`
+}
+
+function formatGroupedBibleReference(
+  groups: Array<{ first: ParsedVerseSegment; last: ParsedVerseSegment }>,
+): string {
+  const parts: string[] = []
+  let prevBook: string | null = null
+  let prevChapter: number | null = null
+
+  for (const { first, last } of groups) {
+    const fullRef = formatVerseRangeReference(first, last)
+    if (prevBook === first.book && prevChapter === first.chapter && first.book === last.book && first.chapter === last.chapter) {
+      parts.push(first.verse === last.verse ? `${first.verse}` : `${first.verse}–${last.verse}`)
+    } else {
+      parts.push(fullRef)
+    }
+    prevBook = last.book
+    prevChapter = last.chapter
+  }
+
+  return parts.join(', ')
+}
 function formatVerseRangeReference(
   first: { book: string; chapter: number; verse: number; devoRef?: string },
   last: { book: string; chapter: number; verse: number; devoRef?: string },
@@ -203,14 +237,116 @@ export function extractVerseAtPoint(
   const cleanText = hit.chunks.join('').replace(/\s+/g, ' ').trim()
   if (!cleanText) return null
 
+  const reference = formatVerseRangeReference(hit, hit)
+  const key = getSegmentKey(hit)
+
   return {
-    reference: formatVerseRangeReference(hit, hit),
+    reference,
     text: cleanText,
+    groups: [
+      {
+        reference,
+        text: cleanText,
+        book: hit.book,
+        chapter: hit.chapter,
+        verse: hit.verse,
+      },
+    ],
+    keys: [key],
     nodes: hit.nodes,
     elements: hit.elements,
     book: hit.book,
     chapter: hit.chapter,
     verse: hit.verse,
+  }
+}
+
+/**
+ * Extracts and merges consecutive selected verses or devotional sentences into grouped blocks
+ * in document order.
+ */
+export function extractSelectedSegments(
+  container: HTMLElement,
+  selectedKeys: ReadonlySet<string>,
+): ExtractedVerse | null {
+  if (selectedKeys.size === 0) return null
+
+  const segments = collectVerseSegments(container)
+  const selectedIndices: number[] = []
+  for (let i = 0; i < segments.length; i++) {
+    if (selectedKeys.has(getSegmentKey(segments[i]))) {
+      selectedIndices.push(i)
+    }
+  }
+  if (selectedIndices.length === 0) return null
+
+  const runs: Array<{ firstIdx: number; lastIdx: number; slice: ParsedVerseSegment[] }> = []
+  for (const idx of selectedIndices) {
+    const seg = segments[idx]
+    const prevRun = runs[runs.length - 1]
+    const prevSeg = prevRun ? segments[prevRun.lastIdx] : null
+    const isConsecutive =
+      prevRun !== undefined &&
+      prevSeg !== null &&
+      idx === prevRun.lastIdx + 1 &&
+      (seg.book === 'devo' || (seg.book === prevSeg.book && seg.chapter === prevSeg.chapter))
+
+    if (isConsecutive) {
+      prevRun.lastIdx = idx
+      prevRun.slice.push(seg)
+    } else {
+      runs.push({ firstIdx: idx, lastIdx: idx, slice: [seg] })
+    }
+  }
+
+  const groups: ExtractedVerseGroup[] = []
+  const referencePairs: Array<{ first: ParsedVerseSegment; last: ParsedVerseSegment }> = []
+  const allNodes: Text[] = []
+  const allElements: HTMLElement[] = []
+  const allKeys: string[] = []
+
+  for (const run of runs) {
+    const first = run.slice[0]
+    const last = run.slice[run.slice.length - 1]
+    const groupText = run.slice
+      .map((s) => s.chunks.join('').replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join(' ')
+    if (!groupText) continue
+
+    groups.push({
+      reference: formatVerseRangeReference(first, last),
+      text: groupText,
+      book: first.book,
+      chapter: first.chapter,
+      verse: first.verse,
+    })
+    referencePairs.push({ first, last })
+    for (const seg of run.slice) {
+      allNodes.push(...seg.nodes)
+      allElements.push(...seg.elements)
+      allKeys.push(getSegmentKey(seg))
+    }
+  }
+
+  if (groups.length === 0) return null
+
+  const firstGroup = groups[0]
+  const reference =
+    firstGroup.book === 'devo'
+      ? firstGroup.reference
+      : formatGroupedBibleReference(referencePairs)
+
+  return {
+    reference,
+    text: groups.map((g) => g.text).join('\n\n'),
+    groups,
+    keys: allKeys,
+    nodes: allNodes,
+    elements: allElements,
+    book: firstGroup.book,
+    chapter: firstGroup.chapter,
+    verse: firstGroup.verse,
   }
 }
 
@@ -244,9 +380,20 @@ export function extractVerseRange(
     .join(' ')
   if (!cleanText) return null
 
+  const firstRef = formatVerseRangeReference(first, last)
   return {
-    reference: formatVerseRangeReference(first, last),
+    reference: firstRef,
     text: cleanText,
+    groups: [
+      {
+        reference: firstRef,
+        text: cleanText,
+        book: first.book,
+        chapter: first.chapter,
+        verse: first.verse,
+      },
+    ],
+    keys: slice.map(getSegmentKey),
     nodes: slice.flatMap((s) => s.nodes),
     elements: slice.flatMap((s) => s.elements),
     book: first.book,

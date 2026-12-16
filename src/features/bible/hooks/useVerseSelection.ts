@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  extractSelectedSegments,
   extractVerseAtPoint,
-  extractVerseRange,
   findVerseKeyAtPoint,
   setHoveredVerseHighlight,
   setSelectedVerseHighlight,
@@ -17,7 +17,7 @@ interface UseVerseSelectionOptions {
 
 interface SelectionState {
   passageRef: string
-  anchor: ExtractedVerse
+  keys: string[]
   current: ExtractedVerse
 }
 
@@ -109,12 +109,7 @@ export function useVerseSelection({
     }
 
     hoveredRef.current = fastKey
-    if (activeSelection) {
-      const range = extractVerseRange(container, activeSelection.anchor, extracted)
-      setHoveredVerseHighlight(range ? range.nodes : extracted.nodes)
-    } else {
-      setHoveredVerseHighlight(extracted.nodes)
-    }
+    setHoveredVerseHighlight(extracted.nodes)
   }
 
   const handlePassageClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -126,22 +121,32 @@ export function useVerseSelection({
     setAddedFeedback(null)
     setSaveError(null)
 
+    const clickedKey = extracted.keys[0]
+    if (!clickedKey) return
+
     if (!activeSelection) {
-      setSelectionState({ passageRef, anchor: extracted, current: extracted })
+      setSelectionState({ passageRef, keys: [clickedKey], current: extracted })
       return
     }
 
-    const isSingleSelection =
-      activeSelection.current.elements.length === activeSelection.anchor.elements.length &&
-      activeSelection.current.elements[0] === activeSelection.anchor.elements[0]
-    if (isSingleSelection && extracted.elements[0] === activeSelection.anchor.elements[0]) {
+    const nextKeys = new Set(activeSelection.keys)
+    if (nextKeys.has(clickedKey)) {
+      nextKeys.delete(clickedKey)
+    } else {
+      nextKeys.add(clickedKey)
+    }
+
+    if (nextKeys.size === 0) {
       setSelectionState(null)
       return
     }
 
-    const range =
-      extractVerseRange(container, activeSelection.anchor, extracted) ?? extracted
-    setSelectionState({ passageRef, anchor: activeSelection.anchor, current: range })
+    const merged = extractSelectedSegments(container, nextKeys)
+    if (!merged) {
+      setSelectionState(null)
+      return
+    }
+    setSelectionState({ passageRef, keys: merged.keys, current: merged })
   }
 
   const saveQuoteTo = async (
@@ -154,8 +159,11 @@ export function useVerseSelection({
     setSavingQuote(true)
     const isDevo = selectedVerse.book === 'devo'
     try {
-      const attribution = isDevo ? selectedVerse.reference : `${selectedVerse.reference} (BSB)`
-      const quote = `> ${selectedVerse.text}\n> — **${attribution}**`
+      const quote = isDevo
+        ? `${selectedVerse.groups.map((g) => `> ${g.text}`).join('\n>\n')}\n> — **${selectedVerse.reference}**`
+        : selectedVerse.groups
+            .map((g) => `> ${g.text}\n> — **${g.reference} (BSB)**`)
+            .join('\n\n')
       await handler(quote)
       hapticSuccess()
       setAddedFeedback(`${selectedVerse.reference} ${destinationLabel}`)

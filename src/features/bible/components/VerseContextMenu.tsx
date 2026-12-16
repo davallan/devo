@@ -39,8 +39,8 @@ export function VerseContextMenu({
 
   const hintText =
     selectedVerse?.book === 'devo'
-      ? 'Tap another sentence to extend range'
-      : 'Tap another verse to extend range'
+      ? 'Tap sentences to select or deselect'
+      : 'Tap verses to select or deselect'
 
   const actionButtons = (
     <div className="flex shrink-0 items-center gap-2">
@@ -128,23 +128,21 @@ export function VerseContextMenu({
           <div
             role="region"
             aria-label={`Selected ${selectedVerse.reference}`}
-            className="fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-primary/40 bg-popover/95 px-3 py-2 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
+            className="fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
           >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-primary">
-                {selectedVerse.reference}
-              </p>
-              {errorMessage ? (
-                <p role="alert" className="text-[11px] text-destructive">
-                  {errorMessage}
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-sm font-semibold leading-snug text-primary">
+                  {selectedVerse.reference}
                 </p>
-              ) : (
-                <p className="text-[11px] text-muted-foreground">{hintText}</p>
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {actionButtons}
+                {errorMessage ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errorMessage}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">{hintText}</p>
+                )}
+              </div>
               <Button
                 type="button"
                 variant="ghost"
@@ -152,11 +150,13 @@ export function VerseContextMenu({
                 disabled={savingQuote}
                 onClick={onClearSelection}
                 aria-label="Cancel selection"
-                className="h-8 w-8 text-muted-foreground"
+                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
+
+            <div className="flex items-center justify-end gap-2">{actionButtons}</div>
           </div>,
           document.body,
         )
