@@ -70,14 +70,6 @@ function AmbientSettingsBody({
 }: AmbientSettingsBodyProps) {
   return (
     <div className="space-y-4">
-      {availableReaders.length > 0 && (
-        <NarratorRadioList
-          readers={availableReaders}
-          value={activeReader}
-          onChange={onChangeReader}
-        />
-      )}
-
       <SegmentedControl
         label="Playback Speed"
         size="sm"
@@ -85,6 +77,14 @@ function AmbientSettingsBody({
         value={playbackRate}
         onChange={onChangePlaybackRate}
       />
+
+      {availableReaders.length > 0 && (
+        <NarratorRadioList
+          readers={availableReaders}
+          value={activeReader}
+          onChange={onChangeReader}
+        />
+      )}
     </div>
   )
 }
