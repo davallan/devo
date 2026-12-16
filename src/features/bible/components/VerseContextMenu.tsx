@@ -48,10 +48,23 @@ export function VerseContextMenu({
 
   const actionButtons = (
     <div className="flex shrink-0 items-center gap-2">
+      {onCreatePrayer && (
+        <Button
+          type="button"
+          variant={onAddToReflection || onAddToMarginNote ? 'outline' : 'default'}
+          size="sm"
+          disabled={savingQuote}
+          onClick={onCreatePrayer}
+          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+        >
+          <HeartHandshake className="h-3.5 w-3.5" />
+          <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
+        </Button>
+      )}
       {onAddToReflection && (
         <Button
           type="button"
-          variant={actionCount > 1 ? 'outline' : 'default'}
+          variant={onAddToMarginNote ? 'outline' : 'default'}
           size="sm"
           disabled={savingQuote}
           onClick={onAddToReflection}
@@ -63,19 +76,6 @@ export function VerseContextMenu({
             <NotebookPen className="h-3.5 w-3.5" />
           )}
           <span>{actionCount > 1 ? 'Reflection' : 'Add to reflection'}</span>
-        </Button>
-      )}
-      {onCreatePrayer && (
-        <Button
-          type="button"
-          variant={onAddToMarginNote ? 'outline' : 'default'}
-          size="sm"
-          disabled={savingQuote}
-          onClick={onCreatePrayer}
-          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
-        >
-          <HeartHandshake className="h-3.5 w-3.5" />
-          <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
         </Button>
       )}
       {onAddToMarginNote && (

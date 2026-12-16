@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpDown, Feather, Search } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
@@ -21,6 +21,44 @@ const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<{ value: TestamentFilter; label: s
   { value: 'OT', label: 'Old Testament' },
   { value: 'NT', label: 'New Testament' },
 ]
+
+function MarginNotePreviewBody({ body }: { body: string }) {
+  const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null)
+  const [isOverflowing, setIsOverflowing] = useState(false)
+
+  useEffect(() => {
+    if (!previewEl) return
+    const measure = () => {
+      setIsOverflowing(previewEl.scrollHeight - previewEl.clientHeight > 2)
+    }
+    const rafId = window.requestAnimationFrame(measure)
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(rafId)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(previewEl)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [previewEl, body])
+
+  return (
+    <div className="relative">
+      <div ref={setPreviewEl} className="max-h-24 overflow-hidden">
+        <MarkdownContent disableLinks className="text-sm text-foreground/85">
+          {body}
+        </MarkdownContent>
+      </div>
+      {isOverflowing && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-card via-card/85 to-transparent"
+        />
+      )}
+    </div>
+  )
+}
 
 export function BibleMarginNotesPage() {
   const router = useRouter()
@@ -171,9 +209,9 @@ export function BibleMarginNotesPage() {
                         to="/bible"
                         search={targetSearch}
                         onClick={() => hapticTap()}
-                        className="block p-4 transition-colors hover:bg-accent/40 sm:p-5"
+                        className="block px-4 py-3.5 transition-colors hover:bg-accent/40 sm:px-5 sm:py-4"
                       >
-                        <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <Feather className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                             <h2 className="truncate font-serif text-base font-semibold text-foreground">
@@ -186,12 +224,7 @@ export function BibleMarginNotesPage() {
                           </div>
                         </div>
 
-                        <MarkdownContent
-                          disableLinks
-                          className="max-h-40 overflow-hidden text-sm text-foreground/85"
-                        >
-                          {note.body}
-                        </MarkdownContent>
+                        <MarginNotePreviewBody body={note.body} />
                       </Link>
                     </CardContent>
                   </Card>

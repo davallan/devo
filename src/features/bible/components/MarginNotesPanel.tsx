@@ -161,12 +161,14 @@ function MarginNotesEditor({
     >
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3.5 md:px-5">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 font-serif text-lg font-semibold leading-tight">
-              <Feather className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>Margin Notes</span>
-            </h2>
-            <p className="truncate text-xs text-muted-foreground">{passageTitle}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Feather className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-serif text-lg font-semibold leading-tight">Margin Notes</h2>
+              <p className="truncate text-xs text-muted-foreground">{passageTitle}</p>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
