@@ -239,6 +239,7 @@ export function FullBiblePage() {
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
         errorMessage={saveError}
+        hasFloatingNav={false}
         onAddToReflection={() => void addSelectedVerseToReflection()}
         onClearSelection={clearSelection}
       />

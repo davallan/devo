@@ -3,11 +3,14 @@ import { Check, Loader2, NotebookPen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 
+import { cn } from '@/lib/utils'
+
 interface VerseContextMenuProps {
   selectedVerse: ExtractedVerse | null
   savingQuote: boolean
   addedFeedback: string | null
   errorMessage?: string | null
+  hasFloatingNav?: boolean
   onAddToReflection: () => void
   onClearSelection: () => void
 }
@@ -17,9 +20,14 @@ export function VerseContextMenu({
   savingQuote,
   addedFeedback,
   errorMessage,
+  hasFloatingNav = true,
   onAddToReflection,
   onClearSelection,
 }: VerseContextMenuProps) {
+  const bottomOffsetClass = hasFloatingNav
+    ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
+    : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+
   return (
     <>
       {selectedVerse &&
@@ -27,7 +35,10 @@ export function VerseContextMenu({
           <div
             role="region"
             aria-label={`Selected ${selectedVerse.reference}`}
-            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-primary/40 bg-popover/95 p-3 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md sm:bottom-6 sm:flex-row sm:items-center sm:justify-between sm:px-3 sm:py-2"
+            className={cn(
+              'fixed left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-primary/40 bg-popover/95 p-3 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md sm:bottom-6 sm:flex-row sm:items-center sm:justify-between sm:px-3 sm:py-2',
+              bottomOffsetClass,
+            )}
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:flex-1 sm:items-center">
               <div className="min-w-0">
@@ -94,7 +105,10 @@ export function VerseContextMenu({
         createPortal(
           <div
             role="status"
-            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6"
+            className={cn(
+              'fixed left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6',
+              bottomOffsetClass,
+            )}
           >
             <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span className="truncate">Added {addedFeedback} to reflection</span>
