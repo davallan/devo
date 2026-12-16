@@ -6,6 +6,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { useDelayedBoolean } from '@/hooks/useDelayedBoolean'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -51,6 +52,7 @@ function MarginNotesEditor({
 }: MarginNotesEditorProps) {
   const [draft, setDraft] = useState(remoteBody)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const showHeaderLoading = useDelayedBoolean(loading)
 
   const draftRef = useRef(draft)
   const dirtyRef = useRef(false)
@@ -172,10 +174,10 @@ function MarginNotesEditor({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {loading || saveState === 'saving' ? (
+            {showHeaderLoading || saveState === 'saving' ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                {loading ? 'Loading' : 'Saving'}
+                {showHeaderLoading ? 'Loading' : 'Saving'}
               </span>
             ) : saveState === 'saved' ? (
               <span className="text-[11px] text-muted-foreground">Saved</span>
