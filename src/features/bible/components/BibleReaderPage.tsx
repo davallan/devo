@@ -47,7 +47,11 @@ export function BibleReaderPage() {
   }, [search.date, tomorrowKey, setActiveDateKey])
 
   const { readingSettings } = usePreferences()
-  const { isOpen: isAudioOpen, requestAutoplayForPassage } = usePassageAudio()
+  const {
+    isOpen: isAudioOpen,
+    requestAutoplayForPassage,
+    registerAmbientAdvance,
+  } = usePassageAudio()
   const { completedIds, togglePassage } = useReadingProgress(dateKey)
   const { currentEntry: activeReflection, recentEntries, saveReflection } = useReflections(dateKey)
   const filledDateKeys = useMemo(
@@ -201,6 +205,58 @@ export function BibleReaderPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
+
+  useEffect(() => {
+    return registerAmbientAdvance((endedPassageKey) => {
+      const separatorIdx = endedPassageKey.indexOf(':')
+      if (separatorIdx === -1) return false
+      const endedDateKey = endedPassageKey.slice(0, separatorIdx)
+      const endedPassageId = endedPassageKey.slice(separatorIdx + 1)
+      if (endedDateKey !== dateKey) return false
+
+      const biblePassages = dailyReading.passages
+      const endedIndex = biblePassages.findIndex((p) => p.id === endedPassageId)
+      if (endedIndex === -1) return false
+
+      if (!completedIds.includes(endedPassageId)) {
+        void togglePassage(endedPassageId)
+      }
+
+      const nextUnreadBiblePassage =
+        biblePassages
+          .slice(endedIndex + 1)
+          .find((p) => !completedIds.includes(p.id)) ??
+        biblePassages.find(
+          (p) => p.id !== endedPassageId && !completedIds.includes(p.id),
+        ) ??
+        null
+
+      if (!nextUnreadBiblePassage) return false
+
+      const nextKey = `${dateKey}:${nextUnreadBiblePassage.id}`
+      const cached = queryClient.getQueryData<BsbPassageResult>(
+        bsbPassageQueryKey(dateKey, nextUnreadBiblePassage.reference),
+      )
+      requestAutoplayForPassage(nextKey, cached)
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          passage: nextUnreadBiblePassage.id,
+        }),
+        replace: true,
+      })
+      return true
+    })
+  }, [
+    registerAmbientAdvance,
+    dateKey,
+    dailyReading.passages,
+    completedIds,
+    togglePassage,
+    queryClient,
+    requestAutoplayForPassage,
+    navigate,
+  ])
 
   const dateHeading =
     dateKey === yesterdayKey

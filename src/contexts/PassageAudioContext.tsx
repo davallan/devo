@@ -67,6 +67,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
 
   const ambientActiveRef = useRef(ambientActive)
   const ambientDismissedRef = useRef(ambientDismissed)
+  const ambientAdvanceHandlerRef = useRef<((endedPassageKey: string) => boolean) | null>(null)
 
   useEffect(() => {
     ambientActiveRef.current = ambientActive
@@ -128,6 +129,18 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     setAmbientActive(false)
     setAmbientDismissed(true)
   }, [])
+
+  const registerAmbientAdvance = useCallback(
+    (handler: (endedPassageKey: string) => boolean) => {
+      ambientAdvanceHandlerRef.current = handler
+      return () => {
+        if (ambientAdvanceHandlerRef.current === handler) {
+          ambientAdvanceHandlerRef.current = null
+        }
+      }
+    },
+    [],
+  )
 
   // Keep playbackRate synced on the HTMLAudioElement
   useEffect(() => {
@@ -409,6 +422,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       ambientActive,
       enterAmbient,
       dismissAmbient,
+      registerAmbientAdvance,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -435,6 +449,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
       ambientActive,
       enterAmbient,
       dismissAmbient,
+      registerAmbientAdvance,
       startPassage,
       requestAutoplayForPassage,
       consumePendingAutoplay,
@@ -492,9 +507,12 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
           }}
           onEnded={() => {
             setIsLoading(false)
+            const isBibleReaderMode = Boolean(passageKey?.startsWith('bible:'))
+
             if (activeTrackIndex < tracks.length - 1) {
               const nextInQueue = tracks[activeTrackIndex + 1]
               if (
+                isBibleReaderMode &&
                 ambientActiveRef.current &&
                 activeTrack &&
                 nextInQueue &&
@@ -508,6 +526,14 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
             }
 
             if (ambientActiveRef.current && !ambientDismissedRef.current && activeTrack) {
+              if (!isBibleReaderMode) {
+                if (passageKey && ambientAdvanceHandlerRef.current?.(passageKey)) {
+                  return
+                }
+                setIsPlaying(false)
+                return
+              }
+
               const book = getBibleBook(activeTrack.bookId)
               if (book && activeTrack.chapterNumber < book.chapters) {
                 const nextChapter = activeTrack.chapterNumber + 1

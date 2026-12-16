@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, Pause, Play, RotateCcw } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
@@ -42,7 +42,21 @@ export function AmbientAudioOverlay() {
   const { currentTime, duration } = usePassageAudioProgress()
   const [scrubTime, setScrubTime] = useState<number | null>(null)
 
-  if (!ambientActive || !isOpen || !activeTrack) return null
+  const isVisible = ambientActive && isOpen && Boolean(activeTrack)
+
+  useEffect(() => {
+    if (!isVisible) return
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevBodyOverflow = document.body.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.overflow = prevBodyOverflow
+    }
+  }, [isVisible])
+
+  if (!isVisible || !activeTrack) return null
 
   const maxDuration = duration > 0 ? duration : 0
   const displayTime = scrubTime !== null ? scrubTime : currentTime
@@ -54,7 +68,7 @@ export function AmbientAudioOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label={`Ambient audio player for ${activeTrack.label}`}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-background/92 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-tab-enter"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-none touch-none bg-background/92 px-6 pt-safe pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-foreground backdrop-blur-xl animate-tab-enter"
     >
       <div className="flex items-center gap-2 pt-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
         <DevoLogo className="h-5 w-5 opacity-80" />
@@ -131,7 +145,7 @@ export function AmbientAudioOverlay() {
                 }}
                 onPointerUp={() => setScrubTime(null)}
                 onPointerCancel={() => setScrubTime(null)}
-                className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                className="absolute inset-0 m-0 h-full w-full cursor-pointer touch-pan-x opacity-0 disabled:cursor-not-allowed"
               />
             </div>
 
