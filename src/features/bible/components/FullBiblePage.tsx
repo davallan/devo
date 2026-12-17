@@ -382,8 +382,8 @@ export function FullBiblePage() {
     >
       <div
         className={cn(
-          'flex items-center justify-between gap-2',
-          !desktopNotesOpen && 'md:mx-auto md:max-w-2xl',
+          'flex items-center justify-between gap-2 md:mx-auto md:transition-[max-width] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+          desktopNotesOpen ? 'md:max-w-5xl' : 'md:max-w-2xl',
         )}
       >
         {prevTarget ? (
@@ -444,14 +444,8 @@ export function FullBiblePage() {
         )}
       </div>
 
-      <div
-        className={cn(
-          desktopNotesOpen
-            ? 'md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'
-            : 'md:mx-auto md:max-w-2xl',
-        )}
-      >
-        <div className={cn(!isMobile && desktopNotesOpen && 'block')}>
+      <div className="md:flex md:items-start md:justify-center">
+        <div className="min-w-0 md:w-full md:max-w-2xl md:flex-1">
           <PassageCard
             passageKey={`bible:${book.bookId}:${chapter}`}
             loadingLabel={`${book.name} ${chapter}`}
@@ -536,18 +530,29 @@ export function FullBiblePage() {
           />
         </div>
 
-        {!isMobile && desktopNotesOpen && (
-          <div className="md:sticky md:top-16 md:h-[calc(100dvh-10rem)] md:min-h-[320px]">
-            <MarginNotesPanel
-              passageKey={marginPassageKey}
-              passageTitle={`${book.name} ${chapter}`}
-              noteBody={noteBody}
-              loading={loadingMarginNote}
-              syncError={marginNoteSyncError}
-              onSave={saveMarginNote}
-              onClose={handleToggleNotes}
-              editorHandleRef={marginEditorHandleRef}
-            />
+        {!isMobile && (
+          <div
+            aria-hidden={!desktopNotesOpen}
+            inert={!desktopNotesOpen}
+            className={cn(
+              'overflow-hidden md:sticky md:top-16 md:h-[calc(100dvh-10rem)] md:min-h-[320px] md:shrink-0 md:transition-[width,margin-left,opacity,transform] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+              desktopNotesOpen
+                ? 'md:ml-5 md:w-[320px] lg:w-[360px] md:translate-x-0 md:opacity-100'
+                : 'pointer-events-none md:ml-0 md:w-0 md:translate-x-4 md:opacity-0',
+            )}
+          >
+            <div className="h-full md:w-[320px] lg:w-[360px]">
+              <MarginNotesPanel
+                passageKey={marginPassageKey}
+                passageTitle={`${book.name} ${chapter}`}
+                noteBody={noteBody}
+                loading={loadingMarginNote}
+                syncError={marginNoteSyncError}
+                onSave={saveMarginNote}
+                onClose={handleToggleNotes}
+                editorHandleRef={marginEditorHandleRef}
+              />
+            </div>
           </div>
         )}
       </div>

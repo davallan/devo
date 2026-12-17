@@ -101,12 +101,12 @@ function clampGoalMinutes(val: unknown): number {
 }
 
 function loadLocalTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'light'
+  if (typeof window === 'undefined') return 'system'
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'
   } catch {
-    return 'light'
+    return 'system'
   }
 }
 
@@ -295,7 +295,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   // Reset in-memory state on sign-out so the next user never inherits prior-account values
   useEffect(() => {
     const handleSignedOut = () => {
-      setThemeState('light')
+      setThemeState('system')
       setReadingSettingsState(DEFAULT_READING_SETTINGS)
       setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
       setOnboardingCompletedState(false)
@@ -353,8 +353,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             return
           }
 
-          setThemeState('light')
-          saveLocalTheme('light')
+          setThemeState('system')
+          saveLocalTheme('system')
           setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
           saveLocalGoalMinutes(DEFAULT_TIMER_GOAL_MINUTES)
           setReadingSettingsState(DEFAULT_READING_SETTINGS)
@@ -368,7 +368,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           void setDoc(
             prefRef,
             {
-              theme: 'light',
+              theme: 'system',
               timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
               readingSettings: DEFAULT_READING_SETTINGS,
               onboardingCompleted: false,
@@ -394,7 +394,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         const nextTheme: ThemeMode =
           data.theme === 'light' || data.theme === 'dark' || data.theme === 'system'
             ? data.theme
-            : 'light'
+            : 'system'
         setThemeState(nextTheme)
         saveLocalTheme(nextTheme)
 

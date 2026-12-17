@@ -21,11 +21,9 @@ export function PassageSelector({
   const gridColsClass =
     passages.length <= 1
       ? 'sm:grid-cols-1'
-      : passages.length === 2
+      : passages.length === 2 || passages.length === 4
         ? 'sm:grid-cols-2'
-        : passages.length === 4
-          ? 'sm:grid-cols-2 md:grid-cols-4'
-          : 'sm:grid-cols-3'
+        : 'sm:grid-cols-3'
 
   return (
     <div className={cn('grid grid-cols-1 gap-2', gridColsClass)}>

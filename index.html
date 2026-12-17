@@ -19,13 +19,28 @@
       ;(function () {
         try {
           var bgMap = {
-            parchment: { light: '#FAF8F5', dark: '#121110' },
-            sepia: { light: '#F4ECD8', dark: '#1A1612' },
-            sage: { light: '#F4F7F4', dark: '#101512' },
-            slate: { light: '#F5F7FA', dark: '#0F141C' },
-            midnight: { light: '#000000', dark: '#000000' },
+            parchment: {
+              light: { bg: '#FAF8F5', primary: '#7C5338', muted: '#78716C' },
+              dark: { bg: '#121110', primary: '#D4A373', muted: '#A8A29E' },
+            },
+            sepia: {
+              light: { bg: '#F4ECD8', primary: '#6B4423', muted: '#736250' },
+              dark: { bg: '#1A1612', primary: '#E09F67', muted: '#A89A88' },
+            },
+            sage: {
+              light: { bg: '#F4F7F4', primary: '#3B6248', muted: '#627368' },
+              dark: { bg: '#101512', primary: '#7FB693', muted: '#94A69A' },
+            },
+            slate: {
+              light: { bg: '#F5F7FA', primary: '#36537A', muted: '#64748B' },
+              dark: { bg: '#0F141C', primary: '#9BB5E0', muted: '#94A3B8' },
+            },
+            midnight: {
+              light: { bg: '#000000', primary: '#9BB5E0', muted: '#94A3B8' },
+              dark: { bg: '#000000', primary: '#9BB5E0', muted: '#94A3B8' },
+            },
           }
-          var theme = localStorage.getItem('devo:theme') || 'light'
+          var theme = localStorage.getItem('devo:theme') || 'system'
           var rawSettings = localStorage.getItem('devo:reading_settings')
           var colorTheme = 'parchment'
           if (rawSettings) {
@@ -38,17 +53,47 @@
             theme === 'dark' ||
             (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
           var effectiveDark = isDark || colorTheme === 'midnight'
-          var hex = bgMap[colorTheme][effectiveDark ? 'dark' : 'light']
+          var palette = bgMap[colorTheme][effectiveDark ? 'dark' : 'light']
           var root = document.documentElement
           if (colorTheme !== 'parchment') root.dataset.colorTheme = colorTheme
           root.classList.toggle('dark', isDark)
           root.style.colorScheme = effectiveDark ? 'dark' : 'light'
-          root.style.backgroundColor = hex
+          root.style.backgroundColor = palette.bg
+          root.style.setProperty('--splash-bg', palette.bg)
+          root.style.setProperty('--splash-primary', palette.primary)
+          root.style.setProperty('--splash-muted', palette.muted)
+          if (sessionStorage.getItem('devo:app_refreshing') === '1') {
+            root.dataset.appRefreshing = '1'
+          }
           var metaTheme = document.querySelector('meta[name="theme-color"]')
-          if (metaTheme) metaTheme.setAttribute('content', hex)
+          if (metaTheme) metaTheme.setAttribute('content', palette.bg)
         } catch (e) {}
       })()
     </script>
+    <style>
+      #devo-static-splash {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: 1.5rem;
+        background-color: var(--splash-bg, #FAF8F5);
+        color: var(--splash-primary, #7C5338);
+      }
+      #devo-static-splash p {
+        display: none;
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--splash-muted, #78716C);
+      }
+      html[data-app-refreshing="1"] #devo-static-splash p {
+        display: block;
+      }
+    </style>
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -60,7 +105,18 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="devo-static-splash" aria-label="Loading Devo">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="56" height="56" fill="none" aria-hidden="true">
+          <path
+            fill="currentColor"
+            fill-rule="evenodd"
+            d="M 36.98,50.79 C 39.54,50.22 44.50,48.62 48.79,43.97 C 57.19,34.86 56.79,20.71 47.86,12.07 C 38.77,3.28 24.27,3.55 15.51,12.69 C 6.78,21.79 7.07,36.23 16.18,44.97 C 19.22,47.89 22.26,49.20 23.58,49.73 C 24.08,49.94 24.27,50.37 24.30,50.44 C 24.37,50.60 24.41,50.77 24.41,50.94 C 24.41,51.02 24.42,51.49 24.03,51.89 C 23.66,52.28 23.20,52.29 23.12,52.29 C 22.79,52.29 22.79,52.27 22.49,52.15 C 12.09,47.97 5.36,37.29 6.66,25.65 C 8.17,12.06 20.32,1.85 34.29,3.10 C 48.12,4.34 58.63,16.59 57.38,30.74 C 56.36,42.44 47.42,51.89 35.94,53.68 C 35.79,53.70 35.79,53.71 35.64,53.71 C 35.55,53.71 35.03,53.70 34.64,53.23 C 34.60,53.17 34.34,52.86 34.34,52.39 C 34.29,44.26 34.26,36.12 34.23,27.99 C 34.23,27.31 34.69,26.97 34.77,26.91 C 34.94,26.79 35.11,26.73 35.14,26.72 C 35.29,26.68 35.33,26.68 35.34,26.68 C 39.37,26.64 39.36,26.69 43.39,26.66 L 43.39,22.31 C 40.70,22.29 38.01,22.32 35.32,22.29 C 35.25,22.29 35.17,22.26 35.10,22.23 C 35.06,22.22 34.88,22.15 34.70,22.00 C 34.63,21.95 34.23,21.61 34.23,20.99 C 34.22,18.67 34.23,16.36 34.23,14.05 L 29.25,14.05 C 29.22,16.44 29.25,18.83 29.23,21.22 C 29.23,21.30 29.19,21.37 29.17,21.44 C 29.14,21.53 28.95,22.02 28.37,22.23 C 28.30,22.26 28.23,22.29 28.15,22.29 C 25.63,22.32 23.11,22.29 20.60,22.31 L 20.60,26.66 C 23.11,26.68 25.63,26.65 28.15,26.68 C 28.23,26.68 28.30,26.71 28.37,26.74 C 28.46,26.77 28.95,26.95 29.16,27.52 C 29.24,27.74 29.25,27.94 29.25,27.97 C 29.50,58.90 29.64,58.94 29.40,59.52 C 29.34,59.68 29.26,59.85 29.12,59.95 C 28.84,60.14 28.47,60.16 28.19,60.34 L 28.19,60.89 C 27.92,60.64 27.52,60.59 27.25,60.34 C 27.09,60.20 27.02,59.96 26.96,59.75 C 26.89,59.52 26.85,59.28 26.85,59.03 C 26.74,49.12 26.72,39.22 26.61,29.31 C 24.16,29.30 21.72,29.32 19.27,29.31 C 18.79,29.31 18.48,29.05 18.42,29.00 C 18.35,28.94 17.95,28.60 17.95,27.98 C 17.94,25.65 17.94,23.32 17.95,20.99 C 17.95,20.37 18.35,20.03 18.42,19.97 C 18.60,19.82 18.78,19.76 18.82,19.74 C 18.89,19.72 18.96,19.68 19.04,19.68 C 21.56,19.66 24.08,19.69 26.60,19.66 C 26.60,17.35 26.59,15.04 26.60,12.72 C 26.60,12.24 26.86,11.92 26.91,11.87 C 26.96,11.80 27.30,11.40 27.92,11.40 C 30.46,11.39 33.01,11.40 35.55,11.40 C 36.17,11.40 36.51,11.80 36.57,11.87 C 36.59,11.90 36.72,12.05 36.80,12.27 C 36.82,12.34 36.86,12.41 36.86,12.49 C 36.88,14.88 36.85,17.27 36.88,19.66 C 39.57,19.69 42.25,19.66 44.94,19.68 C 45.02,19.68 45.09,19.72 45.16,19.74 C 45.38,19.82 45.53,19.95 45.56,19.97 C 45.63,20.03 46.03,20.37 46.04,20.99 C 46.04,23.32 46.04,25.65 46.04,27.98 C 46.03,28.60 45.63,28.94 45.56,29.00 C 45.53,29.02 45.38,29.15 45.16,29.23 C 45.09,29.26 45.02,29.29 44.94,29.29 C 42.26,29.32 39.57,29.28 36.88,29.31 L 36.98,50.79 Z"
+          />
+        </svg>
+        <p>Updating Devo…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

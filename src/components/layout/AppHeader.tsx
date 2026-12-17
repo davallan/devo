@@ -6,8 +6,10 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
+  HeartHandshake,
   Loader2,
   Menu,
+  NotebookPen,
   RefreshCw,
   Settings,
 } from 'lucide-react'
@@ -25,21 +27,21 @@ const PROGRESS_RINGS = [
   {
     id: 'read',
     label: 'Read',
-    ringLabel: 'Left',
+    icon: BookOpen,
     d: 'M 13 10.46 A 4 4 0 0 1 11 11 L 5 11 A 4 4 0 0 1 5 3 L 11 3 A 4 4 0 0 1 13 10.46',
     maskId: 'chain-mask-read',
   },
   {
     id: 'reflect',
     label: 'Reflect',
-    ringLabel: 'Middle',
+    icon: NotebookPen,
     d: 'M 13 3.54 A 4 4 0 0 1 15 3 L 21 3 A 4 4 0 0 1 21 11 L 15 11 A 4 4 0 0 1 13 3.54',
     maskId: 'chain-mask-reflect',
   },
   {
     id: 'pray',
     label: 'Pray',
-    ringLabel: 'Right',
+    icon: HeartHandshake,
     d: 'M 23 3.54 A 4 4 0 0 1 25 3 L 31 3 A 4 4 0 0 1 31 11 L 25 11 A 4 4 0 0 1 23 3.54',
     maskId: 'chain-mask-pray',
   },
@@ -69,38 +71,69 @@ function ProgressSummaryContent({
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="font-serif text-sm font-semibold">Today’s Practice</span>
-        <span className="text-xs text-muted-foreground">{completedCount}/3 complete</span>
+        <span className="font-serif text-base font-semibold tracking-tight">Today’s Practice</span>
+        <span
+          className={cn(
+            'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums',
+            completedCount > 0
+              ? 'bg-primary/15 text-primary'
+              : 'bg-muted text-muted-foreground',
+          )}
+        >
+          {completedCount}/3 complete
+        </span>
       </div>
 
-      <div className="space-y-2.5">
-        {PROGRESS_RINGS.map(({ id, label, ringLabel }) => {
+      <div className="space-y-2">
+        {PROGRESS_RINGS.map(({ id, label, icon: Icon }) => {
           const seconds = Math.min(timers[id], goalSeconds)
           const pct =
             goalSeconds > 0 ? Math.min(100, Math.round((timers[id] / goalSeconds) * 100)) : 0
           const isDone = timers[id] >= goalSeconds
           const isCurrent = isTimerActive && activeTimerTab === id
           return (
-            <div key={id} className="space-y-1">
+            <div
+              key={id}
+              className={cn(
+                'space-y-2 rounded-xl border px-3 py-2.5 transition-colors',
+                isDone || isCurrent
+                  ? 'border-primary/25 bg-primary/[0.06]'
+                  : 'border-border/60 bg-background/50',
+              )}
+            >
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span>{label}</span>
-                  <span className="text-[11px] font-normal text-muted-foreground">
-                    · {ringLabel}
+                <span className="flex items-center gap-2 font-medium">
+                  <span
+                    className={cn(
+                      'flex h-6 w-6 shrink-0 items-center justify-center rounded-md',
+                      isDone || isCurrent
+                        ? 'bg-primary/15 text-primary'
+                        : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
+                  <span>{label}</span>
+                  {isCurrent && !isDone && (
+                    <span
+                      aria-label="Active"
+                      className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse"
+                    />
+                  )}
                   {isDone && (
                     <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-label="Goal met" />
                   )}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  {formatTimer(seconds)} / {formatTimer(goalSeconds)}
+                  {formatTimer(seconds)} <span className="opacity-50">/</span>{' '}
+                  {formatTimer(goalSeconds)}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted/90">
                 <div
                   className={cn(
                     'h-full rounded-full transition-[width] duration-500',
-                    isDone || isCurrent ? 'bg-primary' : 'bg-primary/70',
+                    isDone || isCurrent ? 'bg-primary' : 'bg-primary/65',
                   )}
                   style={{ width: `${pct}%` }}
                 />
@@ -110,9 +143,9 @@ function ProgressSummaryContent({
         })}
       </div>
 
-      <div className="mt-3 border-t pt-2.5 text-[11px] text-muted-foreground">
-        Tracks active time on each tab.
-      </div>
+      <p className="mt-3 text-center text-[11px] text-muted-foreground">
+        Tracks active time on each tab
+      </p>
     </>
   )
 }
@@ -346,7 +379,7 @@ export function AppHeader() {
                 aria-label="Daily practice progress"
                 aria-hidden={!isProgressOpen}
                 className={cn(
-                  'absolute right-0 top-full z-40 mt-2 hidden w-64 origin-top-right rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-out sm:block',
+                  'absolute right-0 top-full z-40 mt-2 hidden w-72 origin-top-right rounded-2xl border border-border/80 bg-popover/95 p-4 text-popover-foreground shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-[opacity,transform] duration-150 ease-out dark:ring-white/10 sm:block',
                   isProgressOpen
                     ? 'translate-y-0 scale-100 opacity-100'
                     : 'pointer-events-none -translate-y-1 scale-95 opacity-0',

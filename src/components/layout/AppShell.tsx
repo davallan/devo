@@ -3,11 +3,13 @@ import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
+import { AppRefreshSplash } from '@/components/shared/AppRefreshSplash'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PullToUpdate } from '@/components/shared/PullToUpdate'
 import { usePreferences } from '@/contexts/preferences-context'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
+import { clearAppRefreshingFlag, isAppRefreshingFlag } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 export function AppShell() {
@@ -41,8 +43,14 @@ export function AppShell() {
     }
   }, [preferencesLoaded, needsOnboardingRedirect, isFormRoute, isOnboardingRoute, href])
 
+  useEffect(() => {
+    if (preferencesLoaded && !needsOnboardingRedirect) {
+      clearAppRefreshingFlag()
+    }
+  }, [preferencesLoaded, needsOnboardingRedirect])
+
   if (!preferencesLoaded || needsOnboardingRedirect) {
-    return <LoadingSpinner fullScreen />
+    return isAppRefreshingFlag() ? <AppRefreshSplash /> : <LoadingSpinner fullScreen />
   }
 
   return (
