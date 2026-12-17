@@ -29,9 +29,6 @@ const EMPTY_STUDY_DATA: BibleStudyData = {
   crossRefs: [],
   loadingCrossRefs: false,
   crossRefsError: false,
-  entities: null,
-  loadingEntities: false,
-  entitiesError: false,
 }
 
 interface MarginNotesPanelProps {

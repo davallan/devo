@@ -32,10 +32,7 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
-import {
-  useChapterCrossReferencesQuery,
-  useChapterStudyEntitiesQuery,
-} from '@/features/bible/hooks/useBibleStudyData'
+import { useChapterCrossReferencesQuery } from '@/features/bible/hooks/useBibleStudyData'
 import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
@@ -353,12 +350,6 @@ export function FullBiblePage() {
     isError: crossRefsError,
   } = useChapterCrossReferencesQuery(book.bookId, chapter, isStudyTabActive)
 
-  const {
-    data: entities = null,
-    isLoading: loadingEntities,
-    isError: entitiesError,
-  } = useChapterStudyEntitiesQuery(book.bookId, chapter, isStudyTabActive)
-
   const studyData: BibleStudyData = {
     footnotes: chapterFootnotes,
     loadingChapter,
@@ -366,9 +357,6 @@ export function FullBiblePage() {
     crossRefs,
     loadingCrossRefs,
     crossRefsError,
-    entities,
-    loadingEntities,
-    entitiesError,
   }
   const effectiveReadingSettings =
     isStudyTabActive && !readingSettings.showVerseNumbers
