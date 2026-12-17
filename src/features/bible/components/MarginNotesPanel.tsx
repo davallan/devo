@@ -6,7 +6,10 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  SegmentedControl,
+  type SegmentedControlOption,
+} from '@/components/ui/segmented-control'
 import {
   type BibleStudyData,
   BibleStudyPanel,
@@ -21,6 +24,11 @@ export interface MarginNotesEditorHandle {
 }
 
 export type MarginNotesTab = 'notes' | 'study'
+
+const MARGIN_NOTES_TAB_OPTIONS: ReadonlyArray<SegmentedControlOption<MarginNotesTab>> = [
+  { value: 'notes', label: 'Notes', icon: Feather },
+  { value: 'study', label: 'Study', icon: BookOpen },
+]
 
 const EMPTY_STUDY_DATA: BibleStudyData = {
   footnotes: [],
@@ -262,33 +270,24 @@ function MarginNotesEditor({
           </div>
         </div>
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => {
-            if (value === 'notes' || value === 'study') {
-              hapticTap()
-              selectTab(value)
-            }
-          }}
-          className="flex min-h-0 flex-1 flex-col"
-        >
+        <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b px-4 py-2 md:px-5">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="notes">
-                <Feather className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Notes</span>
-              </TabsTrigger>
-              <TabsTrigger value="study">
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Study</span>
-              </TabsTrigger>
-            </TabsList>
+            <SegmentedControl
+              ariaLabel="Margin notes sections"
+              options={MARGIN_NOTES_TAB_OPTIONS}
+              value={activeTab}
+              onChange={selectTab}
+            />
           </div>
 
-          <TabsContent
-            value="notes"
-            forceMount
-            className="mt-0 min-h-0 flex-1 flex-col data-[state=active]:flex data-[state=inactive]:hidden"
+          <div
+            role="tabpanel"
+            aria-label="Notes"
+            hidden={activeTab !== 'notes'}
+            className={cn(
+              'min-h-0 flex-1 flex-col',
+              activeTab === 'notes' ? 'flex' : 'hidden',
+            )}
           >
             {loading ? (
               <div className="flex min-h-0 flex-1 items-center justify-center">
@@ -304,19 +303,22 @@ function MarginNotesEditor({
                 className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
               />
             )}
-          </TabsContent>
+          </div>
 
-          <TabsContent
-            value="study"
-            className="mt-0 min-h-0 flex-1 flex-col overflow-hidden data-[state=active]:flex"
-          >
-            <BibleStudyPanel
-              passageTitle={passageTitle}
-              studyData={studyData}
-              onNavigateToReference={onNavigateToReference}
-            />
-          </TabsContent>
-        </Tabs>
+          {activeTab === 'study' && (
+            <div
+              role="tabpanel"
+              aria-label="Study"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              <BibleStudyPanel
+                passageTitle={passageTitle}
+                studyData={studyData}
+                onNavigateToReference={onNavigateToReference}
+              />
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

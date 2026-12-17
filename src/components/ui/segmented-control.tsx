@@ -192,7 +192,7 @@ export function SegmentedControl<T extends string | number>({
                 | null
               tabEl?.focus()
             }}
-            className={cn(itemClassName, 'cursor-pointer')}
+            className={cn(itemClassName, 'cursor-pointer touch-manipulation')}
           >
             {content}
           </button>

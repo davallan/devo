@@ -16,6 +16,27 @@ import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const DEFAULT_REFS_PER_VERSE = 4
+const FOOTNOTES_OPEN_KEY = 'devo:study_footnotes_open'
+const CROSS_REFS_OPEN_KEY = 'devo:study_cross_refs_open'
+
+function readStoredOpenState(storageKey: string, defaultOpen: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(storageKey)
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+    return defaultOpen
+  } catch {
+    return defaultOpen
+  }
+}
+
+function writeStoredOpenState(storageKey: string, open: boolean): void {
+  try {
+    window.localStorage.setItem(storageKey, String(open))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const SHORT_BOOK_NAMES: Record<string, string> = {
   GEN: 'Gen',
@@ -195,12 +216,32 @@ export function BibleStudyPanel({
     onClearVerseSelection,
   } = studyData
   const listRef = useRef<HTMLUListElement | null>(null)
-  const [footnotesOpen, setFootnotesOpen] = useState(true)
-  const [crossRefsOpen, setCrossRefsOpen] = useState(true)
+  const [footnotesOpen, setFootnotesOpen] = useState(() =>
+    readStoredOpenState(FOOTNOTES_OPEN_KEY, true),
+  )
+  const [crossRefsOpen, setCrossRefsOpen] = useState(() =>
+    readStoredOpenState(CROSS_REFS_OPEN_KEY, false),
+  )
   const [prevHighlightedId, setPrevHighlightedId] = useState<number | null>(
     highlightedFootnoteId,
   )
   const [expandedVerses, setExpandedVerses] = useState<Record<number, boolean>>({})
+
+  const toggleFootnotesOpen = () => {
+    setFootnotesOpen((prev) => {
+      const next = !prev
+      writeStoredOpenState(FOOTNOTES_OPEN_KEY, next)
+      return next
+    })
+  }
+
+  const toggleCrossRefsOpen = () => {
+    setCrossRefsOpen((prev) => {
+      const next = !prev
+      writeStoredOpenState(CROSS_REFS_OPEN_KEY, next)
+      return next
+    })
+  }
 
   if (highlightedFootnoteId !== prevHighlightedId) {
     setPrevHighlightedId(highlightedFootnoteId)
@@ -280,7 +321,7 @@ export function BibleStudyPanel({
         title="Footnotes"
         count={visibleFootnotes.length}
         open={footnotesOpen}
-        onToggle={() => setFootnotesOpen((prev) => !prev)}
+        onToggle={toggleFootnotesOpen}
       >
         {loadingChapter && footnotes.length === 0 ? (
           <LoadingSpinner label="Loading footnotes…" className="py-6" />
@@ -345,7 +386,7 @@ export function BibleStudyPanel({
         title="Cross References"
         count={totalCrossRefs}
         open={crossRefsOpen}
-        onToggle={() => setCrossRefsOpen((prev) => !prev)}
+        onToggle={toggleCrossRefsOpen}
         className="border-t pt-2.5"
       >
         {loadingCrossRefs ? (
