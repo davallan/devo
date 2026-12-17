@@ -34,10 +34,10 @@ export function OnboardingReadyPage() {
 
       <figure className="mx-auto max-w-md space-y-3 py-2 text-center">
         <blockquote className="font-reading text-xl leading-relaxed text-foreground sm:text-2xl">
-          &ldquo;But his delight is in the Law of the LORD, and on His law he meditates day and
-          night.&rdquo;
+          &ldquo;The grass withers and the flowers fall, but the word of our God stands
+          forever.&rdquo;
         </blockquote>
-        <figcaption className="text-sm font-medium text-primary">— Psalms 1:2</figcaption>
+        <figcaption className="text-sm font-medium text-primary">— Isaiah 40:8</figcaption>
       </figure>
 
       <div className="flex justify-center">
