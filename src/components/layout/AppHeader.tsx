@@ -164,7 +164,7 @@ export function AppHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
   const updateStatus = useAppUpdateStatus()
-  const updatingApp = updateStatus === 'checking'
+  const updatingApp = updateStatus === 'checking' || updateStatus === 'update-ready'
   const isProgressOpen = progressOpen && !isBible
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -493,7 +493,13 @@ export function AppHeader() {
                   ) : (
                     <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
                   )}
-                  <span>{updatingApp ? 'Checking…' : 'Refresh'}</span>
+                  <span>
+                    {updateStatus === 'update-ready'
+                      ? 'Updating…'
+                      : updatingApp
+                        ? 'Checking…'
+                        : 'Refresh'}
+                  </span>
                 </button>
               </div>
             )}

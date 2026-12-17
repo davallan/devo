@@ -2,9 +2,28 @@ import { queryClient } from '@/lib/queryClient'
 
 export type AppUpdateStatus = 'idle' | 'checking' | 'up-to-date' | 'update-ready' | 'error'
 
+const MIN_STATUS_DISPLAY_MS = 2000
 const AUTO_DISMISS_MS = 2200
 const ERROR_DISMISS_MS = 2600
+const UPDATE_RELOAD_DELAY_MS = 2000
 const INSTALL_TIMEOUT_MS = 15_000
+
+function wait(ms: number): Promise<void> {
+  if (ms <= 0 || typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms)
+  })
+}
+
+async function ensureMinimumElapsed(
+  startedAt: number,
+  minMs = MIN_STATUS_DISPLAY_MS,
+): Promise<void> {
+  const remaining = minMs - (Date.now() - startedAt)
+  if (remaining > 0) {
+    await wait(remaining)
+  }
+}
 
 let currentStatus: AppUpdateStatus = 'idle'
 let activeCheckPromise: Promise<AppUpdateStatus> | null = null
@@ -92,6 +111,7 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
   if (activeCheckPromise) return activeCheckPromise
 
   activeCheckPromise = (async (): Promise<AppUpdateStatus> => {
+    const checkingStartedAt = Date.now()
     emitStatus('checking')
 
     // Refresh cached data in the background regardless of whether a new app bundle exists
@@ -100,6 +120,7 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
     try {
       if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
         await invalidatePromise
+        await ensureMinimumElapsed(checkingStartedAt)
         emitStatus('up-to-date')
         scheduleAutoDismiss('up-to-date', AUTO_DISMISS_MS)
         return 'up-to-date'
@@ -108,6 +129,7 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
       const reg = await navigator.serviceWorker.getRegistration()
       if (!reg) {
         await invalidatePromise
+        await ensureMinimumElapsed(checkingStartedAt)
         emitStatus('up-to-date')
         scheduleAutoDismiss('up-to-date', AUTO_DISMISS_MS)
         return 'up-to-date'
@@ -128,6 +150,7 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
       reg.addEventListener('updatefound', onUpdateFound)
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
 
+      let updateReady = false
       try {
         await Promise.all([reg.update(), invalidatePromise])
         const candidateWorker = foundWorker ?? reg.installing ?? reg.waiting
@@ -135,16 +158,26 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
         if (candidateWorker) {
           const activated = await waitForWorkerActivation(candidateWorker)
           if (activated || controllerChanged) {
-            emitStatus('update-ready')
-            return 'update-ready'
+            if (candidateWorker.state === 'installed') {
+              candidateWorker.postMessage({ type: 'SKIP_WAITING' })
+            }
+            updateReady = true
           }
         } else if (controllerChanged) {
-          emitStatus('update-ready')
-          return 'update-ready'
+          updateReady = true
         }
       } finally {
         reg.removeEventListener('updatefound', onUpdateFound)
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
+      }
+
+      await ensureMinimumElapsed(checkingStartedAt)
+
+      if (updateReady) {
+        emitStatus('update-ready')
+        await wait(UPDATE_RELOAD_DELAY_MS)
+        reloadToApplyUpdate()
+        return 'update-ready'
       }
 
       emitStatus('up-to-date')
@@ -152,6 +185,7 @@ export function checkForAppUpdate(): Promise<AppUpdateStatus> {
       return 'up-to-date'
     } catch (err) {
       console.error('Failed to check for app updates:', err)
+      await ensureMinimumElapsed(checkingStartedAt)
       emitStatus('error')
       scheduleAutoDismiss('error', ERROR_DISMISS_MS)
       return 'error'

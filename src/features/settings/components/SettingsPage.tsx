@@ -12,7 +12,7 @@ import { DailyPracticeSection } from '@/features/settings/components/DailyPracti
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { hapticTap } from '@/lib/haptics'
-import { checkForAppUpdate, reloadToApplyUpdate } from '@/lib/pwaUpdate'
+import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 export function SettingsPage() {
@@ -20,7 +20,7 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
   const updateStatus = useAppUpdateStatus()
-  const refreshingPwa = updateStatus === 'checking'
+  const refreshingPwa = updateStatus === 'checking' || updateStatus === 'update-ready'
   const [funOpen, setFunOpen] = useState(false)
 
   const handleBack = () => {
@@ -33,10 +33,7 @@ export function SettingsPage() {
 
   const handleCheckForUpdates = () => {
     hapticTap()
-    if (updateStatus === 'update-ready') {
-      reloadToApplyUpdate()
-      return
-    }
+    if (refreshingPwa) return
     void checkForAppUpdate()
   }
 
@@ -96,10 +93,10 @@ export function SettingsPage() {
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            {refreshingPwa
+            {updateStatus === 'checking'
               ? 'Checking…'
               : updateStatus === 'update-ready'
-                ? 'Reload to Apply Update'
+                ? 'Updating…'
                 : 'Check for Updates'}
           </Button>
           {updateStatus === 'up-to-date' && (

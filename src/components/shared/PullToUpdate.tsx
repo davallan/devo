@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, Loader2, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, Check, Loader2, RefreshCw } from 'lucide-react'
 import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import {
-  checkForAppUpdate,
-  dismissAppUpdateStatus,
-  reloadToApplyUpdate,
-} from '@/lib/pwaUpdate'
+import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { isBodyScrollLocked } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
@@ -63,9 +59,9 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     crossedThreshold: boolean
     pullDistance: number
   } | null>(null)
-  const isCheckingRef = useRef(updateStatus === 'checking')
+  const isBusyRef = useRef(updateStatus === 'checking' || updateStatus === 'update-ready')
   useEffect(() => {
-    isCheckingRef.current = updateStatus === 'checking'
+    isBusyRef.current = updateStatus === 'checking' || updateStatus === 'update-ready'
   }, [updateStatus])
 
   useEffect(() => {
@@ -76,7 +72,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     }
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (isCheckingRef.current || e.touches.length !== 1) {
+      if (isBusyRef.current || e.touches.length !== 1) {
         stateRef.current = null
         return
       }
@@ -96,7 +92,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
 
     const handleTouchMove = (e: TouchEvent) => {
       const state = stateRef.current
-      if (!state || state.lock === 'ignore' || isCheckingRef.current || e.touches.length !== 1) {
+      if (!state || state.lock === 'ignore' || isBusyRef.current || e.touches.length !== 1) {
         return
       }
       if (window.scrollY > 0) {
@@ -147,7 +143,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     const handleTouchEnd = () => {
       const state = stateRef.current
       stateRef.current = null
-      if (!state || state.lock !== 'pull' || isCheckingRef.current) {
+      if (!state || state.lock !== 'pull' || isBusyRef.current) {
         setPullDistance(0)
         return
       }
@@ -187,7 +183,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[calc(0.5rem+env(safe-area-inset-top,0px))] z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-50 flex justify-center px-4"
     >
       <div
         style={{
@@ -195,56 +191,35 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
           opacity: isPulling ? Math.min(1, progress * 1.15) : 1,
         }}
         className={cn(
-          'pointer-events-auto inline-flex items-center gap-2 rounded-full border bg-popover/95 px-3.5 py-1.5 text-xs font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150',
+          'pointer-events-auto inline-flex items-center gap-2.5 rounded-full border bg-popover/95 px-5 py-2.5 text-sm font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150',
           (isReadyToTrigger || updateStatus === 'update-ready') && 'border-primary/40',
         )}
       >
         {updateStatus === 'checking' ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
             <span>Checking for updates…</span>
           </>
         ) : updateStatus === 'update-ready' ? (
           <>
-            <RefreshCw className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>Update ready</span>
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap()
-                reloadToApplyUpdate()
-              }}
-              className="ml-0.5 cursor-pointer rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              Reload
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap()
-                dismissAppUpdateStatus()
-              }}
-              aria-label="Dismiss update notification"
-              className="-mr-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <X className="h-3 w-3" />
-            </button>
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+            <span>Updating app…</span>
           </>
         ) : updateStatus === 'up-to-date' ? (
           <>
-            <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <span>Up to date</span>
           </>
         ) : updateStatus === 'error' ? (
           <>
-            <AlertCircle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
             <span>Could not check for updates</span>
           </>
         ) : (
           <>
             <RefreshCw
               className={cn(
-                'h-3.5 w-3.5 transition-colors',
+                'h-4 w-4 shrink-0 transition-colors',
                 isReadyToTrigger ? 'text-primary' : 'text-muted-foreground',
               )}
               style={{ transform: `rotate(${Math.round(progress * 180)}deg)` }}
