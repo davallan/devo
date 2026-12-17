@@ -291,7 +291,7 @@ export function BibleStudyPanel({
               : `No footnotes in ${passageTitle}.`}
           </p>
         ) : (
-          <ul ref={listRef} className="divide-y divide-border/50">
+          <ul ref={listRef} className="divide-y divide-border/40">
             {visibleFootnotes.map((fn) => {
               const marker = markers.get(fn.noteId)
               const segments = parseFootnoteSegments(fn.text)
@@ -302,34 +302,38 @@ export function BibleStudyPanel({
                   key={fn.noteId}
                   data-footnote-id={fn.noteId}
                   className={cn(
-                    'py-1.5 text-xs leading-snug text-foreground/90 transition-colors',
-                    isHighlighted && '-mx-1.5 rounded bg-primary/10 px-1.5',
+                    'flex items-baseline gap-2.5 py-2.5 text-[13px] leading-relaxed text-foreground/90 transition-colors',
+                    isHighlighted && '-mx-2 rounded-md bg-primary/10 px-2',
                   )}
                 >
-                  <span className="mr-1.5 inline-flex items-baseline gap-1 font-sans text-[11px] font-semibold text-primary tabular-nums">
-                    {marker && <span>{marker}</span>}
-                    <span className="text-muted-foreground">
+                  <span className="flex w-11 shrink-0 items-baseline gap-1 font-sans text-xs tabular-nums">
+                    {marker && (
+                      <span className="font-semibold text-primary">{marker}</span>
+                    )}
+                    <span className="font-medium text-muted-foreground">
                       {fn.reference ? `v.${fn.reference.verse}` : 'Note'}
                     </span>
                   </span>
-                  {segments.map((seg, idx) =>
-                    seg.kind === 'ref' ? (
-                      <Link
-                        key={idx}
-                        to="/bible"
-                        search={{ book: seg.bookId, chapter: seg.chapter }}
-                        onClick={() => {
-                          hapticTap()
-                          onNavigateToReference?.()
-                        }}
-                        className="font-medium text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:decoration-primary"
-                      >
-                        {seg.text}
-                      </Link>
-                    ) : (
-                      <span key={idx}>{seg.text}</span>
-                    ),
-                  )}
+                  <div className="min-w-0 flex-1">
+                    {segments.map((seg, idx) =>
+                      seg.kind === 'ref' ? (
+                        <Link
+                          key={idx}
+                          to="/bible"
+                          search={{ book: seg.bookId, chapter: seg.chapter }}
+                          onClick={() => {
+                            hapticTap()
+                            onNavigateToReference?.()
+                          }}
+                          className="font-medium text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:decoration-primary"
+                        >
+                          {seg.text}
+                        </Link>
+                      ) : (
+                        <span key={idx}>{seg.text}</span>
+                      ),
+                    )}
+                  </div>
                 </li>
               )
             })}
@@ -358,7 +362,7 @@ export function BibleStudyPanel({
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-border/50">
+            <ul className="divide-y divide-border/40">
               {visibleCrossRefs.map((entry) => {
                 const isExpanded = Boolean(expandedVerses[entry.verse])
                 const visibleRefs = isExpanded
@@ -367,11 +371,14 @@ export function BibleStudyPanel({
                 const hiddenCount = entry.references.length - DEFAULT_REFS_PER_VERSE
 
                 return (
-                  <li key={entry.verse} className="py-1.5 text-xs leading-snug">
-                    <span className="mr-1.5 font-sans text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  <li
+                    key={entry.verse}
+                    className="flex items-baseline gap-2.5 py-2.5"
+                  >
+                    <span className="w-9 shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
                       v.{entry.verse}
                     </span>
-                    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                       {visibleRefs.map((ref, idx) => {
                         const targetBook = getBibleBook(ref.book)
                         const targetChapter = targetBook
@@ -386,7 +393,7 @@ export function BibleStudyPanel({
                               hapticTap()
                               onNavigateToReference?.()
                             }}
-                            className="font-medium text-primary underline decoration-primary/35 underline-offset-2 transition-colors hover:decoration-primary"
+                            className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
                           >
                             {formatShortReference(ref)}
                           </Link>
@@ -396,12 +403,12 @@ export function BibleStudyPanel({
                         <button
                           type="button"
                           onClick={() => toggleVerseExpanded(entry.verse)}
-                          className="cursor-pointer text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                          className="cursor-pointer touch-manipulation px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                         >
                           {isExpanded ? 'Show less' : `+${hiddenCount} more`}
                         </button>
                       )}
-                    </span>
+                    </div>
                   </li>
                 )
               })}
