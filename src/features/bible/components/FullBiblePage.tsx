@@ -329,6 +329,7 @@ export function FullBiblePage() {
     },
   })
 
+  const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
   const prevTarget = getAdjacentChapter(book.bookId, chapter, -1)
   const nextTarget = getAdjacentChapter(book.bookId, chapter, 1)
 
@@ -548,6 +549,8 @@ export function FullBiblePage() {
                 noteBody={noteBody}
                 loading={loadingMarginNote}
                 syncError={marginNoteSyncError}
+                footnotes={chapterFootnotes}
+                loadingStudy={loadingChapter}
                 onSave={saveMarginNote}
                 onClose={handleToggleNotes}
                 editorHandleRef={marginEditorHandleRef}
@@ -570,6 +573,8 @@ export function FullBiblePage() {
           noteBody={noteBody}
           loading={loadingMarginNote}
           syncError={marginNoteSyncError}
+          footnotes={chapterFootnotes}
+          loadingStudy={loadingChapter}
           onSave={saveMarginNote}
           onClose={() => setMobileNotesOpen(false)}
         />

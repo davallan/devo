@@ -1,11 +1,13 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Feather, Library, Loader2, PanelRightOpen } from 'lucide-react'
+import type { ChapterFootnote } from 'free-use-bible-api'
+import { BookOpen, Feather, Library, Loader2, PanelRightOpen } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDelayedBoolean } from '@/hooks/useDelayedBoolean'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -15,12 +17,16 @@ export interface MarginNotesEditorHandle {
   setExternalBody: (body: string) => void
 }
 
+type MarginNotesTab = 'notes' | 'study'
+
 interface MarginNotesPanelProps {
   passageKey: string
   passageTitle: string
   noteBody: string
   loading: boolean
   syncError: string | null
+  footnotes?: ChapterFootnote[]
+  loadingStudy?: boolean
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
@@ -33,10 +39,75 @@ interface MarginNotesEditorProps {
   remoteBody: string
   loading: boolean
   syncError: string | null
+  footnotes: ChapterFootnote[]
+  loadingStudy: boolean
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
   className?: string
+}
+
+function StudyFootnotesSection({
+  passageTitle,
+  footnotes,
+  loading,
+}: {
+  passageTitle: string
+  footnotes: ChapterFootnote[]
+  loading: boolean
+}) {
+  const headingId = useId()
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 md:px-5">
+      <section aria-labelledby={headingId} className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3
+            id={headingId}
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            Footnotes
+          </h3>
+          {footnotes.length > 0 && (
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              {footnotes.length}
+            </span>
+          )}
+        </div>
+
+        {loading && footnotes.length === 0 ? (
+          <LoadingSpinner label="Loading footnotes…" className="py-10" />
+        ) : footnotes.length === 0 ? (
+          <p className="rounded-lg border border-dashed px-3 py-5 text-center text-xs text-muted-foreground">
+            No footnotes in {passageTitle}.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {footnotes.map((fn) => {
+              const refLabel = fn.reference ? `v. ${fn.reference.verse}` : 'Chapter note'
+              const caller = fn.caller && fn.caller !== '+' ? fn.caller : null
+              return (
+                <li
+                  key={fn.noteId}
+                  className="rounded-lg border bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground/90"
+                >
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                    <span>{refLabel}</span>
+                    {caller && (
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px]">
+                        {caller}
+                      </span>
+                    )}
+                  </div>
+                  <p>{fn.text}</p>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
 }
 
 function MarginNotesEditor({
@@ -45,11 +116,14 @@ function MarginNotesEditor({
   remoteBody,
   loading,
   syncError,
+  footnotes,
+  loadingStudy,
   onSave,
   onClose,
   editorHandleRef,
   className,
 }: MarginNotesEditorProps) {
+  const [activeTab, setActiveTab] = useState<MarginNotesTab>('notes')
   const [draft, setDraft] = useState(remoteBody)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const showHeaderLoading = useDelayedBoolean(loading)
@@ -88,6 +162,7 @@ function MarginNotesEditor({
         draftRef.current = nextBody
         setDraft(nextBody)
         setSaveState('saved')
+        setActiveTab('notes')
       },
     }
     return () => {
@@ -179,7 +254,7 @@ function MarginNotesEditor({
                 <Loader2 className="h-3 w-3 animate-spin" />
                 {showHeaderLoading ? 'Loading' : 'Saving'}
               </span>
-            ) : saveState === 'saved' ? (
+            ) : saveState === 'saved' && activeTab === 'notes' ? (
               <span className="text-[11px] text-muted-foreground">Saved</span>
             ) : saveState === 'error' || syncError ? (
               <span role="alert" className="text-[11px] text-destructive">
@@ -221,25 +296,83 @@ function MarginNotesEditor({
           </div>
         </div>
 
-        {loading ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <LoadingSpinner label="Loading margin notes…" className="py-10" />
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === 'notes' || value === 'study') {
+              hapticTap()
+              setActiveTab(value)
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="shrink-0 border-b px-4 py-2 md:px-5">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="notes">
+                <Feather className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Notes</span>
+              </TabsTrigger>
+              <TabsTrigger value="study">
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Study</span>
+                {footnotes.length > 0 && (
+                  <span className="rounded-full bg-primary/15 px-1.5 py-0.2 text-[10px] font-semibold text-primary tabular-nums">
+                    {footnotes.length}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
           </div>
-        ) : (
-          <MarkdownEditor
-            value={draft}
-            onChange={handleChange}
-            fillHeight
-            overflowFadeClassName="from-card via-card/85"
-            placeholder={`Write margin notes for ${passageTitle}…`}
-            className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
-          />
-        )}
+
+          <TabsContent
+            value="notes"
+            forceMount
+            className="mt-0 min-h-0 flex-1 flex-col data-[state=active]:flex data-[state=inactive]:hidden"
+          >
+            {loading ? (
+              <div className="flex min-h-0 flex-1 items-center justify-center">
+                <LoadingSpinner label="Loading margin notes…" className="py-10" />
+              </div>
+            ) : (
+              <MarkdownEditor
+                value={draft}
+                onChange={handleChange}
+                fillHeight
+                overflowFadeClassName="from-card via-card/85"
+                placeholder={`Write margin notes for ${passageTitle}…`}
+                className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent
+            value="study"
+            className="mt-0 min-h-0 flex-1 flex-col overflow-hidden data-[state=active]:flex"
+          >
+            <StudyFootnotesSection
+              passageTitle={passageTitle}
+              footnotes={footnotes}
+              loading={loadingStudy}
+            />
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   )
 }
 
-export function MarginNotesPanel(props: MarginNotesPanelProps) {
-  return <MarginNotesEditor key={props.passageKey} {...props} remoteBody={props.noteBody} />
+export function MarginNotesPanel({
+  footnotes = [],
+  loadingStudy = false,
+  ...props
+}: MarginNotesPanelProps) {
+  return (
+    <MarginNotesEditor
+      key={props.passageKey}
+      {...props}
+      footnotes={footnotes}
+      loadingStudy={loadingStudy}
+      remoteBody={props.noteBody}
+    />
+  )
 }

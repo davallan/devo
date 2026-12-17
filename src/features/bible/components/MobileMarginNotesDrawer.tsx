@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import type { ChapterFootnote } from 'free-use-bible-api'
 import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
 import { cn } from '@/lib/utils'
 
@@ -14,6 +15,8 @@ interface MobileMarginNotesDrawerProps {
   noteBody: string
   loading: boolean
   syncError: string | null
+  footnotes?: ChapterFootnote[]
+  loadingStudy?: boolean
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose: () => void
 }
@@ -39,6 +42,8 @@ export function MobileMarginNotesDrawer({
   noteBody,
   loading,
   syncError,
+  footnotes,
+  loadingStudy,
   onSave,
   onClose,
 }: MobileMarginNotesDrawerProps) {
@@ -177,6 +182,8 @@ export function MobileMarginNotesDrawer({
               noteBody={noteBody}
               loading={loading}
               syncError={syncError}
+              footnotes={footnotes}
+              loadingStudy={loadingStudy}
               onSave={onSave}
               onClose={triggerAnimatedClose}
               className="mx-0 flex min-h-0 flex-1 flex-col rounded-xl border"
