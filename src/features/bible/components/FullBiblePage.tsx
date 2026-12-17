@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -350,6 +350,19 @@ export function FullBiblePage() {
     isError: crossRefsError,
   } = useChapterCrossReferencesQuery(book.bookId, chapter, isStudyTabActive)
 
+  const selectedStudyVerses = useMemo(() => {
+    if (!selectedVerse) return undefined
+    const verses = new Set<number>()
+    for (const key of selectedVerse.keys) {
+      const [keyBook, keyChapter, keyVerse] = key.split('|')
+      if (keyBook === book.name && Number(keyChapter) === chapter) {
+        const verseNum = Number.parseInt(keyVerse ?? '', 10)
+        if (Number.isFinite(verseNum)) verses.add(verseNum)
+      }
+    }
+    return verses.size > 0 ? [...verses].sort((a, b) => a - b) : undefined
+  }, [selectedVerse, book.name, chapter])
+
   const studyData: BibleStudyData = {
     footnotes: chapterFootnotes,
     loadingChapter,
@@ -357,6 +370,9 @@ export function FullBiblePage() {
     crossRefs,
     loadingCrossRefs,
     crossRefsError,
+    selectedVerses: selectedStudyVerses,
+    selectedVerseLabel: selectedVerse?.reference ?? null,
+    onClearVerseSelection: selectedStudyVerses ? clearSelection : undefined,
   }
   const effectiveReadingSettings =
     isStudyTabActive && !readingSettings.showVerseNumbers

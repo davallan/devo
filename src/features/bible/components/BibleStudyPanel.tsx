@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import type {
   ChapterFootnote,
   DatasetChapterVerseReferences,
   ScoredVerseRef,
 } from 'free-use-bible-api'
+import { ChevronDown } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { clampChapter, getBibleBook } from '@/features/bible/data/bibleBooks'
 import {
@@ -94,6 +95,9 @@ export interface BibleStudyData {
   crossRefs: DatasetChapterVerseReferences[]
   loadingCrossRefs: boolean
   crossRefsError: boolean
+  selectedVerses?: number[]
+  selectedVerseLabel?: string | null
+  onClearVerseSelection?: () => void
 }
 
 interface BibleStudyPanelProps {
@@ -102,9 +106,77 @@ interface BibleStudyPanelProps {
   onNavigateToReference?: () => void
 }
 
+interface StudyAccordionSectionProps {
+  title: string
+  count: number
+  open: boolean
+  onToggle: () => void
+  className?: string
+  children: ReactNode
+}
+
+function StudyAccordionSection({
+  title,
+  count,
+  open,
+  onToggle,
+  className,
+  children,
+}: StudyAccordionSectionProps) {
+  const headingId = useId()
+  const contentId = useId()
+
+  return (
+    <section aria-labelledby={headingId} className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => {
+          hapticTap()
+          onToggle()
+        }}
+        className="flex w-full cursor-pointer touch-manipulation items-center justify-between gap-2 py-1 text-left transition-colors hover:text-foreground"
+      >
+        <span
+          id={headingId}
+          className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+        >
+          {title}
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+          {count > 0 && <span>{count}</span>}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              'h-3.5 w-3.5 transition-transform duration-200',
+              open && 'rotate-180',
+            )}
+          />
+        </span>
+      </button>
+
+      <div
+        id={contentId}
+        aria-hidden={!open}
+        inert={!open}
+        className={cn(
+          'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+          open
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'pointer-events-none grid-rows-[0fr] opacity-0',
+        )}
+      >
+        <div className="min-h-0 overflow-hidden pt-1">{children}</div>
+      </div>
+    </section>
+  )
+}
+
 /**
- * Scrollable Study tab panel showing compact chapter footnotes and scored
- * cross-references from HelloAO (`open-cross-ref`).
+ * Scrollable Study tab panel showing compact collapsible footnotes and scored
+ * cross-references from HelloAO (`open-cross-ref`), optionally filtered to
+ * selected verses in the reader.
  */
 export function BibleStudyPanel({
   passageTitle,
@@ -118,22 +190,63 @@ export function BibleStudyPanel({
     crossRefs,
     loadingCrossRefs,
     crossRefsError,
+    selectedVerses,
+    selectedVerseLabel,
+    onClearVerseSelection,
   } = studyData
-  const footnotesHeadingId = useId()
-  const crossRefsHeadingId = useId()
   const listRef = useRef<HTMLUListElement | null>(null)
+  const [footnotesOpen, setFootnotesOpen] = useState(true)
+  const [crossRefsOpen, setCrossRefsOpen] = useState(true)
+  const [prevHighlightedId, setPrevHighlightedId] = useState<number | null>(
+    highlightedFootnoteId,
+  )
   const [expandedVerses, setExpandedVerses] = useState<Record<number, boolean>>({})
-  const markers = getFootnoteMarkerMap(footnotes)
+
+  if (highlightedFootnoteId !== prevHighlightedId) {
+    setPrevHighlightedId(highlightedFootnoteId)
+    if (highlightedFootnoteId != null && !footnotesOpen) {
+      setFootnotesOpen(true)
+    }
+  }
+
+  // Compute markers against the full chapter list so letters stay matched to inline superscripts.
+  const markers = useMemo(() => getFootnoteMarkerMap(footnotes), [footnotes])
+
+  const selectedVerseSet = useMemo(
+    () => (selectedVerses && selectedVerses.length > 0 ? new Set(selectedVerses) : null),
+    [selectedVerses],
+  )
+
+  const visibleFootnotes = useMemo(() => {
+    if (!selectedVerseSet) return footnotes
+    return footnotes.filter(
+      (fn) =>
+        (fn.reference !== undefined && selectedVerseSet.has(fn.reference.verse)) ||
+        fn.noteId === highlightedFootnoteId,
+    )
+  }, [footnotes, selectedVerseSet, highlightedFootnoteId])
+
+  const visibleCrossRefs = useMemo(() => {
+    if (!selectedVerseSet) return crossRefs
+    return crossRefs.filter((entry) => selectedVerseSet.has(entry.verse))
+  }, [crossRefs, selectedVerseSet])
 
   useEffect(() => {
-    if (highlightedFootnoteId == null || !listRef.current) return
-    const target = listRef.current.querySelector<HTMLElement>(
-      `[data-footnote-id="${highlightedFootnoteId}"]`,
-    )
-    target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (highlightedFootnoteId == null) return
+    const rafId = window.requestAnimationFrame(() => {
+      const target = listRef.current?.querySelector<HTMLElement>(
+        `[data-footnote-id="${highlightedFootnoteId}"]`,
+      )
+      target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(rafId)
   }, [highlightedFootnoteId])
 
-  const totalCrossRefs = crossRefs.reduce((sum, entry) => sum + entry.references.length, 0)
+  const totalCrossRefs = visibleCrossRefs.reduce(
+    (sum, entry) => sum + entry.references.length,
+    0,
+  )
+  const scopeLabel = selectedVerseLabel ?? passageTitle
 
   const toggleVerseExpanded = (verse: number) => {
     hapticTap()
@@ -141,31 +254,45 @@ export function BibleStudyPanel({
   }
 
   return (
-    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3 md:px-5">
-      <section aria-labelledby={footnotesHeadingId} className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3
-            id={footnotesHeadingId}
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Footnotes
-          </h3>
-          {footnotes.length > 0 && (
-            <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-              {footnotes.length}
-            </span>
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 md:px-5">
+      {selectedVerseSet && (
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 text-xs">
+          <span className="min-w-0 truncate text-muted-foreground">
+            Showing{' '}
+            <span className="font-medium text-foreground">{scopeLabel}</span>
+          </span>
+          {onClearVerseSelection && (
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap()
+                onClearVerseSelection()
+              }}
+              className="shrink-0 cursor-pointer touch-manipulation text-[11px] font-medium text-primary hover:underline"
+            >
+              Show all
+            </button>
           )}
         </div>
+      )}
 
+      <StudyAccordionSection
+        title="Footnotes"
+        count={visibleFootnotes.length}
+        open={footnotesOpen}
+        onToggle={() => setFootnotesOpen((prev) => !prev)}
+      >
         {loadingChapter && footnotes.length === 0 ? (
           <LoadingSpinner label="Loading footnotes…" className="py-6" />
-        ) : footnotes.length === 0 ? (
+        ) : visibleFootnotes.length === 0 ? (
           <p className="py-2 text-xs text-muted-foreground">
-            No footnotes in {passageTitle}.
+            {selectedVerseSet
+              ? `No footnotes for ${scopeLabel}.`
+              : `No footnotes in ${passageTitle}.`}
           </p>
         ) : (
           <ul ref={listRef} className="divide-y divide-border/50">
-            {footnotes.map((fn) => {
+            {visibleFootnotes.map((fn) => {
               const marker = markers.get(fn.noteId)
               const segments = parseFootnoteSegments(fn.text)
               const isHighlighted = highlightedFootnoteId === fn.noteId
@@ -208,37 +335,31 @@ export function BibleStudyPanel({
             })}
           </ul>
         )}
-      </section>
+      </StudyAccordionSection>
 
-      <section aria-labelledby={crossRefsHeadingId} className="space-y-2 border-t pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3
-            id={crossRefsHeadingId}
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Cross References
-          </h3>
-          {totalCrossRefs > 0 && (
-            <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-              {totalCrossRefs}
-            </span>
-          )}
-        </div>
-
+      <StudyAccordionSection
+        title="Cross References"
+        count={totalCrossRefs}
+        open={crossRefsOpen}
+        onToggle={() => setCrossRefsOpen((prev) => !prev)}
+        className="border-t pt-2.5"
+      >
         {loadingCrossRefs ? (
           <LoadingSpinner label="Loading cross references…" className="py-6" />
         ) : crossRefsError ? (
           <p className="py-2 text-xs text-muted-foreground">
             Could not load cross references for {passageTitle}.
           </p>
-        ) : crossRefs.length === 0 ? (
+        ) : visibleCrossRefs.length === 0 ? (
           <p className="py-2 text-xs text-muted-foreground">
-            No cross references listed for {passageTitle}.
+            {selectedVerseSet
+              ? `No cross references for ${scopeLabel}.`
+              : `No cross references listed for ${passageTitle}.`}
           </p>
         ) : (
           <>
             <ul className="divide-y divide-border/50">
-              {crossRefs.map((entry) => {
+              {visibleCrossRefs.map((entry) => {
                 const isExpanded = Boolean(expandedVerses[entry.verse])
                 const visibleRefs = isExpanded
                   ? entry.references
@@ -286,7 +407,7 @@ export function BibleStudyPanel({
               })}
             </ul>
 
-            <p className="pt-1 text-[10px] text-muted-foreground">
+            <p className="pt-2 text-[10px] text-muted-foreground">
               Cross references via{' '}
               <a
                 href="https://www.openbible.info/labs/cross-references/"
@@ -300,7 +421,7 @@ export function BibleStudyPanel({
             </p>
           </>
         )}
-      </section>
+      </StudyAccordionSection>
     </div>
   )
 }
