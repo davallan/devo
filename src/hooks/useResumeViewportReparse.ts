@@ -20,21 +20,25 @@ function isEditableElementFocused(): boolean {
 }
 
 function buildTransientViewportContent(baseContent: string): string {
-  let next = baseContent
-    .replace(/viewport-fit\s*=\s*cover/i, 'viewport-fit=auto')
-    .replace(/interactive-widget\s*=\s*resizes-content/i, 'interactive-widget=resizes-visual')
+  // Keep viewport-fit=cover intact so safe-area insets never jump visually;
+  // flipping interactive-widget forces a viewport re-parse without layout shift when no keyboard is open.
+  const next = baseContent.replace(
+    /interactive-widget\s*=\s*resizes-content/i,
+    'interactive-widget=resizes-visual',
+  )
 
-  if (next === baseContent) {
-    next = `${baseContent}, maximum-scale=1.0001`
+  if (next !== baseContent) {
+    return next
   }
-  return next
+
+  return `${baseContent}, interactive-widget=resizes-visual`
 }
 
 /**
  * After returning from background in a `display: fullscreen` PWA, briefly
- * toggles the `<meta name="viewport">` tokens across animation frames so
- * Chromium re-parses viewport-fit and interactive-widget insets without
- * focusing inputs or reloading the page.
+ * toggles `interactive-widget` in `<meta name="viewport">` across an animation
+ * frame so Chromium re-parses the viewport without shifting safe-area insets,
+ * focusing inputs, or reloading the page.
  */
 export function useResumeViewportReparse(): void {
   useEffect(() => {
@@ -57,8 +61,7 @@ export function useResumeViewportReparse(): void {
     let wasBackgrounded = false
     let settleRafId: number | null = null
     let settleTimerId: number | null = null
-    let restoreWaitRafId: number | null = null
-    let restoreCommitRafId: number | null = null
+    let restoreRafId: number | null = null
     let isReparsing = false
 
     const restoreMeta = () => {
@@ -78,13 +81,9 @@ export function useResumeViewportReparse(): void {
         window.clearTimeout(settleTimerId)
         settleTimerId = null
       }
-      if (restoreWaitRafId !== null) {
-        window.cancelAnimationFrame(restoreWaitRafId)
-        restoreWaitRafId = null
-      }
-      if (restoreCommitRafId !== null) {
-        window.cancelAnimationFrame(restoreCommitRafId)
-        restoreCommitRafId = null
+      if (restoreRafId !== null) {
+        window.cancelAnimationFrame(restoreRafId)
+        restoreRafId = null
       }
       restoreMeta()
     }
@@ -97,14 +96,10 @@ export function useResumeViewportReparse(): void {
       isReparsing = true
       viewportMeta.setAttribute('content', transientContent)
 
-      // Wait two animation frames so Blink commits the transient viewport description before restoring.
-      restoreWaitRafId = window.requestAnimationFrame(() => {
-        restoreWaitRafId = null
-        restoreCommitRafId = window.requestAnimationFrame(() => {
-          restoreCommitRafId = null
-          restoreMeta()
-          window.dispatchEvent(new Event('resize'))
-        })
+      restoreRafId = window.requestAnimationFrame(() => {
+        restoreRafId = null
+        restoreMeta()
+        window.dispatchEvent(new Event('resize'))
       })
     }
 
