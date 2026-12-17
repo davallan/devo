@@ -11,7 +11,11 @@ import {
 import { Button } from '@/components/ui/button'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
-import { MarginNotesPanel, type MarginNotesEditorHandle } from '@/features/bible/components/MarginNotesPanel'
+import {
+  MarginNotesPanel,
+  type MarginNotesEditorHandle,
+  type MarginNotesTab,
+} from '@/features/bible/components/MarginNotesPanel'
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
@@ -95,6 +99,9 @@ export function FullBiblePage() {
     () => Boolean(search.notes) || loadDesktopNotesOpen(),
   )
   const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
+  const [notesTab, setNotesTab] = useState<MarginNotesTab>('notes')
+  const [highlightedFootnoteId, setHighlightedFootnoteId] = useState<number | null>(null)
+  const highlightTimerRef = useRef<number | null>(null)
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
   const touchStartRef = useRef<{
     x: number
@@ -111,6 +118,9 @@ export function FullBiblePage() {
     return () => {
       if (peekTimerRef.current !== null) {
         window.clearTimeout(peekTimerRef.current)
+      }
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current)
       }
     }
   }, [])
@@ -330,6 +340,37 @@ export function FullBiblePage() {
   })
 
   const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
+  const isNotesOpen = isMobile ? mobileNotesOpen : desktopNotesOpen
+  const isStudyTabActive = isNotesOpen && notesTab === 'study'
+  const effectiveReadingSettings =
+    isStudyTabActive && !readingSettings.showVerseNumbers
+      ? { ...readingSettings, showVerseNumbers: true }
+      : readingSettings
+
+  const handleFootnoteClick = (noteId: number) => {
+    hapticTap()
+    setNotesTab('study')
+    setHighlightedFootnoteId(noteId)
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current)
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null
+      setHighlightedFootnoteId(null)
+    }, 2200)
+
+    if (isMobile) {
+      setMobileOpenedBySwipe(false)
+      setMobileNotesOpen(true)
+    } else if (!desktopNotesOpen) {
+      setDesktopNotesOpen(true)
+      try {
+        window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
   const prevTarget = getAdjacentChapter(book.bookId, chapter, -1)
   const nextTarget = getAdjacentChapter(book.bookId, chapter, 1)
 
@@ -453,7 +494,9 @@ export function FullBiblePage() {
             passageData={chapterData}
             loading={loadingChapter}
             errorCode={errorCode}
-            readingSettings={readingSettings}
+            readingSettings={effectiveReadingSettings}
+            showFootnotes={isStudyTabActive}
+            onFootnoteClick={handleFootnoteClick}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
             onMouseLeave={clearHoverHighlight}
@@ -551,6 +594,9 @@ export function FullBiblePage() {
                 syncError={marginNoteSyncError}
                 footnotes={chapterFootnotes}
                 loadingStudy={loadingChapter}
+                activeTab={notesTab}
+                onTabChange={setNotesTab}
+                highlightedFootnoteId={highlightedFootnoteId}
                 onSave={saveMarginNote}
                 onClose={handleToggleNotes}
                 editorHandleRef={marginEditorHandleRef}
@@ -575,6 +621,9 @@ export function FullBiblePage() {
           syncError={marginNoteSyncError}
           footnotes={chapterFootnotes}
           loadingStudy={loadingChapter}
+          activeTab={notesTab}
+          onTabChange={setNotesTab}
+          highlightedFootnoteId={highlightedFootnoteId}
           onSave={saveMarginNote}
           onClose={() => setMobileNotesOpen(false)}
         />

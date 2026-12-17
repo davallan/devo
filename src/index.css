@@ -382,7 +382,8 @@
 }
 
 .bible-hide-verses .verse-num,
-.bible-hide-verses .chapter-num {
+.bible-hide-verses .chapter-num,
+.bible-hide-footnotes .footnote-marker {
   display: none;
 }
 
@@ -607,6 +608,18 @@
   font-size: 1.15em;
   vertical-align: baseline;
   margin-right: 0.35em;
+}
+
+.bible-passage .footnote-marker {
+  font-family: var(--font-sans);
+  font-size: 0.68em;
+  font-weight: 600;
+  color: var(--primary);
+  vertical-align: super;
+  margin-left: 0.1em;
+  margin-right: 0.1em;
+  user-select: none;
+  cursor: pointer;
 }
 
 .bible-passage .bible-verse-selected {

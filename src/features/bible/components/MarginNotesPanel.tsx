@@ -9,6 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDelayedBoolean } from '@/hooks/useDelayedBoolean'
+import {
+  getFootnoteMarkerMap,
+  parseFootnoteSegments,
+} from '@/features/bible/lib/footnoteRefs'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -17,7 +21,7 @@ export interface MarginNotesEditorHandle {
   setExternalBody: (body: string) => void
 }
 
-type MarginNotesTab = 'notes' | 'study'
+export type MarginNotesTab = 'notes' | 'study'
 
 interface MarginNotesPanelProps {
   passageKey: string
@@ -27,6 +31,10 @@ interface MarginNotesPanelProps {
   syncError: string | null
   footnotes?: ChapterFootnote[]
   loadingStudy?: boolean
+  activeTab?: MarginNotesTab
+  onTabChange?: (tab: MarginNotesTab) => void
+  highlightedFootnoteId?: number | null
+  onNavigateToReference?: () => void
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
@@ -41,6 +49,10 @@ interface MarginNotesEditorProps {
   syncError: string | null
   footnotes: ChapterFootnote[]
   loadingStudy: boolean
+  activeTab?: MarginNotesTab
+  onTabChange?: (tab: MarginNotesTab) => void
+  highlightedFootnoteId: number | null
+  onNavigateToReference?: () => void
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
@@ -51,16 +63,30 @@ function StudyFootnotesSection({
   passageTitle,
   footnotes,
   loading,
+  highlightedFootnoteId,
+  onNavigateToReference,
 }: {
   passageTitle: string
   footnotes: ChapterFootnote[]
   loading: boolean
+  highlightedFootnoteId: number | null
+  onNavigateToReference?: () => void
 }) {
   const headingId = useId()
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const markers = getFootnoteMarkerMap(footnotes)
+
+  useEffect(() => {
+    if (highlightedFootnoteId == null || !listRef.current) return
+    const target = listRef.current.querySelector<HTMLElement>(
+      `[data-footnote-id="${highlightedFootnoteId}"]`,
+    )
+    target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [highlightedFootnoteId])
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 md:px-5">
-      <section aria-labelledby={headingId} className="space-y-2.5">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 md:px-5">
+      <section aria-labelledby={headingId} className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h3
             id={headingId}
@@ -69,37 +95,58 @@ function StudyFootnotesSection({
             Footnotes
           </h3>
           {footnotes.length > 0 && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+            <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
               {footnotes.length}
             </span>
           )}
         </div>
 
         {loading && footnotes.length === 0 ? (
-          <LoadingSpinner label="Loading footnotes…" className="py-10" />
+          <LoadingSpinner label="Loading footnotes…" className="py-8" />
         ) : footnotes.length === 0 ? (
-          <p className="rounded-lg border border-dashed px-3 py-5 text-center text-xs text-muted-foreground">
+          <p className="py-4 text-center text-xs text-muted-foreground">
             No footnotes in {passageTitle}.
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul ref={listRef} className="divide-y divide-border/50">
             {footnotes.map((fn) => {
-              const refLabel = fn.reference ? `v. ${fn.reference.verse}` : 'Chapter note'
-              const caller = fn.caller && fn.caller !== '+' ? fn.caller : null
+              const marker = markers.get(fn.noteId)
+              const segments = parseFootnoteSegments(fn.text)
+              const isHighlighted = highlightedFootnoteId === fn.noteId
+
               return (
                 <li
                   key={fn.noteId}
-                  className="rounded-lg border bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground/90"
+                  data-footnote-id={fn.noteId}
+                  className={cn(
+                    'py-1.5 text-xs leading-snug text-foreground/90 transition-colors',
+                    isHighlighted && '-mx-1.5 rounded bg-primary/10 px-1.5',
+                  )}
                 >
-                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                    <span>{refLabel}</span>
-                    {caller && (
-                      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        {caller}
-                      </span>
-                    )}
-                  </div>
-                  <p>{fn.text}</p>
+                  <span className="mr-1.5 inline-flex items-baseline gap-1 font-sans text-[11px] font-semibold text-primary tabular-nums">
+                    {marker && <span>{marker}</span>}
+                    <span className="text-muted-foreground">
+                      {fn.reference ? `v.${fn.reference.verse}` : 'Note'}
+                    </span>
+                  </span>
+                  {segments.map((seg, idx) =>
+                    seg.kind === 'ref' ? (
+                      <Link
+                        key={idx}
+                        to="/bible"
+                        search={{ book: seg.bookId, chapter: seg.chapter }}
+                        onClick={() => {
+                          hapticTap()
+                          onNavigateToReference?.()
+                        }}
+                        className="font-medium text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:decoration-primary"
+                      >
+                        {seg.text}
+                      </Link>
+                    ) : (
+                      <span key={idx}>{seg.text}</span>
+                    ),
+                  )}
                 </li>
               )
             })}
@@ -118,12 +165,21 @@ function MarginNotesEditor({
   syncError,
   footnotes,
   loadingStudy,
+  activeTab: controlledTab,
+  onTabChange,
+  highlightedFootnoteId,
+  onNavigateToReference,
   onSave,
   onClose,
   editorHandleRef,
   className,
 }: MarginNotesEditorProps) {
-  const [activeTab, setActiveTab] = useState<MarginNotesTab>('notes')
+  const [internalTab, setInternalTab] = useState<MarginNotesTab>('notes')
+  const activeTab = controlledTab ?? internalTab
+  const selectTab = (nextTab: MarginNotesTab) => {
+    setInternalTab(nextTab)
+    onTabChange?.(nextTab)
+  }
   const [draft, setDraft] = useState(remoteBody)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const showHeaderLoading = useDelayedBoolean(loading)
@@ -135,6 +191,7 @@ function MarginNotesEditor({
   const lastSavedRef = useRef(remoteBody)
   const debounceRef = useRef<number | null>(null)
   const onSaveRef = useRef(onSave)
+  const onTabChangeRef = useRef(onTabChange)
 
   useEffect(() => {
     mountedRef.current = true
@@ -146,6 +203,10 @@ function MarginNotesEditor({
   useEffect(() => {
     onSaveRef.current = onSave
   }, [onSave])
+
+  useEffect(() => {
+    onTabChangeRef.current = onTabChange
+  }, [onTabChange])
 
   useEffect(() => {
     if (!editorHandleRef) return
@@ -162,7 +223,8 @@ function MarginNotesEditor({
         draftRef.current = nextBody
         setDraft(nextBody)
         setSaveState('saved')
-        setActiveTab('notes')
+        setInternalTab('notes')
+        onTabChangeRef.current?.('notes')
       },
     }
     return () => {
@@ -301,7 +363,7 @@ function MarginNotesEditor({
           onValueChange={(value) => {
             if (value === 'notes' || value === 'study') {
               hapticTap()
-              setActiveTab(value)
+              selectTab(value)
             }
           }}
           className="flex min-h-0 flex-1 flex-col"
@@ -353,6 +415,8 @@ function MarginNotesEditor({
               passageTitle={passageTitle}
               footnotes={footnotes}
               loading={loadingStudy}
+              highlightedFootnoteId={highlightedFootnoteId}
+              onNavigateToReference={onNavigateToReference}
             />
           </TabsContent>
         </Tabs>
@@ -364,6 +428,7 @@ function MarginNotesEditor({
 export function MarginNotesPanel({
   footnotes = [],
   loadingStudy = false,
+  highlightedFootnoteId = null,
   ...props
 }: MarginNotesPanelProps) {
   return (
@@ -372,6 +437,7 @@ export function MarginNotesPanel({
       {...props}
       footnotes={footnotes}
       loadingStudy={loadingStudy}
+      highlightedFootnoteId={highlightedFootnoteId}
       remoteBody={props.noteBody}
     />
   )

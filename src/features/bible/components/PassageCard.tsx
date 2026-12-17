@@ -19,6 +19,8 @@ interface PassageCardProps {
   loading: boolean
   errorCode: string | null
   readingSettings: ReadingSettings
+  showFootnotes?: boolean
+  onFootnoteClick?: (noteId: number) => void
   passageContainerRef: React.RefObject<HTMLDivElement | null>
   onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void
   onMouseLeave: () => void
@@ -35,6 +37,8 @@ export function PassageCard({
   loading,
   errorCode,
   readingSettings,
+  showFootnotes = false,
+  onFootnoteClick,
   passageContainerRef,
   onMouseMove,
   onMouseLeave,
@@ -205,10 +209,11 @@ export function PassageCard({
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
                 !readingSettings.showVerseNumbers && 'bible-hide-verses',
+                !showFootnotes && 'bible-hide-footnotes',
                 readingSettings.redLetters && 'bible-red-letter',
               )}
             >
-              <BsbPassageContent passage={passageData} />
+              <BsbPassageContent passage={passageData} onFootnoteClick={onFootnoteClick} />
             </div>
 
             {footer}

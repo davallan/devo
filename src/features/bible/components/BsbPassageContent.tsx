@@ -6,20 +6,21 @@ import type {
   FormattedText,
 } from 'free-use-bible-api'
 import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import { getFootnoteMarkerMap } from '@/features/bible/lib/footnoteRefs'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
+  onFootnoteClick?: (noteId: number) => void
 }
 
-interface TextRun {
-  text: string
-  wordsOfJesus: boolean
-}
+type VerseRun =
+  | { kind: 'text'; text: string; wordsOfJesus: boolean }
+  | { kind: 'footnote'; noteId: number }
 
 interface VerseSlice {
   verseNumber: number
   isFirstSliceOfVerse: boolean
-  runs: TextRun[]
+  runs: VerseRun[]
 }
 
 type RenderBlock =
@@ -39,15 +40,23 @@ function needsSpaceBetween(prev: string, next: string): boolean {
   return true
 }
 
-function appendRun(runs: TextRun[], text: string, wordsOfJesus: boolean): void {
+function appendRun(runs: VerseRun[], text: string, wordsOfJesus: boolean): void {
   if (!text) return
-  const lastRun = runs[runs.length - 1]
-  const prefix = lastRun && needsSpaceBetween(lastRun.text, text) ? ' ' : ''
+  let lastTextRun: Extract<VerseRun, { kind: 'text' }> | undefined
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const candidate = runs[i]
+    if (candidate?.kind === 'text') {
+      lastTextRun = candidate
+      break
+    }
+  }
+  const prefix = lastTextRun && needsSpaceBetween(lastTextRun.text, text) ? ' ' : ''
   const combined = prefix + text
-  if (lastRun && lastRun.wordsOfJesus === wordsOfJesus) {
-    lastRun.text += combined
+  const trailing = runs[runs.length - 1]
+  if (trailing?.kind === 'text' && trailing.wordsOfJesus === wordsOfJesus) {
+    trailing.text += combined
   } else {
-    runs.push({ text: combined, wordsOfJesus })
+    runs.push({ kind: 'text', text: combined, wordsOfJesus })
   }
 }
 
@@ -225,7 +234,10 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
             continue
           }
 
-          if ('noteId' in rawSub) {
+          if ('noteId' in rawSub && typeof rawSub.noteId === 'number') {
+            const targetSlice =
+              activePoem && currentPoemSlice ? currentPoemSlice : ensureProseSlice()
+            targetSlice.runs.push({ kind: 'footnote', noteId: rawSub.noteId })
             skippedFootnote = true
           }
         }
@@ -237,7 +249,12 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
   return blocks
 }
 
-function renderVerseSlices(slices: VerseSlice[], ch: BsbChapterData) {
+function renderVerseSlices(
+  slices: VerseSlice[],
+  ch: BsbChapterData,
+  footnoteMarkers: Map<number, string>,
+  onFootnoteClick?: (noteId: number) => void,
+) {
   return slices.map((slice, idx) => (
     <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
       {idx > 0 && ' '}
@@ -248,41 +265,65 @@ function renderVerseSlices(slices: VerseSlice[], ch: BsbChapterData) {
         data-chapter={ch.chapterNumber}
         data-verse={slice.verseNumber}
       >
-          {slice.isFirstSliceOfVerse &&
-            (slice.verseNumber === 1 ? (
-              <span className="chapter-num">{ch.chapterNumber}</span>
-            ) : (
-              <span className="verse-num">{slice.verseNumber}</span>
-            ))}
-          {slice.runs.map((run, runIdx) =>
-            run.wordsOfJesus ? (
-              <span key={runIdx} className="words-of-christ">
-                {run.text}
-              </span>
-            ) : (
-              <Fragment key={runIdx}>{run.text}</Fragment>
-            ),
-          )}
-        </span>
-      </Fragment>
+        {slice.isFirstSliceOfVerse &&
+          (slice.verseNumber === 1 ? (
+            <span className="chapter-num">{ch.chapterNumber}</span>
+          ) : (
+            <span className="verse-num">{slice.verseNumber}</span>
+          ))}
+        {slice.runs.map((run, runIdx) => {
+          if (run.kind === 'footnote') {
+            const marker = footnoteMarkers.get(run.noteId)
+            if (!marker) return null
+            return (
+              <sup
+                key={runIdx}
+                className="footnote-marker"
+                data-footnote-id={run.noteId}
+                onClick={(e) => {
+                  if (!onFootnoteClick) return
+                  e.stopPropagation()
+                  onFootnoteClick(run.noteId)
+                }}
+              >
+                {marker}
+              </sup>
+            )
+          }
+          return run.wordsOfJesus ? (
+            <span key={runIdx} className="words-of-christ">
+              {run.text}
+            </span>
+          ) : (
+            <Fragment key={runIdx}>{run.text}</Fragment>
+          )
+        })}
+      </span>
+    </Fragment>
   ))
 }
 
 /** Renders structured BSB chapters with prose, poetry, headings, red-letter text, and verse spans. */
 export const BsbPassageContent = memo(function BsbPassageContent({
   passage,
+  onFootnoteClick,
 }: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
   const hasMultipleBooks = distinctBooks.size > 1
 
   const chapterBlocks = useMemo(
-    () => passage.chapters.map((ch) => ({ ch, blocks: buildChapterBlocks(ch) })),
+    () =>
+      passage.chapters.map((ch) => ({
+        ch,
+        blocks: buildChapterBlocks(ch),
+        footnoteMarkers: getFootnoteMarkerMap(ch.chapter.footnotes ?? []),
+      })),
     [passage.chapters],
   )
 
   return (
     <>
-      {chapterBlocks.map(({ ch, blocks }, chapterIdx) => {
+      {chapterBlocks.map(({ ch, blocks, footnoteMarkers }, chapterIdx) => {
         const showBookHeading =
           hasMultipleBooks &&
           (chapterIdx === 0 || chapterBlocks[chapterIdx - 1]?.ch.bookId !== ch.bookId)
@@ -304,11 +345,15 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                     </p>
                   )
                 case 'prose':
-                  return <p key={key}>{renderVerseSlices(block.verses, ch)}</p>
+                  return (
+                    <p key={key}>
+                      {renderVerseSlices(block.verses, ch, footnoteMarkers, onFootnoteClick)}
+                    </p>
+                  )
                 case 'poem':
                   return (
                     <p key={key} className="bible-poem" data-poem-level={block.level}>
-                      {renderVerseSlices(block.verses, ch)}
+                      {renderVerseSlices(block.verses, ch, footnoteMarkers, onFootnoteClick)}
                     </p>
                   )
               }

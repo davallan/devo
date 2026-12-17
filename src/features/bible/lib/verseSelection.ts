@@ -55,7 +55,11 @@ const SEGMENT_SELECTOR = '[data-book][data-chapter][data-verse], [data-devo-sent
 
 function collectTextNodes(node: Node, chunks: string[], nodes: Text[]): void {
   if (node instanceof Element) {
-    if (node.classList.contains('verse-num') || node.classList.contains('chapter-num')) {
+    if (
+      node.classList.contains('verse-num') ||
+      node.classList.contains('chapter-num') ||
+      node.classList.contains('footnote-marker')
+    ) {
       return
     }
     for (const child of node.childNodes) {
@@ -189,7 +193,8 @@ export function findVerseKeyAtPoint(
   if (!rawTarget) return null
 
   const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
-  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle')) return null
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle, .footnote-marker'))
+    return null
 
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
   const hitElement =
@@ -226,7 +231,8 @@ export function extractVerseAtPoint(
   if (!rawTarget) return null
 
   const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
-  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle')) return null
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle, .footnote-marker'))
+    return null
 
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
   const hitElement =

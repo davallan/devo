@@ -1,0 +1,146 @@
+import type { ChapterFootnote } from 'free-use-bible-api'
+import { BIBLE_BOOKS, clampChapter, getBibleBook } from '@/features/bible/data/bibleBooks'
+
+export type FootnoteSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'ref'; text: string; bookId: string; chapter: number }
+
+const BOOK_NAME_TO_ID = new Map<string, string>()
+for (const book of BIBLE_BOOKS) {
+  BOOK_NAME_TO_ID.set(book.name.toLowerCase(), book.bookId)
+}
+BOOK_NAME_TO_ID.set('psalm', 'PSA')
+BOOK_NAME_TO_ID.set('song of songs', 'SNG')
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+const BOOK_NAMES_SORTED = Array.from(BOOK_NAME_TO_ID.keys()).sort((a, b) => b.length - a.length)
+const BOOK_NAMES_ALTERNATION = BOOK_NAMES_SORTED.map(escapeRegex).join('|')
+
+// Matches full scripture references like "2 Corinthians 4:6", "Psalm 91:11–12", "Luke 6:27-28"
+const STANDALONE_REF_REGEX = new RegExp(
+  `\\b(${BOOK_NAMES_ALTERNATION})\\s+(\\d+):\\d+(?:[–-]\\d+(?::\\d+)?)?`,
+  'gi',
+)
+
+// Matches HelloAO machine-readable pipe tags like "|2CO 4:6", "|PSA 91:11-12", "|PSA 23"
+const PIPE_TAG_REGEX = /\|([1-3]?[A-Z]{2,3})\s+(\d+)(?::\d+(?:[-–]\d+(?::\d+)?)?)?/g
+
+function formatAutoMarker(index: number): string {
+  let n = index
+  let result = ''
+  while (n >= 0) {
+    result = String.fromCharCode(97 + (n % 26)) + result
+    n = Math.floor(n / 26) - 1
+  }
+  return result
+}
+
+/** Maps each footnote `noteId` in a chapter to its concise inline caller label (`a`, `b`, `c`, ...). */
+export function getFootnoteMarkerMap(footnotes: ChapterFootnote[]): Map<number, string> {
+  const markers = new Map<number, string>()
+  let autoIdx = 0
+  for (const fn of footnotes) {
+    if (fn.caller && fn.caller !== '+') {
+      markers.set(fn.noteId, fn.caller)
+    } else {
+      markers.set(fn.noteId, formatAutoMarker(autoIdx))
+      autoIdx += 1
+    }
+  }
+  return markers
+}
+
+function splitPlainTextRefs(text: string): FootnoteSegment[] {
+  if (!text) return []
+  const segments: FootnoteSegment[] = []
+  STANDALONE_REF_REGEX.lastIndex = 0
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = STANDALONE_REF_REGEX.exec(text)) !== null) {
+    const bookName = match[1].toLowerCase()
+    const rawChapter = Number.parseInt(match[2], 10)
+    const bookId = BOOK_NAME_TO_ID.get(bookName)
+    const book = getBibleBook(bookId)
+    if (!book || !Number.isFinite(rawChapter)) continue
+
+    if (match.index > lastIndex) {
+      segments.push({ kind: 'text', text: text.slice(lastIndex, match.index) })
+    }
+    segments.push({
+      kind: 'ref',
+      text: match[0],
+      bookId: book.bookId,
+      chapter: clampChapter(book, rawChapter),
+    })
+    lastIndex = match.index + match[0].length
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ kind: 'text', text: text.slice(lastIndex) })
+  }
+  return segments
+}
+
+function getBookAliases(bookId: string, canonicalName: string): string[] {
+  const aliases = [canonicalName]
+  if (bookId === 'PSA') aliases.push('Psalm')
+  if (bookId === 'SNG') aliases.push('Song of Songs')
+  return aliases
+}
+
+/**
+ * Strips HelloAO `|BOOK CH:V` abbreviations from BSB footnotes and extracts
+ * clickable in-app scripture reference segments.
+ */
+export function parseFootnoteSegments(rawText: string): FootnoteSegment[] {
+  if (!rawText) return []
+
+  const segments: FootnoteSegment[] = []
+  let cursor = 0
+  PIPE_TAG_REGEX.lastIndex = 0
+  let pipeMatch: RegExpExecArray | null
+
+  while ((pipeMatch = PIPE_TAG_REGEX.exec(rawText)) !== null) {
+    const bookId = pipeMatch[1]
+    const rawChapter = Number.parseInt(pipeMatch[2], 10)
+    const book = getBibleBook(bookId)
+
+    if (!book || !Number.isFinite(rawChapter)) {
+      continue
+    }
+
+    const beforePipe = rawText.slice(cursor, pipeMatch.index)
+    const chapter = clampChapter(book, rawChapter)
+    const aliasesPattern = getBookAliases(book.bookId, book.name).map(escapeRegex).join('|')
+    const precedingRefRegex = new RegExp(
+      `((?:${aliasesPattern})\\s+${rawChapter}(?::\\d+(?:[–-]\\d+(?::\\d+)?)?)?)$`,
+      'i',
+    )
+    const precedingMatch = precedingRefRegex.exec(beforePipe)
+
+    if (precedingMatch) {
+      const prefix = beforePipe.slice(0, precedingMatch.index)
+      segments.push(...splitPlainTextRefs(prefix))
+      segments.push({
+        kind: 'ref',
+        text: precedingMatch[1],
+        bookId: book.bookId,
+        chapter,
+      })
+    } else {
+      segments.push(...splitPlainTextRefs(beforePipe))
+    }
+
+    cursor = pipeMatch.index + pipeMatch[0].length
+  }
+
+  if (cursor < rawText.length) {
+    segments.push(...splitPlainTextRefs(rawText.slice(cursor)))
+  }
+
+  return segments
+}

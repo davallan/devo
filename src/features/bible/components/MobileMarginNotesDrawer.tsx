@@ -2,7 +2,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import type { ChapterFootnote } from 'free-use-bible-api'
-import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
+import { MarginNotesPanel, type MarginNotesTab } from '@/features/bible/components/MarginNotesPanel'
 import { cn } from '@/lib/utils'
 
 interface MobileMarginNotesDrawerProps {
@@ -17,6 +17,9 @@ interface MobileMarginNotesDrawerProps {
   syncError: string | null
   footnotes?: ChapterFootnote[]
   loadingStudy?: boolean
+  activeTab?: MarginNotesTab
+  onTabChange?: (tab: MarginNotesTab) => void
+  highlightedFootnoteId?: number | null
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose: () => void
 }
@@ -44,6 +47,9 @@ export function MobileMarginNotesDrawer({
   syncError,
   footnotes,
   loadingStudy,
+  activeTab,
+  onTabChange,
+  highlightedFootnoteId,
   onSave,
   onClose,
 }: MobileMarginNotesDrawerProps) {
@@ -184,6 +190,10 @@ export function MobileMarginNotesDrawer({
               syncError={syncError}
               footnotes={footnotes}
               loadingStudy={loadingStudy}
+              activeTab={activeTab}
+              onTabChange={onTabChange}
+              highlightedFootnoteId={highlightedFootnoteId}
+              onNavigateToReference={triggerAnimatedClose}
               onSave={onSave}
               onClose={triggerAnimatedClose}
               className="mx-0 flex min-h-0 flex-1 flex-col rounded-xl border"
