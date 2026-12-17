@@ -1,4 +1,8 @@
 import {
+  type ApiDatasetChapterEvent,
+  type ApiDatasetChapterPerson,
+  type ApiDatasetChapterPlace,
+  type ApiDatasetEntityChapterData,
   type ApiTranslationBookChapter,
   type DatasetChapterVerseReferences,
   FreeUseBibleApi,
@@ -255,7 +259,15 @@ export async function fetchChapterCrossReferences(
   bookId: string,
   chapter: number,
 ): Promise<DatasetChapterVerseReferences[]> {
-  const res = await bibleApi.getDatasetBookChapter('open-cross-ref', bookId, chapter)
+  let res
+  try {
+    res = await bibleApi.getDatasetBookChapter('open-cross-ref', bookId, chapter)
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Status: 404')) {
+      return []
+    }
+    throw err
+  }
   if (!res || !('content' in res.chapter) || !Array.isArray(res.chapter.content)) {
     return []
   }
@@ -268,4 +280,80 @@ export async function fetchChapterCrossReferences(
       references: [...entry.references].sort((a, b) => b.score - a.score),
     }))
     .sort((a, b) => a.verse - b.verse)
+}
+
+export interface ChapterStudyEntities {
+  places: ApiDatasetChapterPlace[]
+  people: ApiDatasetChapterPerson[]
+  events: ApiDatasetChapterEvent[]
+  hasHistoryGlobePlaces: boolean
+  hasTheographicData: boolean
+}
+
+function isEntityChapterData(chapter: unknown): chapter is ApiDatasetEntityChapterData {
+  if (!chapter || typeof chapter !== 'object') return false
+  const c = chapter as Partial<ApiDatasetEntityChapterData>
+  return Array.isArray(c.places) && Array.isArray(c.people) && Array.isArray(c.events)
+}
+
+async function fetchOptionalEntityChapter(
+  datasetId: 'history-globe' | 'theographic',
+  bookId: string,
+  chapter: number,
+): Promise<ApiDatasetEntityChapterData | null> {
+  try {
+    const res = await bibleApi.getDatasetBookChapter(datasetId, bookId, chapter)
+    if (res && isEntityChapterData(res.chapter)) {
+      return res.chapter
+    }
+    return null
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Status: 404')) {
+      return null
+    }
+    throw err
+  }
+}
+
+/**
+ * Fetches chapter places, people, and events strictly from the `bible.helloao.org` API
+ * (`history-globe` for places, falling back/supplementing with `theographic` for people,
+ * events, and places when available).
+ */
+export async function fetchChapterStudyEntities(
+  bookId: string,
+  chapter: number,
+): Promise<ChapterStudyEntities> {
+  const [hgResult, theoResult] = await Promise.allSettled([
+    fetchOptionalEntityChapter('history-globe', bookId, chapter),
+    fetchOptionalEntityChapter('theographic', bookId, chapter),
+  ])
+
+  const hg = hgResult.status === 'fulfilled' ? hgResult.value : null
+  const theo = theoResult.status === 'fulfilled' ? theoResult.value : null
+
+  if (hgResult.status === 'rejected' && theoResult.status === 'rejected') {
+    throw hgResult.reason instanceof Error
+      ? hgResult.reason
+      : new Error('Could not load chapter study entities')
+  }
+
+  const hasHistoryGlobePlaces = Boolean(hg && hg.places.length > 0)
+  const places = hasHistoryGlobePlaces ? hg!.places : (theo?.places ?? [])
+  const people = hg && hg.people.length > 0 ? hg.people : (theo?.people ?? [])
+  const events = hg && hg.events.length > 0 ? hg.events : (theo?.events ?? [])
+
+  const usedTheographic =
+    Boolean(theo) &&
+    ((!hasHistoryGlobePlaces && (theo?.places.length ?? 0) > 0) ||
+      (hg?.people.length ?? 0) === 0 && (theo?.people.length ?? 0) > 0 ||
+      (hg?.events.length ?? 0) === 0 && (theo?.events.length ?? 0) > 0)
+
+  return {
+    places,
+    people,
+    events,
+    hasHistoryGlobePlaces,
+    hasTheographicData: usedTheographic,
+  }
 }
