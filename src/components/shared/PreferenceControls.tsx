@@ -39,6 +39,41 @@ const COLOR_PALETTES: ReadonlyArray<{
   { id: 'random', label: COLOR_PALETTE_LABELS.random, bg: '#FAF8F5', accent: '#7C5338' },
 ]
 
+/** Renders the two-tone (or four-quadrant for random) circular swatch for a color palette. */
+export function ColorPaletteSwatch({
+  themeId,
+  className,
+}: {
+  themeId: ColorTheme
+  className?: string
+}) {
+  const palette = COLOR_PALETTES.find((item) => item.id === themeId) ?? COLOR_PALETTES[0]
+
+  return (
+    <span
+      className={cn(
+        'flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/15 dark:border-white/20',
+        className,
+      )}
+      aria-hidden="true"
+    >
+      {themeId === 'random' ? (
+        <span className="grid h-full w-full grid-cols-2 grid-rows-2">
+          <span className="bg-[#7C5338]" />
+          <span className="bg-[#D3C09B]" />
+          <span className="bg-[#3B6248]" />
+          <span className="bg-[#36537A]" />
+        </span>
+      ) : (
+        <>
+          <span className="h-full w-1/2" style={{ backgroundColor: palette.bg }} />
+          <span className="h-full w-1/2" style={{ backgroundColor: palette.accent }} />
+        </>
+      )}
+    </span>
+  )
+}
+
 const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_OPTIONS.map((mins) => ({
   value: mins,
   label: `${mins} min`,
@@ -132,7 +167,7 @@ export function ColorPaletteSelector() {
     <div className="space-y-2.5">
       <span className="block text-sm font-medium leading-none">Color Palette</span>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {COLOR_PALETTES.map(({ id, label, bg, accent }) => {
+        {COLOR_PALETTES.map(({ id, label }) => {
           const selected = readingSettings.colorTheme === id
           return (
             <button
@@ -150,24 +185,7 @@ export function ColorPaletteSelector() {
                   : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
               )}
             >
-              <span
-                className="flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/15"
-                aria-hidden="true"
-              >
-                {id === 'random' ? (
-                  <span className="grid h-full w-full grid-cols-2 grid-rows-2">
-                    <span className="bg-[#7C5338]" />
-                    <span className="bg-[#D3C09B]" />
-                    <span className="bg-[#3B6248]" />
-                    <span className="bg-[#36537A]" />
-                  </span>
-                ) : (
-                  <>
-                    <span className="h-full w-1/2" style={{ backgroundColor: bg }} />
-                    <span className="h-full w-1/2" style={{ backgroundColor: accent }} />
-                  </>
-                )}
-              </span>
+              <ColorPaletteSwatch themeId={id} />
               <span>{label}</span>
             </button>
           )
