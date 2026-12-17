@@ -43,6 +43,7 @@ import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
+const MARGIN_NOTES_TAB_KEY = 'devo:margin_notes_tab'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
 const VISIT_RECORD_DELAY_MS = 10_000
 
@@ -67,6 +68,23 @@ function loadDesktopNotesOpen(): boolean {
     return window.localStorage.getItem(MARGIN_NOTES_OPEN_KEY) === 'true'
   } catch {
     return false
+  }
+}
+
+function loadNotesTab(): MarginNotesTab {
+  if (typeof window === 'undefined') return 'notes'
+  try {
+    return window.localStorage.getItem(MARGIN_NOTES_TAB_KEY) === 'study' ? 'study' : 'notes'
+  } catch {
+    return 'notes'
+  }
+}
+
+function saveNotesTab(tab: MarginNotesTab): void {
+  try {
+    window.localStorage.setItem(MARGIN_NOTES_TAB_KEY, tab)
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -101,7 +119,13 @@ export function FullBiblePage() {
     () => Boolean(search.notes) || loadDesktopNotesOpen(),
   )
   const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
-  const [notesTab, setNotesTab] = useState<MarginNotesTab>('notes')
+  const [notesTab, setNotesTab] = useState<MarginNotesTab>(() =>
+    search.notes ? 'notes' : loadNotesTab(),
+  )
+  const handleNotesTabChange = (nextTab: MarginNotesTab) => {
+    setNotesTab(nextTab)
+    saveNotesTab(nextTab)
+  }
   const [highlightedFootnoteId, setHighlightedFootnoteId] = useState<number | null>(null)
   const highlightTimerRef = useRef<number | null>(null)
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
@@ -344,6 +368,9 @@ export function FullBiblePage() {
   const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
   const isNotesOpen = isMobile ? mobileNotesOpen : desktopNotesOpen
   const isStudyTabActive = isNotesOpen && notesTab === 'study'
+  // On mobile the drawer overlays the passage, so keep verse numbers and footnote
+  // superscripts visible while reading whenever Study mode is the remembered tab.
+  const showStudyMarkers = (isMobile || desktopNotesOpen) && notesTab === 'study'
   const {
     data: crossRefs = [],
     isLoading: loadingCrossRefs,
@@ -375,13 +402,13 @@ export function FullBiblePage() {
     onClearVerseSelection: selectedStudyVerses ? clearSelection : undefined,
   }
   const effectiveReadingSettings =
-    isStudyTabActive && !readingSettings.showVerseNumbers
+    showStudyMarkers && !readingSettings.showVerseNumbers
       ? { ...readingSettings, showVerseNumbers: true }
       : readingSettings
 
   const handleFootnoteClick = (noteId: number) => {
     hapticTap()
-    setNotesTab('study')
+    handleNotesTabChange('study')
     setHighlightedFootnoteId(noteId)
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current)
@@ -527,7 +554,7 @@ export function FullBiblePage() {
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={effectiveReadingSettings}
-            showFootnotes={isStudyTabActive}
+            showFootnotes={showStudyMarkers}
             onFootnoteClick={handleFootnoteClick}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
@@ -626,7 +653,7 @@ export function FullBiblePage() {
                 syncError={marginNoteSyncError}
                 studyData={studyData}
                 activeTab={notesTab}
-                onTabChange={setNotesTab}
+                onTabChange={handleNotesTabChange}
                 onSave={saveMarginNote}
                 onClose={handleToggleNotes}
                 editorHandleRef={marginEditorHandleRef}
@@ -651,7 +678,7 @@ export function FullBiblePage() {
           syncError={marginNoteSyncError}
           studyData={studyData}
           activeTab={notesTab}
-          onTabChange={setNotesTab}
+          onTabChange={handleNotesTabChange}
           onSave={saveMarginNote}
           onClose={() => setMobileNotesOpen(false)}
         />
