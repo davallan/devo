@@ -281,11 +281,6 @@ function MarginNotesEditor({
               <TabsTrigger value="study">
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Study</span>
-                {studyData.footnotes.length > 0 && (
-                  <span className="rounded-full bg-primary/15 px-1.5 py-0.2 text-[10px] font-semibold text-primary tabular-nums">
-                    {studyData.footnotes.length}
-                  </span>
-                )}
               </TabsTrigger>
             </TabsList>
           </div>
