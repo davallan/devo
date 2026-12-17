@@ -32,6 +32,14 @@ export function OnboardingReadyPage() {
         </div>
       </header>
 
+      <figure className="mx-auto max-w-md space-y-3 py-2 text-center">
+        <blockquote className="font-reading text-xl leading-relaxed text-foreground sm:text-2xl">
+          &ldquo;But his delight is in the Law of the LORD, and on His law he meditates day and
+          night.&rdquo;
+        </blockquote>
+        <figcaption className="text-sm font-medium text-primary">— Psalms 1:2</figcaption>
+      </figure>
+
       <div className="space-y-3">
         <div className="flex items-center gap-3">
           <Button
