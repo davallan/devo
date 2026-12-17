@@ -18,9 +18,10 @@ import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { useTimers } from '@/contexts/timers-context'
+import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
-import { refreshPwaAndReload } from '@/lib/pwaUpdate'
+import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 const PROGRESS_RINGS = [
@@ -162,7 +163,8 @@ export function AppHeader() {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
-  const [updatingApp, setUpdatingApp] = useState(false)
+  const updateStatus = useAppUpdateStatus()
+  const updatingApp = updateStatus === 'checking'
   const isProgressOpen = progressOpen && !isBible
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -481,8 +483,8 @@ export function AppHeader() {
                   disabled={updatingApp}
                   onClick={() => {
                     hapticTap()
-                    setUpdatingApp(true)
-                    void refreshPwaAndReload()
+                    setMenuOpen(false)
+                    void checkForAppUpdate()
                   }}
                   className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-60"
                 >
@@ -491,7 +493,7 @@ export function AppHeader() {
                   ) : (
                     <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
                   )}
-                  <span>{updatingApp ? 'Refreshing…' : 'Refresh'}</span>
+                  <span>{updatingApp ? 'Checking…' : 'Refresh'}</span>
                 </button>
               </div>
             )}

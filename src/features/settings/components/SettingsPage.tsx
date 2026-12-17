@@ -10,15 +10,17 @@ import { AppearanceSection } from '@/features/settings/components/AppearanceSect
 import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
+import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { hapticTap } from '@/lib/haptics'
-import { refreshPwaAndReload } from '@/lib/pwaUpdate'
+import { checkForAppUpdate, reloadToApplyUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 export function SettingsPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
-  const [refreshingPwa, setRefreshingPwa] = useState(false)
+  const updateStatus = useAppUpdateStatus()
+  const refreshingPwa = updateStatus === 'checking'
   const [funOpen, setFunOpen] = useState(false)
 
   const handleBack = () => {
@@ -29,10 +31,13 @@ export function SettingsPage() {
     }
   }
 
-  const handleResetPwaCache = async () => {
+  const handleCheckForUpdates = () => {
     hapticTap()
-    setRefreshingPwa(true)
-    await refreshPwaAndReload()
+    if (updateStatus === 'update-ready') {
+      reloadToApplyUpdate()
+      return
+    }
+    void checkForAppUpdate()
   }
 
   return (
@@ -75,24 +80,36 @@ export function SettingsPage() {
         <CardHeader className="pb-6">
           <CardTitle className="text-base">App Updates</CardTitle>
           <CardDescription>
-            Reload Devo to get the latest app updates and improvements.
+            Check for the latest Devo updates in the background without losing your spot.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
-            variant="outline"
+            variant={updateStatus === 'update-ready' ? 'default' : 'outline'}
             size="sm"
             disabled={refreshingPwa}
-            onClick={() => void handleResetPwaCache()}
+            onClick={handleCheckForUpdates}
           >
             {refreshingPwa ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            {refreshingPwa ? 'Updating…' : 'Check for Updates'}
+            {refreshingPwa
+              ? 'Checking…'
+              : updateStatus === 'update-ready'
+                ? 'Reload to Apply Update'
+                : 'Check for Updates'}
           </Button>
+          {updateStatus === 'up-to-date' && (
+            <span className="text-xs text-muted-foreground">You’re up to date.</span>
+          )}
+          {updateStatus === 'error' && (
+            <span role="alert" className="text-xs text-destructive">
+              Could not check for updates.
+            </span>
+          )}
         </CardContent>
       </Card>
 

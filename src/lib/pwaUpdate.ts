@@ -1,68 +1,164 @@
-const APP_REFRESHING_KEY = 'devo:app_refreshing'
-export const APP_REFRESH_EVENT = 'devo:app-refreshing'
-const PRE_RELOAD_TRANSITION_MS = 220
+import { queryClient } from '@/lib/queryClient'
 
-export function isAppRefreshingFlag(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.sessionStorage.getItem(APP_REFRESHING_KEY) === '1'
-  } catch {
-    return false
+export type AppUpdateStatus = 'idle' | 'checking' | 'up-to-date' | 'update-ready' | 'error'
+
+const AUTO_DISMISS_MS = 2200
+const ERROR_DISMISS_MS = 2600
+const INSTALL_TIMEOUT_MS = 15_000
+
+let currentStatus: AppUpdateStatus = 'idle'
+let activeCheckPromise: Promise<AppUpdateStatus> | null = null
+let dismissTimer: number | null = null
+const listeners = new Set<() => void>()
+
+function emitStatus(next: AppUpdateStatus): void {
+  if (dismissTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(dismissTimer)
+    dismissTimer = null
+  }
+  currentStatus = next
+  for (const listener of listeners) {
+    listener()
   }
 }
 
-export function clearAppRefreshingFlag(): void {
+function scheduleAutoDismiss(expectedStatus: AppUpdateStatus, delayMs: number): void {
   if (typeof window === 'undefined') return
-  try {
-    window.sessionStorage.removeItem(APP_REFRESHING_KEY)
-  } catch {
-    // Ignore storage errors
-  }
-  if (typeof document !== 'undefined') {
-    delete document.documentElement.dataset.appRefreshing
+  dismissTimer = window.setTimeout(() => {
+    dismissTimer = null
+    if (currentStatus === expectedStatus) {
+      emitStatus('idle')
+    }
+  }, delayMs)
+}
+
+export function getAppUpdateStatus(): AppUpdateStatus {
+  return currentStatus
+}
+
+export function subscribeAppUpdateStatus(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
   }
 }
 
-function markAppRefreshing(): void {
+export function dismissAppUpdateStatus(): void {
+  if (currentStatus === 'checking') return
+  emitStatus('idle')
+}
+
+export function reloadToApplyUpdate(): void {
   if (typeof window !== 'undefined') {
-    try {
-      window.sessionStorage.setItem(APP_REFRESHING_KEY, '1')
-    } catch {
-      // Ignore storage errors
+    window.location.reload()
+  }
+}
+
+function waitForWorkerActivation(worker: ServiceWorker): Promise<boolean> {
+  if (worker.state === 'activated' || worker.state === 'installed') {
+    return Promise.resolve(true)
+  }
+  if (worker.state === 'redundant') {
+    return Promise.resolve(false)
+  }
+
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      worker.removeEventListener('statechange', onStateChange)
+      resolve(false)
+    }, INSTALL_TIMEOUT_MS)
+
+    const onStateChange = () => {
+      if (worker.state === 'activated' || worker.state === 'installed') {
+        window.clearTimeout(timer)
+        worker.removeEventListener('statechange', onStateChange)
+        resolve(true)
+      } else if (worker.state === 'redundant') {
+        window.clearTimeout(timer)
+        worker.removeEventListener('statechange', onStateChange)
+        resolve(false)
+      }
     }
-    window.dispatchEvent(new CustomEvent(APP_REFRESH_EVENT))
-  }
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.appRefreshing = '1'
-  }
+
+    worker.addEventListener('statechange', onStateChange)
+  })
 }
 
 /**
- * Transitions into a branded update splash, unregisters active service workers,
- * clears Cache Storage entries, and reloads so the user receives the latest bundle.
+ * Checks for a Service Worker app update and refreshes active queries quietly in
+ * the background without tearing down the UI or wiping user caches.
  */
-export async function refreshPwaAndReload(): Promise<void> {
-  markAppRefreshing()
+export function checkForAppUpdate(): Promise<AppUpdateStatus> {
+  if (activeCheckPromise) return activeCheckPromise
 
-  const waitForSplash = new Promise<void>((resolve) => {
-    window.setTimeout(resolve, PRE_RELOAD_TRANSITION_MS)
-  })
+  activeCheckPromise = (async (): Promise<AppUpdateStatus> => {
+    emitStatus('checking')
 
-  const clearCaches = async () => {
+    // Refresh cached data in the background regardless of whether a new app bundle exists
+    const invalidatePromise = queryClient.invalidateQueries().catch(() => undefined)
+
     try {
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(registrations.map((reg) => reg.unregister()))
+      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+        await invalidatePromise
+        emitStatus('up-to-date')
+        scheduleAutoDismiss('up-to-date', AUTO_DISMISS_MS)
+        return 'up-to-date'
       }
-      if ('caches' in window) {
-        const cacheNames = await window.caches.keys()
-        await Promise.all(cacheNames.map((name) => window.caches.delete(name)))
-      }
-    } catch (err) {
-      console.error('Failed to reset PWA cache:', err)
-    }
-  }
 
-  await Promise.all([clearCaches(), waitForSplash])
-  window.location.reload()
+      const reg = await navigator.serviceWorker.getRegistration()
+      if (!reg) {
+        await invalidatePromise
+        emitStatus('up-to-date')
+        scheduleAutoDismiss('up-to-date', AUTO_DISMISS_MS)
+        return 'up-to-date'
+      }
+
+      let foundWorker: ServiceWorker | null = reg.installing ?? reg.waiting ?? null
+      let controllerChanged = false
+
+      const onUpdateFound = () => {
+        if (reg.installing) {
+          foundWorker = reg.installing
+        }
+      }
+      const onControllerChange = () => {
+        controllerChanged = true
+      }
+
+      reg.addEventListener('updatefound', onUpdateFound)
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
+
+      try {
+        await Promise.all([reg.update(), invalidatePromise])
+        const candidateWorker = foundWorker ?? reg.installing ?? reg.waiting
+
+        if (candidateWorker) {
+          const activated = await waitForWorkerActivation(candidateWorker)
+          if (activated || controllerChanged) {
+            emitStatus('update-ready')
+            return 'update-ready'
+          }
+        } else if (controllerChanged) {
+          emitStatus('update-ready')
+          return 'update-ready'
+        }
+      } finally {
+        reg.removeEventListener('updatefound', onUpdateFound)
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
+      }
+
+      emitStatus('up-to-date')
+      scheduleAutoDismiss('up-to-date', AUTO_DISMISS_MS)
+      return 'up-to-date'
+    } catch (err) {
+      console.error('Failed to check for app updates:', err)
+      emitStatus('error')
+      scheduleAutoDismiss('error', ERROR_DISMISS_MS)
+      return 'error'
+    } finally {
+      activeCheckPromise = null
+    }
+  })()
+
+  return activeCheckPromise
 }

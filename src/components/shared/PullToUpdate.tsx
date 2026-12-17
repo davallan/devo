@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Check, Loader2, RefreshCw, X } from 'lucide-react'
+import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import { refreshPwaAndReload } from '@/lib/pwaUpdate'
+import {
+  checkForAppUpdate,
+  dismissAppUpdateStatus,
+  reloadToApplyUpdate,
+} from '@/lib/pwaUpdate'
 import { isBodyScrollLocked } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
@@ -44,12 +49,12 @@ interface PullToUpdateProps {
 }
 
 /**
- * Global pull-down gesture from the top of the page that clears the PWA cache
- * and reloads to pull the latest app updates.
+ * Global pull-down gesture from the top of the page and floating status pill for
+ * background app update checks (no jarring full-screen reload unless an update is ready).
  */
 export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
+  const updateStatus = useAppUpdateStatus()
   const [pullDistance, setPullDistance] = useState(0)
-  const [isUpdating, setIsUpdating] = useState(false)
 
   const stateRef = useRef<{
     startX: number
@@ -58,10 +63,10 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     crossedThreshold: boolean
     pullDistance: number
   } | null>(null)
-  const isUpdatingRef = useRef(isUpdating)
+  const isCheckingRef = useRef(updateStatus === 'checking')
   useEffect(() => {
-    isUpdatingRef.current = isUpdating
-  }, [isUpdating])
+    isCheckingRef.current = updateStatus === 'checking'
+  }, [updateStatus])
 
   useEffect(() => {
     if (disabled) {
@@ -71,7 +76,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     }
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (isUpdatingRef.current || e.touches.length !== 1) {
+      if (isCheckingRef.current || e.touches.length !== 1) {
         stateRef.current = null
         return
       }
@@ -91,7 +96,7 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
 
     const handleTouchMove = (e: TouchEvent) => {
       const state = stateRef.current
-      if (!state || state.lock === 'ignore' || isUpdatingRef.current || e.touches.length !== 1) {
+      if (!state || state.lock === 'ignore' || isCheckingRef.current || e.touches.length !== 1) {
         return
       }
       if (window.scrollY > 0) {
@@ -142,16 +147,15 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     const handleTouchEnd = () => {
       const state = stateRef.current
       stateRef.current = null
-      if (!state || state.lock !== 'pull' || isUpdatingRef.current) {
+      if (!state || state.lock !== 'pull' || isCheckingRef.current) {
         setPullDistance(0)
         return
       }
 
       if (state.pullDistance >= TRIGGER_THRESHOLD_PX) {
         hapticSuccess()
-        setIsUpdating(true)
-        setPullDistance(TRIGGER_THRESHOLD_PX * 0.75)
-        void refreshPwaAndReload()
+        setPullDistance(0)
+        void checkForAppUpdate()
         return
       }
 
@@ -171,11 +175,13 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     }
   }, [disabled])
 
-  const isVisible = isUpdating || pullDistance > 6
-  const progress = Math.min(1, pullDistance / TRIGGER_THRESHOLD_PX)
-  const isReady = pullDistance >= TRIGGER_THRESHOLD_PX
+  const isPulling = pullDistance > 6
+  const hasStatus = updateStatus !== 'idle'
+  if (!isPulling && !hasStatus) return null
 
-  if (!isVisible) return null
+  const progress = Math.min(1, pullDistance / TRIGGER_THRESHOLD_PX)
+  const isReadyToTrigger = pullDistance >= TRIGGER_THRESHOLD_PX
+  const translateY = isPulling ? Math.max(0, pullDistance - 24) : 8
 
   return (
     <div
@@ -185,33 +191,70 @@ export function PullToUpdate({ disabled = false }: PullToUpdateProps) {
     >
       <div
         style={{
-          transform: `translate3d(0, ${Math.max(0, pullDistance - 24)}px, 0) scale(${0.92 + progress * 0.08})`,
-          opacity: isUpdating ? 1 : Math.min(1, progress * 1.15),
+          transform: `translate3d(0, ${translateY}px, 0) scale(${isPulling ? 0.92 + progress * 0.08 : 1})`,
+          opacity: isPulling ? Math.min(1, progress * 1.15) : 1,
         }}
         className={cn(
-          'inline-flex items-center gap-2 rounded-full border bg-popover/95 px-3.5 py-1.5 text-xs font-medium text-popover-foreground shadow-lg backdrop-blur-md',
-          isReady && 'border-primary/40',
+          'pointer-events-auto inline-flex items-center gap-2 rounded-full border bg-popover/95 px-3.5 py-1.5 text-xs font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150',
+          (isReadyToTrigger || updateStatus === 'update-ready') && 'border-primary/40',
         )}
       >
-        {isUpdating ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+        {updateStatus === 'checking' ? (
+          <>
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+            <span>Checking for updates…</span>
+          </>
+        ) : updateStatus === 'update-ready' ? (
+          <>
+            <RefreshCw className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>Update ready</span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap()
+                reloadToApplyUpdate()
+              }}
+              className="ml-0.5 cursor-pointer rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap()
+                dismissAppUpdateStatus()
+              }}
+              aria-label="Dismiss update notification"
+              className="-mr-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </>
+        ) : updateStatus === 'up-to-date' ? (
+          <>
+            <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>Up to date</span>
+          </>
+        ) : updateStatus === 'error' ? (
+          <>
+            <AlertCircle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+            <span>Could not check for updates</span>
+          </>
         ) : (
-          <RefreshCw
-            className={cn(
-              'h-3.5 w-3.5 transition-colors',
-              isReady ? 'text-primary' : 'text-muted-foreground',
-            )}
-            style={{ transform: `rotate(${Math.round(progress * 180)}deg)` }}
-            aria-hidden="true"
-          />
+          <>
+            <RefreshCw
+              className={cn(
+                'h-3.5 w-3.5 transition-colors',
+                isReadyToTrigger ? 'text-primary' : 'text-muted-foreground',
+              )}
+              style={{ transform: `rotate(${Math.round(progress * 180)}deg)` }}
+              aria-hidden="true"
+            />
+            <span>
+              {isReadyToTrigger ? 'Release to check for updates' : 'Pull to check for updates'}
+            </span>
+          </>
         )}
-        <span>
-          {isUpdating
-            ? 'Updating app…'
-            : isReady
-              ? 'Release to update app'
-              : 'Pull to check for updates'}
-        </span>
       </div>
     </div>
   )
