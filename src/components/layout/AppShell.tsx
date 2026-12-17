@@ -5,6 +5,7 @@ import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PullToUpdate } from '@/components/shared/PullToUpdate'
+import { PwaInstallPrompt } from '@/components/shared/PwaInstallPrompt'
 import { usePreferences } from '@/contexts/preferences-context'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
@@ -68,6 +69,7 @@ export function AppShell() {
           key={isOnboardingRoute ? '/onboarding' : pathname}
           className={cn(!isFormRoute && !isOnboardingRoute && 'animate-tab-enter')}
         >
+          {!isFormRoute && !isOnboardingRoute && !isBibleRoute && <PwaInstallPrompt />}
           <Outlet />
         </div>
       </main>

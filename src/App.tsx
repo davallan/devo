@@ -3,8 +3,11 @@ import { RouterProvider } from '@tanstack/react-router'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { PreferencesProvider } from '@/contexts/PreferencesContext'
 import { useResumeViewportReparse } from '@/hooks/useResumeViewportReparse'
+import { initPwaInstallListeners } from '@/lib/pwaInstall'
 import { queryClient } from '@/lib/queryClient'
 import { router } from '@/router'
+
+initPwaInstallListeners()
 
 function App() {
   useResumeViewportReparse()
