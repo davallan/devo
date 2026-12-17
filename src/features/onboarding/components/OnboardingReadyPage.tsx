@@ -40,37 +40,31 @@ export function OnboardingReadyPage() {
         <figcaption className="text-sm font-medium text-primary">— Psalms 1:2</figcaption>
       </figure>
 
-      <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              hapticTap()
-              void navigate({ to: '/onboarding/audio', replace: true })
-            }}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Button>
+      <div className="flex items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            hapticTap()
+            void navigate({ to: '/onboarding/audio', replace: true })
+          }}
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </Button>
 
-          <Button
-            type="button"
-            className="flex-1"
-            onClick={() => {
-              hapticSuccess()
-              void setOnboardingCompleted(true)
-              void navigate({ to: '/read', replace: true })
-            }}
-          >
-            Start Reading
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <p className="text-center text-xs text-muted-foreground">
-          You can adjust your preferences anytime in Settings.
-        </p>
+        <Button
+          type="button"
+          className="flex-1"
+          onClick={() => {
+            hapticSuccess()
+            void setOnboardingCompleted(true)
+            void navigate({ to: '/read', replace: true })
+          }}
+        >
+          Start Reading
+          <ArrowRight className="h-4 w-4" />
+        </Button>
       </div>
     </div>
   )
