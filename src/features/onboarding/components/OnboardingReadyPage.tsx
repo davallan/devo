@@ -40,18 +40,20 @@ export function OnboardingReadyPage() {
         <figcaption className="text-sm font-medium text-primary">— Psalms 1:2</figcaption>
       </figure>
 
-      <Button
-        type="button"
-        className="w-full"
-        onClick={() => {
-          hapticSuccess()
-          void setOnboardingCompleted(true)
-          void navigate({ to: '/read', replace: true })
-        }}
-      >
-        Start Reading
-        <ArrowRight className="h-4 w-4" />
-      </Button>
+      <div className="flex justify-center">
+        <Button
+          type="button"
+          size="lg"
+          onClick={() => {
+            hapticSuccess()
+            void setOnboardingCompleted(true)
+            void navigate({ to: '/read', replace: true })
+          }}
+        >
+          Start Reading
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   )
 }
