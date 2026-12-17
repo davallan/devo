@@ -10,6 +10,7 @@ import {
   setDoc,
 } from 'firebase/firestore'
 import { useAuth } from '@/contexts/auth-context'
+import { formatReadableDate, parseDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
 import { awaitFirestoreWrite, toMillis } from '@/lib/firestore'
 
@@ -55,15 +56,9 @@ function saveLocalReflections(entries: Record<string, ReflectionEntry>): void {
   }
 }
 
-/** Merges legacy reflection titles cleanly with body markdown so older titles are never lost. */
-export function formatReflectionBody(
-  entry: { title: string; body: string } | null | undefined,
-): string {
-  if (!entry) return ''
-  const title = entry.title.trim()
-  const body = entry.body.trim()
-  if (title && body) return `# ${title}\n\n${body}`
-  return body || title
+/** Returns the readable date string used as the default title for a reflection day. */
+export function formatDefaultReflectionTitle(dateKey: string): string {
+  return formatReadableDate(parseDateKey(dateKey))
 }
 
 export function useReflections(dateKey: string) {
@@ -182,13 +177,15 @@ export function useReflections(dateKey: string) {
   }
 
   const saveReflection = async (targetDateKey: string, title: string, body: string) => {
-    const cleanTitle = title.trim()
+    const rawTitle = title.trim()
     const cleanBody = body.trim()
 
-    if (!cleanTitle && !cleanBody) {
+    if (!rawTitle && !cleanBody) {
       await deleteReflection(targetDateKey)
       return
     }
+
+    const cleanTitle = rawTitle || formatDefaultReflectionTitle(targetDateKey)
 
     const nextEntry: ReflectionEntry = {
       dateKey: targetDateKey,

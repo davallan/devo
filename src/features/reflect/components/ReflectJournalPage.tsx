@@ -8,7 +8,10 @@ import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendar
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useActiveDate } from '@/contexts/active-date-context'
-import { formatReflectionBody, useReflections } from '@/features/reflect/hooks/useReflections'
+import {
+  formatDefaultReflectionTitle,
+  useReflections,
+} from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -30,7 +33,9 @@ export function ReflectJournalPage() {
   }, [dateKey, setActiveDateKey])
 
   const { currentEntry, recentEntries, loading, syncError } = useReflections(dateKey)
-  const existingBody = formatReflectionBody(currentEntry)
+  const entryTitle = currentEntry?.title.trim() || formatDefaultReflectionTitle(dateKey)
+  const entryBody = currentEntry?.body.trim() ?? ''
+  const hasEntry = Boolean(currentEntry && (currentEntry.title.trim() || entryBody))
 
   const filledDateKeys = useMemo(
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
@@ -90,17 +95,22 @@ export function ReflectJournalPage() {
             <p role="alert" className="py-6 text-center text-sm text-destructive">
               {syncError}
             </p>
-          ) : existingBody ? (
+          ) : hasEntry ? (
             <Link
               to="/reflect/edit"
               search={editSearch}
               aria-label="Edit reflection"
               onClick={() => hapticTap()}
-              className="block -m-2 rounded-lg p-2 transition-colors hover:bg-accent/30"
+              className="block -m-2 space-y-2.5 rounded-lg p-2 transition-colors hover:bg-accent/30"
             >
-              <MarkdownContent disableLinks className="font-reading text-base text-foreground/90">
-                {existingBody}
-              </MarkdownContent>
+              <h2 className="font-serif text-xl font-medium leading-snug text-foreground">
+                {entryTitle}
+              </h2>
+              {entryBody && (
+                <MarkdownContent disableLinks className="font-reading text-base text-foreground/90">
+                  {entryBody}
+                </MarkdownContent>
+              )}
             </Link>
           ) : (
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">

@@ -37,6 +37,14 @@ export function formatDisplayDate(date: Date): string {
   })
 }
 
+export function formatReadableDate(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
 export function formatShortDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, {
     month: 'short',

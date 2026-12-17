@@ -4,42 +4,54 @@ import { Loader2, Save } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
-import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { TitledMarkdownFields } from '@/components/shared/TitledMarkdownFields'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
-import { formatReflectionBody, useReflections } from '@/features/reflect/hooks/useReflections'
+import {
+  formatDefaultReflectionTitle,
+  useReflections,
+} from '@/features/reflect/hooks/useReflections'
 import { useFormReturnNavigation } from '@/hooks/useFormReturnNavigation'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 interface ReflectFormContentProps {
+  defaultTitle: string
+  existingTitle: string
   existingBody: string
+  hasExistingEntry: boolean
   subtitle: string
   backLabel?: string
-  onSave: (body: string) => Promise<void>
+  onSave: (title: string, body: string) => Promise<void>
   onDelete: () => Promise<void>
   onCancel: () => void
 }
 
 function ReflectFormContent({
+  defaultTitle,
+  existingTitle,
   existingBody,
+  hasExistingEntry,
   subtitle,
   backLabel = 'Back to reflection',
   onSave,
   onDelete,
   onCancel,
 }: ReflectFormContentProps) {
+  const initialTitle = existingTitle || defaultTitle
+  const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(existingBody)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [initialHadBody] = useState(() => Boolean(existingBody))
+  const [initialHadEntry] = useState(hasExistingEntry)
   const [error, setError] = useState<string | null>(null)
 
-  const hasChanges = body.trim() !== existingBody.trim()
-  const formTitle = initialHadBody || existingBody ? 'Edit Reflection' : 'New Reflection'
+  const resolvedTitle = title.trim() || defaultTitle
+  const hasChanges =
+    resolvedTitle !== initialTitle.trim() || body.trim() !== existingBody.trim()
+  const formTitle = initialHadEntry || hasExistingEntry ? 'Edit Reflection' : 'New Reflection'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,7 +59,7 @@ function ReflectFormContent({
     setError(null)
     setSaving(true)
     try {
-      await onSave(body)
+      await onSave(resolvedTitle, body)
       hapticSuccess()
       onCancel()
     } catch {
@@ -68,14 +80,18 @@ function ReflectFormContent({
     >
       {({ isMobileLayout }) => (
         <>
-          <MarkdownEditor
-            variant="rich"
-            value={body}
-            onChange={setBody}
-            placeholder="What stood out in today's reading? What are you grateful for or sensing God teaching you?"
-            autoFocus
-            fillHeight={isMobileLayout}
-            className={cn(isMobileLayout ? 'bg-card' : 'min-h-[220px]')}
+          <TitledMarkdownFields
+            title={title}
+            body={body}
+            onTitleChange={setTitle}
+            onBodyChange={setBody}
+            titleName="reflection-subject"
+            titleAriaLabel="Reflection title"
+            titlePlaceholder={defaultTitle}
+            bodyPlaceholder="What stood out in today's reading? What are you grateful for or sensing God teaching you?"
+            autoFocusBody
+            layout={isMobileLayout ? 'fillHeight' : 'autoGrow'}
+            minBodyHeightClassName="min-h-[220px]"
           />
 
           {error && (
@@ -86,7 +102,7 @@ function ReflectFormContent({
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
             <div>
-              {(existingBody || deleting) && (
+              {(hasExistingEntry || deleting) && (
                 <HoldToDeleteButton
                   disabled={saving || deleting}
                   ariaLabel="Hold for 3 seconds to delete reflection"
@@ -162,7 +178,10 @@ export function ReflectFormPage() {
 
   const { currentEntry, loading, syncError, saveReflection, deleteReflection } =
     useReflections(dateKey)
-  const existingBody = formatReflectionBody(currentEntry)
+  const defaultTitle = formatDefaultReflectionTitle(dateKey)
+  const existingTitle = currentEntry?.title.trim() ?? ''
+  const existingBody = currentEntry?.body.trim() ?? ''
+  const hasExistingEntry = Boolean(existingTitle || existingBody)
   const subtitle = formatDisplayDate(parseDateKey(dateKey))
   const backLabel =
     returnHref && !returnHref.startsWith('/reflect') ? 'Back' : 'Back to reflection'
@@ -205,10 +224,13 @@ export function ReflectFormPage() {
   return (
     <ReflectFormContent
       key={dateKey}
+      defaultTitle={defaultTitle}
+      existingTitle={existingTitle}
       existingBody={existingBody}
+      hasExistingEntry={hasExistingEntry}
       subtitle={subtitle}
       backLabel={backLabel}
-      onSave={(nextBody) => saveReflection(dateKey, '', nextBody)}
+      onSave={(nextTitle, nextBody) => saveReflection(dateKey, nextTitle, nextBody)}
       onDelete={() => deleteReflection(dateKey)}
       onCancel={goBack}
     />
