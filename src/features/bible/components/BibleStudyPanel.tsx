@@ -421,83 +421,68 @@ export function BibleStudyPanel({
               : `No cross references listed for ${passageTitle}.`}
           </p>
         ) : (
-          <>
-            <ul className="divide-y divide-border/40">
-              {visibleCrossRefs.map((entry) => {
-                const isExpanded = Boolean(expandedVerses[entry.verse])
-                const visibleRefs = isExpanded
-                  ? entry.references
-                  : entry.references.slice(0, DEFAULT_REFS_PER_VERSE)
-                const hiddenCount = entry.references.length - DEFAULT_REFS_PER_VERSE
+          <ul className="divide-y divide-border/40">
+            {visibleCrossRefs.map((entry) => {
+              const isExpanded = Boolean(expandedVerses[entry.verse])
+              const visibleRefs = isExpanded
+                ? entry.references
+                : entry.references.slice(0, DEFAULT_REFS_PER_VERSE)
+              const hiddenCount = entry.references.length - DEFAULT_REFS_PER_VERSE
 
-                return (
-                  <li
-                    key={entry.verse}
-                    className="flex items-baseline gap-2.5 py-2.5"
-                  >
-                    {onSelectVerse ? (
+              return (
+                <li
+                  key={entry.verse}
+                  className="flex items-baseline gap-2.5 py-2.5"
+                >
+                  {onSelectVerse ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectVerse(entry.verse)}
+                      aria-label={`Select verse ${entry.verse} in reader`}
+                      className="w-9 shrink-0 cursor-pointer touch-manipulation text-left font-sans text-xs font-medium text-muted-foreground underline decoration-dotted decoration-muted-foreground/45 underline-offset-2 tabular-nums transition-colors hover:text-primary hover:decoration-primary"
+                    >
+                      v.{entry.verse}
+                    </button>
+                  ) : (
+                    <span className="w-9 shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
+                      v.{entry.verse}
+                    </span>
+                  )}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {visibleRefs.map((ref, idx) => {
+                      const targetBook = getBibleBook(ref.book)
+                      const targetChapter = targetBook
+                        ? clampChapter(targetBook, ref.chapter)
+                        : ref.chapter
+                      return (
+                        <Link
+                          key={`${ref.book}-${ref.chapter}-${ref.verse}-${ref.endVerse ?? ''}-${idx}`}
+                          to="/bible"
+                          search={{ book: ref.book, chapter: targetChapter }}
+                          onClick={() => {
+                            hapticTap()
+                            onNavigateToReference?.()
+                          }}
+                          className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                        >
+                          {formatShortReference(ref)}
+                        </Link>
+                      )
+                    })}
+                    {hiddenCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => onSelectVerse(entry.verse)}
-                        aria-label={`Select verse ${entry.verse} in reader`}
-                        className="w-9 shrink-0 cursor-pointer touch-manipulation text-left font-sans text-xs font-medium text-muted-foreground underline decoration-dotted decoration-muted-foreground/45 underline-offset-2 tabular-nums transition-colors hover:text-primary hover:decoration-primary"
+                        onClick={() => toggleVerseExpanded(entry.verse)}
+                        className="cursor-pointer touch-manipulation px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                       >
-                        v.{entry.verse}
+                        {isExpanded ? 'Show less' : `+${hiddenCount} more`}
                       </button>
-                    ) : (
-                      <span className="w-9 shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
-                        v.{entry.verse}
-                      </span>
                     )}
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                      {visibleRefs.map((ref, idx) => {
-                        const targetBook = getBibleBook(ref.book)
-                        const targetChapter = targetBook
-                          ? clampChapter(targetBook, ref.chapter)
-                          : ref.chapter
-                        return (
-                          <Link
-                            key={`${ref.book}-${ref.chapter}-${ref.verse}-${ref.endVerse ?? ''}-${idx}`}
-                            to="/bible"
-                            search={{ book: ref.book, chapter: targetChapter }}
-                            onClick={() => {
-                              hapticTap()
-                              onNavigateToReference?.()
-                            }}
-                            className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                          >
-                            {formatShortReference(ref)}
-                          </Link>
-                        )
-                      })}
-                      {hiddenCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => toggleVerseExpanded(entry.verse)}
-                          className="cursor-pointer touch-manipulation px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          {isExpanded ? 'Show less' : `+${hiddenCount} more`}
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-
-            <p className="pt-2 text-[10px] text-muted-foreground">
-              Cross references via{' '}
-              <a
-                href="https://www.openbible.info/labs/cross-references/"
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2 hover:text-foreground"
-              >
-                OpenBible.info
-              </a>{' '}
-              · CC BY 4.0
-            </p>
-          </>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </StudyAccordionSection>
     </div>

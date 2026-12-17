@@ -74,6 +74,38 @@ export function CopyrightPage() {
           </p>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base">Bible Cross References</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+          <p>
+            Scripture cross references are provided by OpenBible.info via the Free Use Bible API and
+            are licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <a
+              href="https://www.openbible.info/labs/cross-references/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              openbible.info
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href="https://creativecommons.org/licenses/by/4.0/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              CC BY 4.0
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
