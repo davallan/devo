@@ -56,17 +56,19 @@ export function OnboardingWelcomePage() {
         </CardContent>
       </Card>
 
-      <Button
-        type="button"
-        className="w-full"
-        onClick={() => {
-          hapticTap()
-          void navigate({ to: '/onboarding/plan', replace: true })
-        }}
-      >
-        Get Started
-        <ArrowRight className="h-4 w-4" />
-      </Button>
+      <div className="flex justify-center">
+        <Button
+          type="button"
+          size="lg"
+          onClick={() => {
+            hapticTap()
+            void navigate({ to: '/onboarding/plan', replace: true })
+          }}
+        >
+          Get Started
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   )
 }

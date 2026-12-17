@@ -33,11 +33,12 @@ export function OnboardingReadyPage() {
       </header>
 
       <figure className="mx-auto max-w-md space-y-3 py-2 text-center">
-        <blockquote className="font-reading text-xl leading-relaxed text-foreground sm:text-2xl">
-          &ldquo;The grass withers and the flowers fall, but the word of our God stands
-          forever.&rdquo;
+        <blockquote className="font-reading text-lg leading-relaxed text-foreground sm:text-xl">
+          &ldquo;All Scripture is God-breathed and is useful for instruction, for conviction, for
+          correction, and for training in righteousness, so that the man of God may be complete,
+          fully equipped for every good work.&rdquo;
         </blockquote>
-        <figcaption className="text-sm font-medium text-primary">— Isaiah 40:8</figcaption>
+        <figcaption className="text-sm font-medium text-primary">— 2 Timothy 3:16–17</figcaption>
       </figure>
 
       <div className="flex justify-center">

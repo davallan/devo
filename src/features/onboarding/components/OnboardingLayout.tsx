@@ -20,6 +20,7 @@ export function OnboardingLayout() {
     0,
     ONBOARDING_STEPS.findIndex((step) => pathname === step),
   )
+  const isFirstStep = currentIndex === 0
   const isFinalStep = currentIndex === ONBOARDING_STEPS.length - 1
 
   return (
@@ -67,7 +68,7 @@ export function OnboardingLayout() {
         key={pathname}
         className={cn(
           'flex flex-1 flex-col animate-tab-enter',
-          isFinalStep ? 'justify-center pb-14 sm:pb-20' : 'justify-center',
+          isFirstStep || isFinalStep ? 'justify-center pb-14 sm:pb-20' : 'justify-center',
         )}
       >
         <Outlet />
