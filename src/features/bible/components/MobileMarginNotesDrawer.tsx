@@ -76,6 +76,10 @@ export function MobileMarginNotesDrawer({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!open || isDismissing || e.touches.length !== 1) return
+    if (e.target instanceof Element && e.target.closest('[role="tablist"]')) {
+      dragRef.current = null
+      return
+    }
     const t = e.touches[0]
     dragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: false }
   }
@@ -149,7 +153,8 @@ export function MobileMarginNotesDrawer({
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onMouseDownCapture={(e) => {
-            if (e.target instanceof HTMLElement && e.target.closest('button')) {
+            const button = e.target instanceof Element ? e.target.closest('button') : null
+            if (button && button.getAttribute('role') !== 'tab') {
               e.preventDefault()
             }
           }}
