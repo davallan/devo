@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 const RESUME_SETTLE_DELAY_MS = 150
+const VEIL_FADE_DURATION_MS = 180
 
 function isFullscreenPwa(): boolean {
   return (
@@ -31,10 +32,9 @@ function buildTransientViewportContent(baseContent: string): string {
 }
 
 /**
- * After returning from background in a `display: fullscreen` PWA, briefly
- * toggles the `<meta name="viewport">` tokens across animation frames so
- * Chromium re-parses viewport-fit and interactive-widget insets without
- * focusing inputs or reloading the page.
+ * After returning from background in a `display: fullscreen` PWA, covers the
+ * viewport with a theme-matched veil while `<meta name="viewport">` briefly
+ * toggles across animation frames, then fades the veil out once layout settles.
  */
 export function useResumeViewportReparse(): void {
   useEffect(() => {
@@ -59,7 +59,70 @@ export function useResumeViewportReparse(): void {
     let settleTimerId: number | null = null
     let restoreWaitRafId: number | null = null
     let restoreCommitRafId: number | null = null
+    let postRestoreRafId: number | null = null
+    let veilCleanupTimerId: number | null = null
+    let veilEl: HTMLDivElement | null = null
     let isReparsing = false
+
+    const removeVeil = () => {
+      if (veilCleanupTimerId !== null) {
+        window.clearTimeout(veilCleanupTimerId)
+        veilCleanupTimerId = null
+      }
+      if (veilEl) {
+        veilEl.remove()
+        veilEl = null
+      }
+    }
+
+    const showVeil = () => {
+      removeVeil()
+      const mountTarget = document.body ?? document.documentElement
+      const el = document.createElement('div')
+      el.dataset.resumeVeil = '1'
+      el.setAttribute('aria-hidden', 'true')
+      el.style.position = 'fixed'
+      el.style.inset = '0'
+      el.style.zIndex = '2147483647'
+      el.style.backgroundColor = 'var(--background, #FAF8F5)'
+      el.style.opacity = '1'
+      el.style.pointerEvents = 'none'
+      el.style.transition = `opacity ${VEIL_FADE_DURATION_MS}ms ease-out`
+      mountTarget.appendChild(el)
+      veilEl = el
+    }
+
+    const fadeOutVeil = () => {
+      if (!veilEl) {
+        return
+      }
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+      if (prefersReducedMotion) {
+        removeVeil()
+        return
+      }
+
+      const activeVeil = veilEl
+      // Ensure opacity=1 is committed before transitioning to 0.
+      void activeVeil.offsetWidth
+      activeVeil.style.opacity = '0'
+
+      const onTransitionEnd = (event: TransitionEvent) => {
+        if (event.target === activeVeil && event.propertyName === 'opacity') {
+          removeVeil()
+        }
+      }
+      activeVeil.addEventListener('transitionend', onTransitionEnd, { once: true })
+
+      veilCleanupTimerId = window.setTimeout(() => {
+        veilCleanupTimerId = null
+        activeVeil.removeEventListener('transitionend', onTransitionEnd)
+        removeVeil()
+      }, VEIL_FADE_DURATION_MS + 80)
+    }
 
     const restoreMeta = () => {
       if (!isReparsing) {
@@ -86,11 +149,21 @@ export function useResumeViewportReparse(): void {
         window.cancelAnimationFrame(restoreCommitRafId)
         restoreCommitRafId = null
       }
+      if (postRestoreRafId !== null) {
+        window.cancelAnimationFrame(postRestoreRafId)
+        postRestoreRafId = null
+      }
       restoreMeta()
+      removeVeil()
     }
 
     const runReparse = () => {
-      if (document.visibilityState !== 'visible' || isEditableElementFocused()) {
+      if (document.visibilityState !== 'visible') {
+        removeVeil()
+        return
+      }
+      if (isEditableElementFocused()) {
+        fadeOutVeil()
         return
       }
 
@@ -104,12 +177,21 @@ export function useResumeViewportReparse(): void {
           restoreCommitRafId = null
           restoreMeta()
           window.dispatchEvent(new Event('resize'))
+          // Wait one frame after restore so the final safe-area layout settles behind the veil.
+          postRestoreRafId = window.requestAnimationFrame(() => {
+            postRestoreRafId = null
+            fadeOutVeil()
+          })
         })
       })
     }
 
     const scheduleReparse = () => {
       clearPending()
+      if (isEditableElementFocused()) {
+        return
+      }
+      showVeil()
       settleRafId = window.requestAnimationFrame(() => {
         settleRafId = null
         settleTimerId = window.setTimeout(() => {
