@@ -1,16 +1,16 @@
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
+import { ArrowRight, Check } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { usePreferences } from '@/contexts/preferences-context'
-import { hapticSuccess, hapticTap } from '@/lib/haptics'
+import { hapticSuccess } from '@/lib/haptics'
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
   const { setOnboardingCompleted } = usePreferences()
 
   return (
-    <div className="space-y-8 py-4">
+    <div className="space-y-8 py-2">
       <header className="space-y-4 text-center">
         <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border bg-card shadow-xs">
           <DevoLogo className="h-10 w-10" />
@@ -40,32 +40,18 @@ export function OnboardingReadyPage() {
         <figcaption className="text-sm font-medium text-primary">— Psalms 1:2</figcaption>
       </figure>
 
-      <div className="flex items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            hapticTap()
-            void navigate({ to: '/onboarding/audio', replace: true })
-          }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-
-        <Button
-          type="button"
-          className="flex-1"
-          onClick={() => {
-            hapticSuccess()
-            void setOnboardingCompleted(true)
-            void navigate({ to: '/read', replace: true })
-          }}
-        >
-          Start Reading
-          <ArrowRight className="h-4 w-4" />
-        </Button>
-      </div>
+      <Button
+        type="button"
+        className="w-full"
+        onClick={() => {
+          hapticSuccess()
+          void setOnboardingCompleted(true)
+          void navigate({ to: '/read', replace: true })
+        }}
+      >
+        Start Reading
+        <ArrowRight className="h-4 w-4" />
+      </Button>
     </div>
   )
 }

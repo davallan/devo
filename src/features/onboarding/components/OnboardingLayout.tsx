@@ -20,10 +20,11 @@ export function OnboardingLayout() {
     0,
     ONBOARDING_STEPS.findIndex((step) => pathname === step),
   )
+  const isFinalStep = currentIndex === ONBOARDING_STEPS.length - 1
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col justify-between py-3 sm:py-6">
-      <div className="flex items-center justify-between gap-4 pb-4">
+      <div className="flex min-h-12 items-center justify-between gap-4 pb-4">
         <div
           role="progressbar"
           aria-valuenow={currentIndex + 1}
@@ -43,22 +44,30 @@ export function OnboardingLayout() {
           ))}
         </div>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          onClick={() => {
-            hapticTap()
-            void setOnboardingCompleted(true)
-            void navigate({ to: '/read', replace: true })
-          }}
-        >
-          Skip
-        </Button>
+        {!isFinalStep && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => {
+              hapticTap()
+              void setOnboardingCompleted(true)
+              void navigate({ to: '/read', replace: true })
+            }}
+          >
+            Skip
+          </Button>
+        )}
       </div>
 
-      <div key={pathname} className="flex flex-1 flex-col justify-center animate-tab-enter">
+      <div
+        key={pathname}
+        className={cn(
+          'flex flex-1 flex-col animate-tab-enter',
+          isFinalStep ? 'justify-center pb-14 sm:pb-20' : 'justify-center',
+        )}
+      >
         <Outlet />
       </div>
     </div>
