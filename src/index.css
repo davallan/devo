@@ -622,14 +622,6 @@
   cursor: pointer;
 }
 
-.bible-passage .bible-verse-referenced {
-  background-color: color-mix(in oklch, var(--primary) 15%, transparent);
-  border-radius: 0.2em;
-  padding-block: 0.08em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
 .bible-passage .bible-verse-selected {
   background-color: color-mix(in oklch, var(--primary) 18%, transparent);
   text-decoration: underline;

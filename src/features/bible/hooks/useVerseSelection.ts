@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   extractSelectedSegments,
   extractVerseAtPoint,
+  extractVerseRange,
   findVerseKeyAtPoint,
   setHoveredVerseHighlight,
   setSelectedVerseHighlight,
@@ -213,20 +214,42 @@ export function useVerseSelection({
     await onCreatePrayer({ quote, reference })
   }
 
-  const selectVerse = (targetBook: string, targetChapter: number, verse: number) => {
-    const container = passageContainerRef.current
-    if (!container || !passageRef || savingQuote) return
-    const key = `${targetBook}|${targetChapter}|${verse}`
-    const extracted = extractSelectedSegments(container, new Set([key]))
-    if (!extracted) return
-    hapticTap()
-    setAddedFeedback(null)
-    setSaveError(null)
-    setSelectionState({ passageRef, keys: extracted.keys, current: extracted })
-    window.requestAnimationFrame(() => {
-      extracted.elements[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
-  }
+  const selectVerseRange = useCallback(
+    (
+      targetBook: string,
+      targetChapter: number,
+      fromVerse: number,
+      toVerse?: number,
+      options?: { silent?: boolean },
+    ): boolean => {
+      const container = passageContainerRef.current
+      if (!container || !passageRef || savingQuote) return false
+      const endVerse = toVerse !== undefined && toVerse >= fromVerse ? toVerse : fromVerse
+      const extracted =
+        extractVerseRange(
+          container,
+          { book: targetBook, chapter: targetChapter, verse: fromVerse },
+          { book: targetBook, chapter: targetChapter, verse: endVerse },
+        ) ??
+        extractVerseRange(
+          container,
+          { book: targetBook, chapter: targetChapter, verse: fromVerse },
+          { book: targetBook, chapter: targetChapter, verse: fromVerse },
+        )
+      if (!extracted) return false
+      if (!options?.silent) {
+        hapticTap()
+      }
+      setAddedFeedback(null)
+      setSaveError(null)
+      setSelectionState({ passageRef, keys: extracted.keys, current: extracted })
+      window.requestAnimationFrame(() => {
+        extracted.elements[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+      return true
+    },
+    [passageRef, savingQuote],
+  )
 
   return {
     passageContainerRef,
@@ -237,7 +260,7 @@ export function useVerseSelection({
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    selectVerse,
+    selectVerseRange,
     addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
     createPrayerFromSelectedVerse,

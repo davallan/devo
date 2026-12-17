@@ -114,6 +114,7 @@ function buildReferenceSearch(
   chapter: number,
   verse?: number,
   endVerse?: number,
+  referrer?: { bookId?: string; chapter?: number; verse?: number },
 ) {
   return {
     book: bookId,
@@ -122,10 +123,19 @@ function buildReferenceSearch(
     ...(verse !== undefined && endVerse !== undefined && endVerse > verse
       ? { endVerse }
       : {}),
+    ...(referrer?.bookId && referrer.chapter !== undefined
+      ? {
+          fromBook: referrer.bookId,
+          fromChapter: referrer.chapter,
+          ...(referrer.verse !== undefined ? { fromVerse: referrer.verse } : {}),
+        }
+      : {}),
   }
 }
 
 export interface BibleStudyData {
+  bookId?: string
+  chapter?: number
   footnotes: ChapterFootnote[]
   loadingChapter: boolean
   highlightedFootnoteId: number | null
@@ -222,6 +232,8 @@ export function BibleStudyPanel({
   onNavigateToReference,
 }: BibleStudyPanelProps) {
   const {
+    bookId: sourceBookId,
+    chapter: sourceChapter,
     footnotes,
     loadingChapter,
     highlightedFootnoteId,
@@ -401,6 +413,11 @@ export function BibleStudyPanel({
                             seg.chapter,
                             seg.verse,
                             seg.endVerse,
+                            {
+                              bookId: sourceBookId,
+                              chapter: sourceChapter,
+                              verse: footnoteVerse,
+                            },
                           )}
                           onClick={() => {
                             hapticTap()
@@ -488,6 +505,11 @@ export function BibleStudyPanel({
                             targetChapter,
                             ref.verse,
                             targetEndVerse,
+                            {
+                              bookId: sourceBookId,
+                              chapter: sourceChapter,
+                              verse: entry.verse,
+                            },
                           )}
                           onClick={() => {
                             hapticTap()

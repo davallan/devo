@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -7,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Feather,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -334,7 +336,7 @@ export function FullBiblePage() {
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
-    selectVerse,
+    selectVerseRange,
     addSelectedVerseToMarginNote,
     createPrayerFromSelectedVerse,
     clearSelection,
@@ -393,7 +395,7 @@ export function FullBiblePage() {
   }, [selectedVerse, book.name, chapter])
 
   const handleSelectStudyVerse = (verse: number) => {
-    selectVerse(book.name, chapter, verse)
+    selectVerseRange(book.name, chapter, verse)
     if (isMobile) {
       setMobileOpenedBySwipe(false)
       setMobileNotesOpen(false)
@@ -401,6 +403,8 @@ export function FullBiblePage() {
   }
 
   const studyData: BibleStudyData = {
+    bookId: book.bookId,
+    chapter,
     footnotes: chapterFootnotes,
     loadingChapter,
     highlightedFootnoteId,
@@ -427,86 +431,68 @@ export function FullBiblePage() {
     referencedVerseStart !== undefined
       ? Math.max(referencedVerseStart, search.endVerse ?? referencedVerseStart)
       : undefined
-  const referencedHighlightKey =
+  const referencedNavKey =
     referencedVerseStart !== undefined
-      ? `${book.bookId}:${chapter}:${referencedVerseStart}:${referencedVerseEnd}`
+      ? `${book.bookId}:${chapter}:${referencedVerseStart}:${referencedVerseEnd}:${search.fromBook ?? ''}:${search.fromChapter ?? ''}:${search.fromVerse ?? ''}`
       : null
-  const [dismissedRefHighlightKey, setDismissedRefHighlightKey] = useState<string | null>(null)
-  const [prevRefHighlightKey, setPrevRefHighlightKey] = useState<string | null>(
-    referencedHighlightKey,
-  )
-
-  if (referencedHighlightKey !== prevRefHighlightKey) {
-    setPrevRefHighlightKey(referencedHighlightKey)
-    setDismissedRefHighlightKey(null)
-  }
-
-  const activeRefHighlightKey =
-    referencedHighlightKey && dismissedRefHighlightKey !== referencedHighlightKey
-      ? referencedHighlightKey
-      : null
-
-  const lastScrolledRefKey = useRef<string | null>(null)
-
-  useLayoutEffect(() => {
-    const container = passageContainerRef.current
-    if (!container || !chapterData || !activeRefHighlightKey || referencedVerseStart === undefined) {
-      return
-    }
-    const endVerse = referencedVerseEnd ?? referencedVerseStart
-    const verseEls = container.querySelectorAll<HTMLElement>(
-      `.bible-verse[data-book-id="${book.bookId}"][data-chapter="${chapter}"]`,
-    )
-    const matched: HTMLElement[] = []
-    for (const el of verseEls) {
-      const verseNum = Number.parseInt(el.dataset.verse ?? '', 10)
-      if (Number.isFinite(verseNum) && verseNum >= referencedVerseStart && verseNum <= endVerse) {
-        el.classList.add('bible-verse-referenced')
-        matched.push(el)
-      }
-    }
-    return () => {
-      for (const el of matched) {
-        el.classList.remove('bible-verse-referenced')
-      }
-    }
-  }, [
-    activeRefHighlightKey,
-    book.bookId,
-    chapter,
-    chapterData,
-    passageContainerRef,
-    referencedVerseEnd,
-    referencedVerseStart,
-  ])
+  const lastAppliedNavKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!activeRefHighlightKey || !chapterData || referencedVerseStart === undefined) return
+    if (!referencedNavKey || !chapterData || referencedVerseStart === undefined) return
     if (isMobile && mobileNotesOpen) return
-    if (lastScrolledRefKey.current === activeRefHighlightKey) return
+    if (lastAppliedNavKeyRef.current === referencedNavKey) return
 
-    const container = passageContainerRef.current
-    if (!container) return
-    const targetEl = container.querySelector<HTMLElement>(
-      `.bible-verse[data-book-id="${book.bookId}"][data-chapter="${chapter}"][data-verse="${referencedVerseStart}"]`,
+    const applied = selectVerseRange(
+      book.name,
+      chapter,
+      referencedVerseStart,
+      referencedVerseEnd,
+      { silent: true },
     )
-    if (!targetEl) return
-
-    lastScrolledRefKey.current = activeRefHighlightKey
-    const rafId = window.requestAnimationFrame(() => {
-      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
-    return () => window.cancelAnimationFrame(rafId)
+    if (applied) {
+      lastAppliedNavKeyRef.current = referencedNavKey
+    }
   }, [
-    activeRefHighlightKey,
-    book.bookId,
+    book.name,
     chapter,
     chapterData,
     isMobile,
     mobileNotesOpen,
-    passageContainerRef,
+    referencedNavKey,
+    referencedVerseEnd,
     referencedVerseStart,
+    selectVerseRange,
   ])
+
+  const fromBook = getBibleBook(search.fromBook)
+  const returnTarget =
+    fromBook && search.fromChapter !== undefined
+      ? {
+          bookId: fromBook.bookId,
+          bookName: fromBook.name,
+          chapter: clampChapter(fromBook, search.fromChapter),
+          verse: search.fromVerse,
+        }
+      : null
+  const returnKey = returnTarget
+    ? `${book.bookId}:${chapter}:${returnTarget.bookId}:${returnTarget.chapter}:${returnTarget.verse ?? ''}`
+    : null
+  const [dismissedReturnKey, setDismissedReturnKey] = useState<string | null>(null)
+  const showReturnBanner = Boolean(
+    returnTarget && returnKey && dismissedReturnKey !== returnKey,
+  )
+  const returnLabel = returnTarget
+    ? `${returnTarget.bookName} ${returnTarget.chapter}${returnTarget.verse !== undefined ? `:${returnTarget.verse}` : ''}`
+    : ''
+
+  const handleReturnToReferrer = () => {
+    if (!returnTarget) return
+    hapticTap()
+    void navigate({
+      to: '/bible',
+      search: { book: returnTarget.bookId, chapter: returnTarget.chapter },
+    })
+  }
 
   const handleFootnoteClick = (noteId: number) => {
     hapticTap()
@@ -661,12 +647,7 @@ export function FullBiblePage() {
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
             onMouseLeave={clearHoverHighlight}
-            onClick={(e) => {
-              if (activeRefHighlightKey) {
-                setDismissedRefHighlightKey(activeRefHighlightKey)
-              }
-              handlePassageClick(e)
-            }}
+            onClick={handlePassageClick}
             onRetry={() => {
               void refetchChapter()
             }}
@@ -801,6 +782,42 @@ export function FullBiblePage() {
         onAddToMarginNote={() => void addSelectedVerseToMarginNote()}
         onClearSelection={clearSelection}
       />
+
+      {showReturnBanner &&
+        returnTarget &&
+        createPortal(
+          <div
+            role="region"
+            aria-label={`Return to ${returnLabel}`}
+            className={cn(
+              'fixed left-1/2 z-40 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-border/80 bg-popover/95 py-1.5 pl-2.5 pr-1.5 text-popover-foreground shadow-lg backdrop-blur-md transition-[bottom] duration-200 dark:border-foreground/15',
+              selectedVerse
+                ? 'bottom-[calc(11.5rem+env(safe-area-inset-bottom,0px))] md:bottom-[9.5rem]'
+                : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6',
+            )}
+          >
+            <button
+              type="button"
+              onClick={handleReturnToReferrer}
+              className="inline-flex min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:text-primary"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">Back to {returnLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap()
+                setDismissedReturnKey(returnKey)
+              }}
+              aria-label={`Dismiss return to ${returnLabel}`}
+              className="inline-flex h-6 w-6 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
