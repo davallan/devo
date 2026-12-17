@@ -334,6 +334,7 @@ export function FullBiblePage() {
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
+    selectVerse,
     addSelectedVerseToMarginNote,
     createPrayerFromSelectedVerse,
     clearSelection,
@@ -351,6 +352,7 @@ export function FullBiblePage() {
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveMarginNote(marginPassageKey, nextBody)
       marginEditorHandleRef.current?.setExternalBody(nextBody)
+      handleNotesTabChange('notes')
       if (isMobile) {
         setMobileOpenedBySwipe(false)
         setMobileNotesOpen(true)
@@ -390,6 +392,14 @@ export function FullBiblePage() {
     return verses.size > 0 ? [...verses].sort((a, b) => a - b) : undefined
   }, [selectedVerse, book.name, chapter])
 
+  const handleSelectStudyVerse = (verse: number) => {
+    selectVerse(book.name, chapter, verse)
+    if (isMobile) {
+      setMobileOpenedBySwipe(false)
+      setMobileNotesOpen(false)
+    }
+  }
+
   const studyData: BibleStudyData = {
     footnotes: chapterFootnotes,
     loadingChapter,
@@ -399,6 +409,7 @@ export function FullBiblePage() {
     crossRefsError,
     selectedVerses: selectedStudyVerses,
     selectedVerseLabel: selectedVerse?.reference ?? null,
+    onSelectVerse: handleSelectStudyVerse,
     onClearVerseSelection: selectedStudyVerses ? clearSelection : undefined,
   }
   const effectiveReadingSettings =

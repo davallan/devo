@@ -213,6 +213,21 @@ export function useVerseSelection({
     await onCreatePrayer({ quote, reference })
   }
 
+  const selectVerse = (targetBook: string, targetChapter: number, verse: number) => {
+    const container = passageContainerRef.current
+    if (!container || !passageRef || savingQuote) return
+    const key = `${targetBook}|${targetChapter}|${verse}`
+    const extracted = extractSelectedSegments(container, new Set([key]))
+    if (!extracted) return
+    hapticTap()
+    setAddedFeedback(null)
+    setSaveError(null)
+    setSelectionState({ passageRef, keys: extracted.keys, current: extracted })
+    window.requestAnimationFrame(() => {
+      extracted.elements[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+
   return {
     passageContainerRef,
     selectedVerse,
@@ -222,6 +237,7 @@ export function useVerseSelection({
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
+    selectVerse,
     addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
     createPrayerFromSelectedVerse,

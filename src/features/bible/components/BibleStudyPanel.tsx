@@ -118,6 +118,7 @@ export interface BibleStudyData {
   crossRefsError: boolean
   selectedVerses?: number[]
   selectedVerseLabel?: string | null
+  onSelectVerse?: (verse: number) => void
   onClearVerseSelection?: () => void
 }
 
@@ -213,6 +214,7 @@ export function BibleStudyPanel({
     crossRefsError,
     selectedVerses,
     selectedVerseLabel,
+    onSelectVerse,
     onClearVerseSelection,
   } = studyData
   const listRef = useRef<HTMLUListElement | null>(null)
@@ -337,6 +339,7 @@ export function BibleStudyPanel({
               const marker = markers.get(fn.noteId)
               const segments = parseFootnoteSegments(fn.text)
               const isHighlighted = highlightedFootnoteId === fn.noteId
+              const footnoteVerse = fn.reference?.verse
 
               return (
                 <li
@@ -347,14 +350,30 @@ export function BibleStudyPanel({
                     isHighlighted && '-mx-2 rounded-md bg-primary/10 px-2',
                   )}
                 >
-                  <span className="flex w-11 shrink-0 items-baseline gap-1 font-sans text-xs tabular-nums">
-                    {marker && (
-                      <span className="font-semibold text-primary">{marker}</span>
-                    )}
-                    <span className="font-medium text-muted-foreground">
-                      {fn.reference ? `v.${fn.reference.verse}` : 'Note'}
+                  {footnoteVerse !== undefined && onSelectVerse ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectVerse(footnoteVerse)}
+                      aria-label={`Select verse ${footnoteVerse} in reader`}
+                      className="flex w-11 shrink-0 cursor-pointer touch-manipulation items-baseline gap-1 text-left font-sans text-xs tabular-nums transition-colors hover:text-primary"
+                    >
+                      {marker && (
+                        <span className="font-semibold text-primary">{marker}</span>
+                      )}
+                      <span className="font-medium text-muted-foreground underline decoration-dotted decoration-muted-foreground/45 underline-offset-2 transition-colors hover:text-primary hover:decoration-primary">
+                        v.{footnoteVerse}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="flex w-11 shrink-0 items-baseline gap-1 font-sans text-xs tabular-nums">
+                      {marker && (
+                        <span className="font-semibold text-primary">{marker}</span>
+                      )}
+                      <span className="font-medium text-muted-foreground">
+                        {footnoteVerse !== undefined ? `v.${footnoteVerse}` : 'Note'}
+                      </span>
                     </span>
-                  </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     {segments.map((seg, idx) =>
                       seg.kind === 'ref' ? (
@@ -416,9 +435,20 @@ export function BibleStudyPanel({
                     key={entry.verse}
                     className="flex items-baseline gap-2.5 py-2.5"
                   >
-                    <span className="w-9 shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
-                      v.{entry.verse}
-                    </span>
+                    {onSelectVerse ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectVerse(entry.verse)}
+                        aria-label={`Select verse ${entry.verse} in reader`}
+                        className="w-9 shrink-0 cursor-pointer touch-manipulation text-left font-sans text-xs font-medium text-muted-foreground underline decoration-dotted decoration-muted-foreground/45 underline-offset-2 tabular-nums transition-colors hover:text-primary hover:decoration-primary"
+                      >
+                        v.{entry.verse}
+                      </button>
+                    ) : (
+                      <span className="w-9 shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
+                        v.{entry.verse}
+                      </span>
+                    )}
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                       {visibleRefs.map((ref, idx) => {
                         const targetBook = getBibleBook(ref.book)
