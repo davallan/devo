@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -417,6 +417,97 @@ export function FullBiblePage() {
       ? { ...readingSettings, showVerseNumbers: true }
       : readingSettings
 
+  const referencedVerseStart =
+    search.verse !== undefined &&
+    (!searchBook || searchBook.bookId === book.bookId) &&
+    (search.chapter === undefined || search.chapter === chapter)
+      ? search.verse
+      : undefined
+  const referencedVerseEnd =
+    referencedVerseStart !== undefined
+      ? Math.max(referencedVerseStart, search.endVerse ?? referencedVerseStart)
+      : undefined
+  const referencedHighlightKey =
+    referencedVerseStart !== undefined
+      ? `${book.bookId}:${chapter}:${referencedVerseStart}:${referencedVerseEnd}`
+      : null
+  const [dismissedRefHighlightKey, setDismissedRefHighlightKey] = useState<string | null>(null)
+  const [prevRefHighlightKey, setPrevRefHighlightKey] = useState<string | null>(
+    referencedHighlightKey,
+  )
+
+  if (referencedHighlightKey !== prevRefHighlightKey) {
+    setPrevRefHighlightKey(referencedHighlightKey)
+    setDismissedRefHighlightKey(null)
+  }
+
+  const activeRefHighlightKey =
+    referencedHighlightKey && dismissedRefHighlightKey !== referencedHighlightKey
+      ? referencedHighlightKey
+      : null
+
+  const lastScrolledRefKey = useRef<string | null>(null)
+
+  useLayoutEffect(() => {
+    const container = passageContainerRef.current
+    if (!container || !chapterData || !activeRefHighlightKey || referencedVerseStart === undefined) {
+      return
+    }
+    const endVerse = referencedVerseEnd ?? referencedVerseStart
+    const verseEls = container.querySelectorAll<HTMLElement>(
+      `.bible-verse[data-book-id="${book.bookId}"][data-chapter="${chapter}"]`,
+    )
+    const matched: HTMLElement[] = []
+    for (const el of verseEls) {
+      const verseNum = Number.parseInt(el.dataset.verse ?? '', 10)
+      if (Number.isFinite(verseNum) && verseNum >= referencedVerseStart && verseNum <= endVerse) {
+        el.classList.add('bible-verse-referenced')
+        matched.push(el)
+      }
+    }
+    return () => {
+      for (const el of matched) {
+        el.classList.remove('bible-verse-referenced')
+      }
+    }
+  }, [
+    activeRefHighlightKey,
+    book.bookId,
+    chapter,
+    chapterData,
+    passageContainerRef,
+    referencedVerseEnd,
+    referencedVerseStart,
+  ])
+
+  useEffect(() => {
+    if (!activeRefHighlightKey || !chapterData || referencedVerseStart === undefined) return
+    if (isMobile && mobileNotesOpen) return
+    if (lastScrolledRefKey.current === activeRefHighlightKey) return
+
+    const container = passageContainerRef.current
+    if (!container) return
+    const targetEl = container.querySelector<HTMLElement>(
+      `.bible-verse[data-book-id="${book.bookId}"][data-chapter="${chapter}"][data-verse="${referencedVerseStart}"]`,
+    )
+    if (!targetEl) return
+
+    lastScrolledRefKey.current = activeRefHighlightKey
+    const rafId = window.requestAnimationFrame(() => {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [
+    activeRefHighlightKey,
+    book.bookId,
+    chapter,
+    chapterData,
+    isMobile,
+    mobileNotesOpen,
+    passageContainerRef,
+    referencedVerseStart,
+  ])
+
   const handleFootnoteClick = (noteId: number) => {
     hapticTap()
     handleNotesTabChange('study')
@@ -570,7 +661,12 @@ export function FullBiblePage() {
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
             onMouseLeave={clearHoverHighlight}
-            onClick={handlePassageClick}
+            onClick={(e) => {
+              if (activeRefHighlightKey) {
+                setDismissedRefHighlightKey(activeRefHighlightKey)
+              }
+              handlePassageClick(e)
+            }}
             onRetry={() => {
               void refetchChapter()
             }}

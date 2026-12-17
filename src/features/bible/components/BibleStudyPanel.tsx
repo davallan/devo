@@ -109,6 +109,22 @@ function formatShortReference(ref: ScoredVerseRef): string {
   return `${label} ${ref.chapter}:${ref.verse}`
 }
 
+function buildReferenceSearch(
+  bookId: string,
+  chapter: number,
+  verse?: number,
+  endVerse?: number,
+) {
+  return {
+    book: bookId,
+    chapter,
+    ...(verse !== undefined && verse >= 1 ? { verse } : {}),
+    ...(verse !== undefined && endVerse !== undefined && endVerse > verse
+      ? { endVerse }
+      : {}),
+  }
+}
+
 export interface BibleStudyData {
   footnotes: ChapterFootnote[]
   loadingChapter: boolean
@@ -380,7 +396,12 @@ export function BibleStudyPanel({
                         <Link
                           key={idx}
                           to="/bible"
-                          search={{ book: seg.bookId, chapter: seg.chapter }}
+                          search={buildReferenceSearch(
+                            seg.bookId,
+                            seg.chapter,
+                            seg.verse,
+                            seg.endVerse,
+                          )}
                           onClick={() => {
                             hapticTap()
                             onNavigateToReference?.()
@@ -454,11 +475,20 @@ export function BibleStudyPanel({
                       const targetChapter = targetBook
                         ? clampChapter(targetBook, ref.chapter)
                         : ref.chapter
+                      const targetEndVerse =
+                        !ref.endChapter || ref.endChapter === ref.chapter
+                          ? ref.endVerse
+                          : undefined
                       return (
                         <Link
                           key={`${ref.book}-${ref.chapter}-${ref.verse}-${ref.endVerse ?? ''}-${idx}`}
                           to="/bible"
-                          search={{ book: ref.book, chapter: targetChapter }}
+                          search={buildReferenceSearch(
+                            ref.book,
+                            targetChapter,
+                            ref.verse,
+                            targetEndVerse,
+                          )}
                           onClick={() => {
                             hapticTap()
                             onNavigateToReference?.()

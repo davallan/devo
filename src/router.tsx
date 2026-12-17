@@ -52,6 +52,16 @@ const readRoute = createRoute({
   component: BibleReaderPage,
 })
 
+const validatePositiveInt = (raw: unknown): number | undefined => {
+  const parsed =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim()
+        ? Number.parseInt(raw, 10)
+        : undefined
+  return typeof parsed === 'number' && Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined
+}
+
 const validateBiblePositionSearch = (
   search: Record<string, unknown>,
 ): { book?: string; chapter?: number; notes?: boolean } => {
@@ -59,19 +69,29 @@ const validateBiblePositionSearch = (
     typeof search.book === 'string' && search.book.trim()
       ? search.book.trim().toUpperCase()
       : undefined
-  const parsedChapter =
-    typeof search.chapter === 'number'
-      ? search.chapter
-      : typeof search.chapter === 'string' && search.chapter.trim()
-        ? Number.parseInt(search.chapter, 10)
-        : undefined
-  const chapter =
-    typeof parsedChapter === 'number' && Number.isInteger(parsedChapter) && parsedChapter >= 1
-      ? parsedChapter
-      : undefined
+  const chapter = validatePositiveInt(search.chapter)
   const notes =
     search.notes === true || search.notes === 'true' || search.notes === '1' ? true : undefined
   return { book: rawBook, chapter, notes }
+}
+
+const validateBibleIndexSearch = (
+  search: Record<string, unknown>,
+): {
+  book?: string
+  chapter?: number
+  verse?: number
+  endVerse?: number
+  notes?: boolean
+} => {
+  const base = validateBiblePositionSearch(search)
+  const verse = validatePositiveInt(search.verse)
+  const rawEndVerse = verse !== undefined ? validatePositiveInt(search.endVerse) : undefined
+  const endVerse =
+    rawEndVerse !== undefined && verse !== undefined && rawEndVerse >= verse
+      ? rawEndVerse
+      : undefined
+  return { ...base, verse, endVerse }
 }
 
 const bibleRoute = createRoute({
@@ -83,7 +103,7 @@ const bibleRoute = createRoute({
 const bibleIndexRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: '/',
-  validateSearch: validateBiblePositionSearch,
+  validateSearch: validateBibleIndexSearch,
   component: FullBiblePage,
 })
 

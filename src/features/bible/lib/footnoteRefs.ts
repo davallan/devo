@@ -3,7 +3,14 @@ import { BIBLE_BOOKS, clampChapter, getBibleBook } from '@/features/bible/data/b
 
 export type FootnoteSegment =
   | { kind: 'text'; text: string }
-  | { kind: 'ref'; text: string; bookId: string; chapter: number }
+  | {
+      kind: 'ref'
+      text: string
+      bookId: string
+      chapter: number
+      verse?: number
+      endVerse?: number
+    }
 
 const BOOK_NAME_TO_ID = new Map<string, string>()
 for (const book of BIBLE_BOOKS) {
@@ -21,12 +28,31 @@ const BOOK_NAMES_ALTERNATION = BOOK_NAMES_SORTED.map(escapeRegex).join('|')
 
 // Matches full scripture references like "2 Corinthians 4:6", "Psalm 91:11–12", "Luke 6:27-28"
 const STANDALONE_REF_REGEX = new RegExp(
-  `\\b(${BOOK_NAMES_ALTERNATION})\\s+(\\d+):\\d+(?:[–-]\\d+(?::\\d+)?)?`,
+  `\\b(${BOOK_NAMES_ALTERNATION})\\s+(\\d+):(\\d+)(?:[–-](\\d+)(?::(\\d+))?)?`,
   'gi',
 )
 
 // Matches HelloAO machine-readable pipe tags like "|2CO 4:6", "|PSA 91:11-12", "|PSA 23"
-const PIPE_TAG_REGEX = /\|([1-3]?[A-Z]{2,3})\s+(\d+)(?::\d+(?:[-–]\d+(?::\d+)?)?)?/g
+const PIPE_TAG_REGEX = /\|([1-3]?[A-Z]{2,3})\s+(\d+)(?::(\d+)(?:[-–](\d+)(?::(\d+))?)?)?/g
+
+function parseVerseBounds(
+  rawVerse: string | undefined,
+  rawEndFirst: string | undefined,
+  rawEndSecond: string | undefined,
+): { verse?: number; endVerse?: number } {
+  if (!rawVerse) return {}
+  const verse = Number.parseInt(rawVerse, 10)
+  if (!Number.isFinite(verse) || verse < 1) return {}
+  // Cross-chapter spans (e.g. Gen 1:26-2:3) end in a later chapter, so only highlight the start verse.
+  if (rawEndSecond) return { verse }
+  if (rawEndFirst) {
+    const endVerse = Number.parseInt(rawEndFirst, 10)
+    if (Number.isFinite(endVerse) && endVerse > verse) {
+      return { verse, endVerse }
+    }
+  }
+  return { verse }
+}
 
 function formatAutoMarker(index: number): string {
   let n = index
@@ -67,6 +93,7 @@ function splitPlainTextRefs(text: string): FootnoteSegment[] {
     const book = getBibleBook(bookId)
     if (!book || !Number.isFinite(rawChapter)) continue
 
+    const bounds = parseVerseBounds(match[3], match[4], match[5])
     if (match.index > lastIndex) {
       segments.push({ kind: 'text', text: text.slice(lastIndex, match.index) })
     }
@@ -75,6 +102,7 @@ function splitPlainTextRefs(text: string): FootnoteSegment[] {
       text: match[0],
       bookId: book.bookId,
       chapter: clampChapter(book, rawChapter),
+      ...bounds,
     })
     lastIndex = match.index + match[0].length
   }
@@ -117,19 +145,23 @@ export function parseFootnoteSegments(rawText: string): FootnoteSegment[] {
     const chapter = clampChapter(book, rawChapter)
     const aliasesPattern = getBookAliases(book.bookId, book.name).map(escapeRegex).join('|')
     const precedingRefRegex = new RegExp(
-      `((?:${aliasesPattern})\\s+${rawChapter}(?::\\d+(?:[–-]\\d+(?::\\d+)?)?)?)$`,
+      `((?:${aliasesPattern})\\s+${rawChapter}(?::(\\d+)(?:[–-](\\d+)(?::(\\d+))?)?)?)$`,
       'i',
     )
     const precedingMatch = precedingRefRegex.exec(beforePipe)
 
     if (precedingMatch) {
       const prefix = beforePipe.slice(0, precedingMatch.index)
+      const bounds = pipeMatch[3]
+        ? parseVerseBounds(pipeMatch[3], pipeMatch[4], pipeMatch[5])
+        : parseVerseBounds(precedingMatch[2], precedingMatch[3], precedingMatch[4])
       segments.push(...splitPlainTextRefs(prefix))
       segments.push({
         kind: 'ref',
         text: precedingMatch[1],
         bookId: book.bookId,
         chapter,
+        ...bounds,
       })
     } else {
       segments.push(...splitPlainTextRefs(beforePipe))
