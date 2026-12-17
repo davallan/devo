@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
+import { ArrowLeft, Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -11,12 +11,19 @@ import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 
+export interface VerseContextReturnTarget {
+  label: string
+  onReturn: () => void
+  onDismiss: () => void
+}
+
 interface VerseContextMenuProps {
   selectedVerse: ExtractedVerse | null
   savingQuote: boolean
   addedFeedback: string | null
   errorMessage?: string | null
   hasFloatingNav?: boolean
+  returnTarget?: VerseContextReturnTarget | null
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
   onCreatePrayer?: () => void
@@ -29,6 +36,7 @@ export function VerseContextMenu({
   addedFeedback,
   errorMessage,
   hasFloatingNav = true,
+  returnTarget = null,
   onAddToReflection,
   onAddToMarginNote,
   onCreatePrayer,
@@ -97,21 +105,48 @@ export function VerseContextMenu({
     </div>
   )
 
+  const isOpen = Boolean(selectedVerse || returnTarget)
+  const drawerAriaLabel = selectedVerse
+    ? `Selected ${selectedVerse.reference}`
+    : returnTarget
+      ? `Return to ${returnTarget.label}`
+      : 'Verse actions'
+
+  const returnButton = returnTarget && (
+    <Button
+      type="button"
+      variant={selectedVerse ? 'secondary' : 'default'}
+      size="sm"
+      disabled={savingQuote}
+      onClick={returnTarget.onReturn}
+      className={cn(
+        'gap-1.5 px-3 text-xs',
+        selectedVerse ? 'h-9 w-full sm:h-8' : 'h-9 flex-1 sm:h-8 sm:flex-initial',
+      )}
+    >
+      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+      <span>Back to {returnTarget.label}</span>
+    </Button>
+  )
+
   return (
     <>
       {isMobile ? (
         <BottomDrawer
           modal={false}
-          open={Boolean(selectedVerse)}
+          open={isOpen}
           onOpenChange={(open) => {
             if (!open && !savingQuote) {
-              onClearSelection()
+              if (selectedVerse) {
+                onClearSelection()
+              }
+              returnTarget?.onDismiss()
             }
           }}
         >
-          {selectedVerse && (
+          {isOpen && (
             <BottomDrawerContent
-              aria-label={`Selected ${selectedVerse.reference}`}
+              aria-label={drawerAriaLabel}
               onInteractOutside={(e) => {
                 // Keep the page behind the drawer interactive (scrolling, extending verse range, etc.)
                 e.preventDefault()
@@ -120,62 +155,110 @@ export function VerseContextMenu({
                 e.preventDefault()
               }}
             >
-              <div className="space-y-3">
-                <div>
-                  <BottomDrawerTitle className="truncate">
-                    {selectedVerse.reference}
-                  </BottomDrawerTitle>
-                  {errorMessage ? (
-                    <p role="alert" className="mt-0.5 text-xs text-destructive">
-                      {errorMessage}
-                    </p>
-                  ) : (
-                    <BottomDrawerDescription className="mt-0.5">
-                      {hintText}
-                    </BottomDrawerDescription>
-                  )}
-                </div>
+              {selectedVerse ? (
+                <div className="space-y-3">
+                  <div>
+                    <BottomDrawerTitle className="truncate">
+                      {selectedVerse.reference}
+                    </BottomDrawerTitle>
+                    {errorMessage ? (
+                      <p role="alert" className="mt-0.5 text-xs text-destructive">
+                        {errorMessage}
+                      </p>
+                    ) : (
+                      <BottomDrawerDescription className="mt-0.5">
+                        {hintText}
+                      </BottomDrawerDescription>
+                    )}
+                  </div>
 
-                {actionButtons}
-              </div>
+                  <div className="space-y-2">
+                    {actionButtons}
+                    {returnButton}
+                  </div>
+                </div>
+              ) : (
+                returnTarget && (
+                  <div className="space-y-3">
+                    <div>
+                      <BottomDrawerTitle className="truncate">
+                        From {returnTarget.label}
+                      </BottomDrawerTitle>
+                      <BottomDrawerDescription className="mt-0.5">
+                        Swipe down to dismiss, or tap a verse to select it.
+                      </BottomDrawerDescription>
+                    </div>
+                    <div className="flex items-center gap-2">{returnButton}</div>
+                  </div>
+                )
+              )}
             </BottomDrawerContent>
           )}
         </BottomDrawer>
       ) : (
-        selectedVerse &&
+        isOpen &&
         createPortal(
           <div
             role="region"
-            aria-label={`Selected ${selectedVerse.reference}`}
+            aria-label={drawerAriaLabel}
             className="fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-sm font-semibold leading-snug text-primary">
-                  {selectedVerse.reference}
-                </p>
-                {errorMessage ? (
-                  <p role="alert" className="text-xs text-destructive">
-                    {errorMessage}
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">{hintText}</p>
-                )}
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={savingQuote}
-                onClick={onClearSelection}
-                aria-label="Cancel selection"
-                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
+            {selectedVerse ? (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-sm font-semibold leading-snug text-primary">
+                      {selectedVerse.reference}
+                    </p>
+                    {errorMessage ? (
+                      <p role="alert" className="text-xs text-destructive">
+                        {errorMessage}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{hintText}</p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={savingQuote}
+                    onClick={onClearSelection}
+                    aria-label="Cancel selection"
+                    className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
 
-            <div className="flex items-center justify-end gap-2">{actionButtons}</div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-end gap-2">{actionButtons}</div>
+                  {returnButton}
+                </div>
+              </>
+            ) : (
+              returnTarget && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 truncate text-xs text-muted-foreground">
+                    Referenced from{' '}
+                    <span className="font-medium text-foreground">{returnTarget.label}</span>
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {returnButton}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={returnTarget.onDismiss}
+                      aria-label={`Dismiss return to ${returnTarget.label}`}
+                      className="-mr-1 h-7 w-7 shrink-0 text-muted-foreground"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )
+            )}
           </div>,
           document.body,
         )

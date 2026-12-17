@@ -84,7 +84,6 @@ const validateBibleIndexSearch = (
   endVerse?: number
   fromBook?: string
   fromChapter?: number
-  fromVerse?: number
   notes?: boolean
 } => {
   const base = validateBiblePositionSearch(search)
@@ -99,9 +98,7 @@ const validateBibleIndexSearch = (
       ? search.fromBook.trim().toUpperCase()
       : undefined
   const fromChapter = fromBook ? validatePositiveInt(search.fromChapter) : undefined
-  const fromVerse =
-    fromBook && fromChapter !== undefined ? validatePositiveInt(search.fromVerse) : undefined
-  return { ...base, verse, endVerse, fromBook, fromChapter, fromVerse }
+  return { ...base, verse, endVerse, fromBook, fromChapter }
 }
 
 const bibleRoute = createRoute({

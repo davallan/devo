@@ -114,7 +114,7 @@ function buildReferenceSearch(
   chapter: number,
   verse?: number,
   endVerse?: number,
-  referrer?: { bookId?: string; chapter?: number; verse?: number },
+  referrer?: { bookId?: string; chapter?: number },
 ) {
   return {
     book: bookId,
@@ -127,7 +127,6 @@ function buildReferenceSearch(
       ? {
           fromBook: referrer.bookId,
           fromChapter: referrer.chapter,
-          ...(referrer.verse !== undefined ? { fromVerse: referrer.verse } : {}),
         }
       : {}),
   }
@@ -416,7 +415,6 @@ export function BibleStudyPanel({
                             {
                               bookId: sourceBookId,
                               chapter: sourceChapter,
-                              verse: footnoteVerse,
                             },
                           )}
                           onClick={() => {
@@ -508,7 +506,6 @@ export function BibleStudyPanel({
                             {
                               bookId: sourceBookId,
                               chapter: sourceChapter,
-                              verse: entry.verse,
                             },
                           )}
                           onClick={() => {
