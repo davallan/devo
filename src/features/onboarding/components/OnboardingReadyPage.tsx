@@ -1,40 +1,17 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { DevoLogo } from '@/components/shared/DevoLogo'
-import { ColorPaletteSwatch } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import {
-  COLOR_PALETTE_LABELS,
-  usePreferences,
-  type ThemeMode,
-} from '@/contexts/preferences-context'
-import { getAudioReaderLabel } from '@/features/bible/lib/bsbApi'
+import { usePreferences } from '@/contexts/preferences-context'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-
-const THEME_MODE_LABELS: Record<ThemeMode, string> = {
-  light: 'Light',
-  dark: 'Dark',
-  system: 'System',
-}
 
 export function OnboardingReadyPage() {
   const navigate = useNavigate()
-  const { theme, readingSettings, timerGoalMinutes, setOnboardingCompleted } = usePreferences()
-
-  const enabledTracks = [
-    readingSettings.showOt ? 'Old Testament' : null,
-    readingSettings.showWisdom ? 'Wisdom' : null,
-    readingSettings.showNt ? 'New Testament' : null,
-    readingSettings.showSpurgeonDevotional ? 'Devotional' : null,
-  ].filter(Boolean) as string[]
-
-  const planSummary = enabledTracks.length > 0 ? enabledTracks.join(' · ') : 'Berean Standard Bible'
-  const narratorName = getAudioReaderLabel(readingSettings.audioReader || 'souer')
+  const { setOnboardingCompleted } = usePreferences()
 
   return (
-    <div className="space-y-6 py-2">
-      <header className="space-y-3 text-center">
+    <div className="space-y-8 py-4">
+      <header className="space-y-4 text-center">
         <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border bg-card shadow-xs">
           <DevoLogo className="h-10 w-10" />
           <span
@@ -45,7 +22,7 @@ export function OnboardingReadyPage() {
           </span>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground">
             You’re Ready to Begin
           </h1>
@@ -54,39 +31,6 @@ export function OnboardingReadyPage() {
           </p>
         </div>
       </header>
-
-      <Card>
-        <CardContent className="divide-y divide-border px-4 py-1 sm:px-5">
-          <div className="flex items-center justify-between gap-4 py-3 text-sm">
-            <span className="shrink-0 text-muted-foreground">Reading Plan</span>
-            <span className="truncate text-right font-medium text-foreground">{planSummary}</span>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-3 text-sm">
-            <span className="shrink-0 text-muted-foreground">Daily Goal</span>
-            <span className="text-right font-medium tabular-nums text-foreground">
-              {timerGoalMinutes} min
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-3 text-sm">
-            <span className="shrink-0 text-muted-foreground">Appearance</span>
-            <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
-              <ColorPaletteSwatch themeId={readingSettings.colorTheme} className="h-3.5 w-3.5" />
-              <span className="truncate">
-                {COLOR_PALETTE_LABELS[readingSettings.colorTheme]} · {THEME_MODE_LABELS[theme]}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-3 text-sm">
-            <span className="shrink-0 text-muted-foreground">Audio</span>
-            <span className="truncate text-right font-medium text-foreground">
-              {narratorName} · {readingSettings.audioPlaybackRate}×
-            </span>
-          </div>
-        </CardContent>
-      </Card>
 
       <div className="space-y-3">
         <div className="flex items-center gap-3">
@@ -117,7 +61,7 @@ export function OnboardingReadyPage() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground">
-          You can adjust any of these preferences anytime in Settings.
+          You can adjust your preferences anytime in Settings.
         </p>
       </div>
     </div>
