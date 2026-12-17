@@ -1,4 +1,8 @@
-import { FreeUseBibleApi, type ApiTranslationBookChapter } from 'free-use-bible-api'
+import {
+  type ApiTranslationBookChapter,
+  type DatasetChapterVerseReferences,
+  FreeUseBibleApi,
+} from 'free-use-bible-api'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
 const BSB_TRANSLATION_ID = 'BSB'
@@ -238,4 +242,30 @@ export async function fetchBsbPassage(
   }
 
   return result
+}
+
+function isVerseReferencesEntry(item: unknown): item is DatasetChapterVerseReferences {
+  if (!item || typeof item !== 'object') return false
+  const candidate = item as Partial<DatasetChapterVerseReferences>
+  return typeof candidate.verse === 'number' && Array.isArray(candidate.references)
+}
+
+/** Fetches OpenBible cross-references for a chapter via the HelloAO `open-cross-ref` dataset. */
+export async function fetchChapterCrossReferences(
+  bookId: string,
+  chapter: number,
+): Promise<DatasetChapterVerseReferences[]> {
+  const res = await bibleApi.getDatasetBookChapter('open-cross-ref', bookId, chapter)
+  if (!res || !('content' in res.chapter) || !Array.isArray(res.chapter.content)) {
+    return []
+  }
+
+  return res.chapter.content
+    .filter(isVerseReferencesEntry)
+    .filter((entry) => entry.references.length > 0)
+    .map((entry) => ({
+      verse: entry.verse,
+      references: [...entry.references].sort((a, b) => b.score - a.score),
+    }))
+    .sort((a, b) => a.verse - b.verse)
 }

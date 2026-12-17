@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import type { ChapterFootnote } from 'free-use-bible-api'
+import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
 import { MarginNotesPanel, type MarginNotesTab } from '@/features/bible/components/MarginNotesPanel'
 import { cn } from '@/lib/utils'
 
@@ -15,11 +15,9 @@ interface MobileMarginNotesDrawerProps {
   noteBody: string
   loading: boolean
   syncError: string | null
-  footnotes?: ChapterFootnote[]
-  loadingStudy?: boolean
+  studyData?: BibleStudyData
   activeTab?: MarginNotesTab
   onTabChange?: (tab: MarginNotesTab) => void
-  highlightedFootnoteId?: number | null
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose: () => void
 }
@@ -45,11 +43,9 @@ export function MobileMarginNotesDrawer({
   noteBody,
   loading,
   syncError,
-  footnotes,
-  loadingStudy,
+  studyData,
   activeTab,
   onTabChange,
-  highlightedFootnoteId,
   onSave,
   onClose,
 }: MobileMarginNotesDrawerProps) {
@@ -188,11 +184,9 @@ export function MobileMarginNotesDrawer({
               noteBody={noteBody}
               loading={loading}
               syncError={syncError}
-              footnotes={footnotes}
-              loadingStudy={loadingStudy}
+              studyData={studyData}
               activeTab={activeTab}
               onTabChange={onTabChange}
-              highlightedFootnoteId={highlightedFootnoteId}
               onNavigateToReference={triggerAnimatedClose}
               onSave={onSave}
               onClose={triggerAnimatedClose}

@@ -32,6 +32,8 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
+import { useChapterCrossReferencesQuery } from '@/features/bible/hooks/useBibleStudyData'
+import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
@@ -342,6 +344,20 @@ export function FullBiblePage() {
   const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
   const isNotesOpen = isMobile ? mobileNotesOpen : desktopNotesOpen
   const isStudyTabActive = isNotesOpen && notesTab === 'study'
+  const {
+    data: crossRefs = [],
+    isLoading: loadingCrossRefs,
+    isError: crossRefsError,
+  } = useChapterCrossReferencesQuery(book.bookId, chapter, isStudyTabActive)
+
+  const studyData: BibleStudyData = {
+    footnotes: chapterFootnotes,
+    loadingChapter,
+    highlightedFootnoteId,
+    crossRefs,
+    loadingCrossRefs,
+    crossRefsError,
+  }
   const effectiveReadingSettings =
     isStudyTabActive && !readingSettings.showVerseNumbers
       ? { ...readingSettings, showVerseNumbers: true }
@@ -592,11 +608,9 @@ export function FullBiblePage() {
                 noteBody={noteBody}
                 loading={loadingMarginNote}
                 syncError={marginNoteSyncError}
-                footnotes={chapterFootnotes}
-                loadingStudy={loadingChapter}
+                studyData={studyData}
                 activeTab={notesTab}
                 onTabChange={setNotesTab}
-                highlightedFootnoteId={highlightedFootnoteId}
                 onSave={saveMarginNote}
                 onClose={handleToggleNotes}
                 editorHandleRef={marginEditorHandleRef}
@@ -619,11 +633,9 @@ export function FullBiblePage() {
           noteBody={noteBody}
           loading={loadingMarginNote}
           syncError={marginNoteSyncError}
-          footnotes={chapterFootnotes}
-          loadingStudy={loadingChapter}
+          studyData={studyData}
           activeTab={notesTab}
           onTabChange={setNotesTab}
-          highlightedFootnoteId={highlightedFootnoteId}
           onSave={saveMarginNote}
           onClose={() => setMobileNotesOpen(false)}
         />
