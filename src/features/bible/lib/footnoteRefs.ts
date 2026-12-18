@@ -1,5 +1,77 @@
 import type { ChapterFootnote } from 'free-use-bible-api'
 import { BIBLE_BOOKS, clampChapter, getBibleBook } from '@/features/bible/data/bibleBooks'
+import type { BsbChapterData } from '@/features/bible/lib/bsbApi'
+
+export interface SelectedVerseFootnote {
+  key: string
+  noteId: number
+  marker?: string
+  bookId: string
+  chapter: number
+  verse: number
+  text: string
+}
+
+/** Builds TanStack Router search params for navigating to a footnote scripture reference. */
+export function buildFootnoteReferenceSearch(
+  bookId: string,
+  chapter: number,
+  verse?: number,
+  endVerse?: number,
+  referrer?: { bookId?: string; chapter?: number },
+) {
+  return {
+    book: bookId,
+    chapter,
+    ...(verse !== undefined && verse >= 1 ? { verse } : {}),
+    ...(verse !== undefined && endVerse !== undefined && endVerse > verse
+      ? { endVerse }
+      : {}),
+    ...(referrer?.bookId && referrer.chapter !== undefined
+      ? {
+          fromBook: referrer.bookId,
+          fromChapter: referrer.chapter,
+        }
+      : {}),
+  }
+}
+
+/**
+ * Collects footnotes belonging to the currently selected verses while preserving
+ * full-chapter caller letters (`a`, `b`, `c`, ...) so they match inline superscripts.
+ */
+export function collectSelectedVerseFootnotes(
+  chapters: ReadonlyArray<BsbChapterData>,
+  selectedKeys: ReadonlyArray<string>,
+): SelectedVerseFootnote[] {
+  if (chapters.length === 0 || selectedKeys.length === 0) return []
+  const selectedKeySet = new Set(selectedKeys)
+  const collected: SelectedVerseFootnote[] = []
+
+  for (const ch of chapters) {
+    const footnotes = ch.chapter.footnotes ?? []
+    if (footnotes.length === 0) continue
+    const markers = getFootnoteMarkerMap(footnotes)
+
+    for (const fn of footnotes) {
+      const verse = fn.reference?.verse
+      if (verse === undefined) continue
+      if (!selectedKeySet.has(`${ch.bookName}|${ch.chapterNumber}|${verse}`)) continue
+
+      collected.push({
+        key: `${ch.bookId}-${ch.chapterNumber}-${fn.noteId}`,
+        noteId: fn.noteId,
+        marker: markers.get(fn.noteId),
+        bookId: ch.bookId,
+        chapter: ch.chapterNumber,
+        verse,
+        text: fn.text,
+      })
+    }
+  }
+
+  return collected
+}
 
 export type FootnoteSegment =
   | { kind: 'text'; text: string }

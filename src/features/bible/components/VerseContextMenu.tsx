@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
 import {
@@ -7,6 +8,9 @@ import {
   BottomDrawerTitle,
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
+import { VerseFootnotesList } from '@/features/bible/components/VerseFootnotesList'
+import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import { collectSelectedVerseFootnotes } from '@/features/bible/lib/footnoteRefs'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
@@ -19,6 +23,9 @@ export interface VerseContextReturnTarget {
 
 interface VerseContextMenuProps {
   selectedVerse: ExtractedVerse | null
+  passageData?: BsbPassageResult | null
+  highlightedFootnoteId?: number | null
+  enableFootnoteReferrerReturn?: boolean
   savingQuote: boolean
   addedFeedback: string | null
   errorMessage?: string | null
@@ -32,6 +39,9 @@ interface VerseContextMenuProps {
 
 export function VerseContextMenu({
   selectedVerse,
+  passageData = null,
+  highlightedFootnoteId = null,
+  enableFootnoteReferrerReturn = false,
   savingQuote,
   addedFeedback,
   errorMessage,
@@ -46,6 +56,14 @@ export function VerseContextMenu({
   const bottomOffsetClass = hasFloatingNav
     ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
     : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+
+  const verseFootnotes = useMemo(
+    () =>
+      selectedVerse && passageData
+        ? collectSelectedVerseFootnotes(passageData.chapters, selectedVerse.keys)
+        : [],
+    [passageData, selectedVerse],
+  )
 
   const hintText =
     selectedVerse?.book === 'devo'
@@ -147,6 +165,7 @@ export function VerseContextMenu({
           {isOpen && (
             <BottomDrawerContent
               aria-label={drawerAriaLabel}
+              className="flex max-h-[40dvh] flex-col overflow-hidden"
               onInteractOutside={(e) => {
                 // Keep the page behind the drawer interactive (scrolling, extending verse range, etc.)
                 e.preventDefault()
@@ -156,8 +175,8 @@ export function VerseContextMenu({
               }}
             >
               {selectedVerse ? (
-                <div className="space-y-3">
-                  <div>
+                <div className="flex min-h-0 flex-1 flex-col gap-3">
+                  <div className="shrink-0">
                     <BottomDrawerTitle className="truncate">
                       {selectedVerse.reference}
                     </BottomDrawerTitle>
@@ -172,7 +191,13 @@ export function VerseContextMenu({
                     )}
                   </div>
 
-                  <div className="space-y-2">
+                  <VerseFootnotesList
+                    footnotes={verseFootnotes}
+                    highlightedFootnoteId={highlightedFootnoteId}
+                    enableReferrerReturn={enableFootnoteReferrerReturn}
+                  />
+
+                  <div className="shrink-0 space-y-2">
                     {actionButtons}
                     {returnButton}
                   </div>
@@ -201,11 +226,11 @@ export function VerseContextMenu({
           <div
             role="region"
             aria-label={drawerAriaLabel}
-            className="fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
+            className="fixed bottom-6 left-1/2 z-40 flex max-h-[40dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-3 overflow-hidden rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
           >
             {selectedVerse ? (
               <>
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex shrink-0 items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-sm font-semibold leading-snug text-primary">
                       {selectedVerse.reference}
@@ -231,7 +256,13 @@ export function VerseContextMenu({
                   </Button>
                 </div>
 
-                <div className="space-y-2">
+                <VerseFootnotesList
+                  footnotes={verseFootnotes}
+                  highlightedFootnoteId={highlightedFootnoteId}
+                  enableReferrerReturn={enableFootnoteReferrerReturn}
+                />
+
+                <div className="shrink-0 space-y-2">
                   <div className="flex items-center justify-end gap-2">{actionButtons}</div>
                   {returnButton}
                 </div>

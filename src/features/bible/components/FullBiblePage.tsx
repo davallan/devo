@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -14,7 +14,6 @@ import { usePreferences } from '@/contexts/preferences-context'
 import {
   MarginNotesPanel,
   type MarginNotesEditorHandle,
-  type MarginNotesTab,
 } from '@/features/bible/components/MarginNotesPanel'
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
 import { PassageCard } from '@/features/bible/components/PassageCard'
@@ -32,8 +31,8 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
-import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
+import { useHighlightedFootnote } from '@/features/bible/hooks/useHighlightedFootnote'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
@@ -42,7 +41,6 @@ import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
-const MARGIN_NOTES_TAB_KEY = 'devo:margin_notes_tab'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
 const VISIT_RECORD_DELAY_MS = 10_000
 
@@ -67,24 +65,6 @@ function loadDesktopNotesOpen(): boolean {
     return window.localStorage.getItem(MARGIN_NOTES_OPEN_KEY) === 'true'
   } catch {
     return false
-  }
-}
-
-function loadNotesTab(): MarginNotesTab {
-  if (typeof window === 'undefined') return 'notes'
-  try {
-    const stored = window.localStorage.getItem(MARGIN_NOTES_TAB_KEY)
-    return stored === 'footnotes' || stored === 'study' ? 'footnotes' : 'notes'
-  } catch {
-    return 'notes'
-  }
-}
-
-function saveNotesTab(tab: MarginNotesTab): void {
-  try {
-    window.localStorage.setItem(MARGIN_NOTES_TAB_KEY, tab)
-  } catch {
-    // Ignore storage quota errors
   }
 }
 
@@ -123,15 +103,6 @@ export function FullBiblePage() {
     setHasMountedDesktopNotes(true)
   }
   const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
-  const [notesTab, setNotesTab] = useState<MarginNotesTab>(() =>
-    search.notes ? 'notes' : loadNotesTab(),
-  )
-  const handleNotesTabChange = (nextTab: MarginNotesTab) => {
-    setNotesTab(nextTab)
-    saveNotesTab(nextTab)
-  }
-  const [highlightedFootnoteId, setHighlightedFootnoteId] = useState<number | null>(null)
-  const highlightTimerRef = useRef<number | null>(null)
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
   const touchStartRef = useRef<{
     x: number
@@ -148,9 +119,6 @@ export function FullBiblePage() {
     return () => {
       if (peekTimerRef.current !== null) {
         window.clearTimeout(peekTimerRef.current)
-      }
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current)
       }
     }
   }, [])
@@ -356,7 +324,6 @@ export function FullBiblePage() {
       const nextBody = existing ? `${existing}\n\n${quote}` : quote
       await saveMarginNote(marginPassageKey, nextBody)
       marginEditorHandleRef.current?.setExternalBody(nextBody)
-      handleNotesTabChange('notes')
       if (isMobile) {
         setMobileOpenedBySwipe(false)
         setMobileNotesOpen(true)
@@ -371,47 +338,7 @@ export function FullBiblePage() {
     },
   })
 
-  const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
-  // On mobile the drawer overlays the passage, so keep verse numbers and footnote
-  // superscripts visible while reading whenever Footnotes mode is the remembered tab.
-  const showFootnoteMarkers = (isMobile || desktopNotesOpen) && notesTab === 'footnotes'
-
-  const selectedStudyVerses = useMemo(() => {
-    if (!selectedVerse) return undefined
-    const verses = new Set<number>()
-    for (const key of selectedVerse.keys) {
-      const [keyBook, keyChapter, keyVerse] = key.split('|')
-      if (keyBook === book.name && Number(keyChapter) === chapter) {
-        const verseNum = Number.parseInt(keyVerse ?? '', 10)
-        if (Number.isFinite(verseNum)) verses.add(verseNum)
-      }
-    }
-    return verses.size > 0 ? [...verses].sort((a, b) => a - b) : undefined
-  }, [selectedVerse, book.name, chapter])
-
-  const handleSelectStudyVerse = (verse: number) => {
-    selectVerseRange(book.name, chapter, verse)
-    if (isMobile) {
-      setMobileOpenedBySwipe(false)
-      setMobileNotesOpen(false)
-    }
-  }
-
-  const studyData: BibleStudyData = {
-    bookId: book.bookId,
-    chapter,
-    footnotes: chapterFootnotes,
-    loadingChapter,
-    highlightedFootnoteId,
-    selectedVerses: selectedStudyVerses,
-    selectedVerseLabel: selectedVerse?.reference ?? null,
-    onSelectVerse: handleSelectStudyVerse,
-    onClearVerseSelection: selectedStudyVerses ? clearSelection : undefined,
-  }
-  const effectiveReadingSettings =
-    showFootnoteMarkers && !readingSettings.showVerseNumbers
-      ? { ...readingSettings, showVerseNumbers: true }
-      : readingSettings
+  const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote(Boolean(selectedVerse))
 
   const referencedVerseStart =
     search.verse !== undefined &&
@@ -495,30 +422,6 @@ export function FullBiblePage() {
         }
       : null
 
-  const handleFootnoteClick = (noteId: number) => {
-    hapticTap()
-    handleNotesTabChange('footnotes')
-    setHighlightedFootnoteId(noteId)
-    if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current)
-    }
-    highlightTimerRef.current = window.setTimeout(() => {
-      highlightTimerRef.current = null
-      setHighlightedFootnoteId(null)
-    }, 2200)
-
-    if (isMobile) {
-      setMobileOpenedBySwipe(false)
-      setMobileNotesOpen(true)
-    } else if (!desktopNotesOpen) {
-      setDesktopNotesOpen(true)
-      try {
-        window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-  }
   const prevTarget = getAdjacentChapter(book.bookId, chapter, -1)
   const nextTarget = getAdjacentChapter(book.bookId, chapter, 1)
 
@@ -642,9 +545,8 @@ export function FullBiblePage() {
             passageData={chapterData}
             loading={loadingChapter}
             errorCode={errorCode}
-            readingSettings={effectiveReadingSettings}
-            showFootnotes={showFootnoteMarkers}
-            onFootnoteClick={handleFootnoteClick}
+            readingSettings={readingSettings}
+            onFootnoteClick={highlightFootnote}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
             onMouseLeave={clearHoverHighlight}
@@ -741,9 +643,6 @@ export function FullBiblePage() {
                   noteBody={noteBody}
                   loading={loadingMarginNote}
                   syncError={marginNoteSyncError}
-                  studyData={studyData}
-                  activeTab={notesTab}
-                  onTabChange={handleNotesTabChange}
                   onSave={saveMarginNote}
                   onClose={handleToggleNotes}
                   editorHandleRef={marginEditorHandleRef}
@@ -767,9 +666,6 @@ export function FullBiblePage() {
           noteBody={noteBody}
           loading={loadingMarginNote}
           syncError={marginNoteSyncError}
-          studyData={studyData}
-          activeTab={notesTab}
-          onTabChange={handleNotesTabChange}
           onSave={saveMarginNote}
           onClose={() => setMobileNotesOpen(false)}
         />
@@ -777,6 +673,9 @@ export function FullBiblePage() {
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
+        passageData={chapterData}
+        highlightedFootnoteId={highlightedFootnoteId}
+        enableFootnoteReferrerReturn
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
         errorMessage={saveError}

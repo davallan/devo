@@ -1,8 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
-import { MarginNotesPanel, type MarginNotesTab } from '@/features/bible/components/MarginNotesPanel'
+import { MarginNotesPanel } from '@/features/bible/components/MarginNotesPanel'
 import { cn } from '@/lib/utils'
 
 interface MobileMarginNotesDrawerProps {
@@ -15,9 +14,6 @@ interface MobileMarginNotesDrawerProps {
   noteBody: string
   loading: boolean
   syncError: string | null
-  studyData?: BibleStudyData
-  activeTab?: MarginNotesTab
-  onTabChange?: (tab: MarginNotesTab) => void
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose: () => void
 }
@@ -43,9 +39,6 @@ export function MobileMarginNotesDrawer({
   noteBody,
   loading,
   syncError,
-  studyData,
-  activeTab,
-  onTabChange,
   onSave,
   onClose,
 }: MobileMarginNotesDrawerProps) {
@@ -76,10 +69,6 @@ export function MobileMarginNotesDrawer({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!open || isDismissing || e.touches.length !== 1) return
-    if (e.target instanceof Element && e.target.closest('[role="tablist"]')) {
-      dragRef.current = null
-      return
-    }
     const t = e.touches[0]
     dragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: false }
   }
@@ -189,10 +178,6 @@ export function MobileMarginNotesDrawer({
               noteBody={noteBody}
               loading={loading}
               syncError={syncError}
-              studyData={studyData}
-              activeTab={activeTab}
-              onTabChange={onTabChange}
-              onNavigateToReference={triggerAnimatedClose}
               onSave={onSave}
               onClose={triggerAnimatedClose}
               className="mx-0 flex min-h-0 flex-1 flex-col rounded-xl border"

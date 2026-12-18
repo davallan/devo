@@ -8,6 +8,22 @@ const BottomDrawerTrigger = DialogPrimitive.Trigger
 const BottomDrawerPortal = DialogPrimitive.Portal
 const BottomDrawerClose = DialogPrimitive.Close
 
+const OVERFLOW_SCROLL_VALUES = new Set(['auto', 'scroll', 'overlay'])
+
+function findScrollableAncestor(target: EventTarget | null, boundary: HTMLElement): HTMLElement | null {
+  let node = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  while (node && node !== boundary) {
+    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1) {
+      const overflowY = window.getComputedStyle(node).overflowY
+      if (OVERFLOW_SCROLL_VALUES.has(overflowY)) {
+        return node
+      }
+    }
+    node = node.parentElement
+  }
+  return null
+}
+
 const BottomDrawerContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -26,7 +42,11 @@ const BottomDrawerContent = React.forwardRef<
   ...props
 }, ref) => {
   const closeBtnRef = React.useRef<HTMLButtonElement | null>(null)
-  const dragStartRef = React.useRef<{ y: number; time: number } | null>(null)
+  const dragStartRef = React.useRef<{
+    y: number
+    time: number
+    scrollable: HTMLElement | null
+  } | null>(null)
   const dragYRef = React.useRef(0)
   const [dragY, setDragY] = React.useState(0)
   const [isDragging, setIsDragging] = React.useState(false)
@@ -34,7 +54,12 @@ const BottomDrawerContent = React.forwardRef<
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     onTouchStart?.(e)
     if (e.defaultPrevented || e.touches.length !== 1) return
-    dragStartRef.current = { y: e.touches[0].clientY, time: Date.now() }
+    const scrollable = findScrollableAncestor(e.target, e.currentTarget)
+    if (scrollable && scrollable.scrollTop > 0) {
+      dragStartRef.current = null
+      return
+    }
+    dragStartRef.current = { y: e.touches[0].clientY, time: Date.now(), scrollable }
     dragYRef.current = 0
     setIsDragging(true)
   }
@@ -44,6 +69,13 @@ const BottomDrawerContent = React.forwardRef<
     const start = dragStartRef.current
     if (!start || e.touches.length !== 1) return
     const delta = e.touches[0].clientY - start.y
+    if (start.scrollable && (delta <= 0 || start.scrollable.scrollTop > 0)) {
+      dragStartRef.current = null
+      dragYRef.current = 0
+      setIsDragging(false)
+      setDragY(0)
+      return
+    }
     const nextDragY = delta > 0 ? delta : delta * 0.15
     dragYRef.current = nextDragY
     setDragY(nextDragY)

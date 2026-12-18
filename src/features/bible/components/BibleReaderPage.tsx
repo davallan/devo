@@ -19,6 +19,7 @@ import {
   usePassageQuery,
 } from '@/features/bible/hooks/useDayReadings'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
+import { useHighlightedFootnote } from '@/features/bible/hooks/useHighlightedFootnote'
 import { useSpurgeonDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
@@ -166,6 +167,10 @@ export function BibleReaderPage() {
     },
   })
 
+  const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote(
+    Boolean(selectedVerse && !isBonusDevotional),
+  )
+
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
     setActiveDateKey(resolved)
@@ -299,6 +304,7 @@ export function BibleReaderPage() {
           loading={loadingPassage}
           errorCode={errorCode}
           readingSettings={readingSettings}
+          onFootnoteClick={highlightFootnote}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}
@@ -332,6 +338,8 @@ export function BibleReaderPage() {
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
+        passageData={isBonusDevotional ? null : passageData}
+        highlightedFootnoteId={highlightedFootnoteId}
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
         errorMessage={saveError}

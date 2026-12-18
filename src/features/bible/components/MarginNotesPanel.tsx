@@ -1,19 +1,11 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, Feather, Library, Loader2, PanelRightOpen } from 'lucide-react'
+import { Feather, Library, Loader2, PanelRightOpen } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownEditor } from '@/components/shared/MarkdownEditor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import {
-  SegmentedControl,
-  type SegmentedControlOption,
-} from '@/components/ui/segmented-control'
-import {
-  type BibleStudyData,
-  BibleStudyPanel,
-} from '@/features/bible/components/BibleStudyPanel'
 import { useDelayedBoolean } from '@/hooks/useDelayedBoolean'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -23,29 +15,12 @@ export interface MarginNotesEditorHandle {
   setExternalBody: (body: string) => void
 }
 
-export type MarginNotesTab = 'notes' | 'footnotes'
-
-const MARGIN_NOTES_TAB_OPTIONS: ReadonlyArray<SegmentedControlOption<MarginNotesTab>> = [
-  { value: 'notes', label: 'Notes', icon: Feather },
-  { value: 'footnotes', label: 'Footnotes', icon: BookOpen },
-]
-
-const EMPTY_STUDY_DATA: BibleStudyData = {
-  footnotes: [],
-  loadingChapter: false,
-  highlightedFootnoteId: null,
-}
-
 interface MarginNotesPanelProps {
   passageKey: string
   passageTitle: string
   noteBody: string
   loading: boolean
   syncError: string | null
-  studyData?: BibleStudyData
-  activeTab?: MarginNotesTab
-  onTabChange?: (tab: MarginNotesTab) => void
-  onNavigateToReference?: () => void
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
@@ -58,10 +33,6 @@ interface MarginNotesEditorProps {
   remoteBody: string
   loading: boolean
   syncError: string | null
-  studyData: BibleStudyData
-  activeTab?: MarginNotesTab
-  onTabChange?: (tab: MarginNotesTab) => void
-  onNavigateToReference?: () => void
   onSave: (targetPassageKey: string, body: string) => Promise<void>
   onClose?: () => void
   editorHandleRef?: React.RefObject<MarginNotesEditorHandle | null>
@@ -74,25 +45,11 @@ function MarginNotesEditor({
   remoteBody,
   loading,
   syncError,
-  studyData,
-  activeTab: controlledTab,
-  onTabChange,
-  onNavigateToReference,
   onSave,
   onClose,
   editorHandleRef,
   className,
 }: MarginNotesEditorProps) {
-  const [internalTab, setInternalTab] = useState<MarginNotesTab>('notes')
-  const activeTab = controlledTab ?? internalTab
-  const [hasMountedNotesTab, setHasMountedNotesTab] = useState(() => activeTab === 'notes')
-  if (activeTab === 'notes' && !hasMountedNotesTab) {
-    setHasMountedNotesTab(true)
-  }
-  const selectTab = (nextTab: MarginNotesTab) => {
-    setInternalTab(nextTab)
-    onTabChange?.(nextTab)
-  }
   const [draft, setDraft] = useState(remoteBody)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const showHeaderLoading = useDelayedBoolean(loading)
@@ -104,7 +61,6 @@ function MarginNotesEditor({
   const lastSavedRef = useRef(remoteBody)
   const debounceRef = useRef<number | null>(null)
   const onSaveRef = useRef(onSave)
-  const onTabChangeRef = useRef(onTabChange)
 
   useEffect(() => {
     mountedRef.current = true
@@ -116,10 +72,6 @@ function MarginNotesEditor({
   useEffect(() => {
     onSaveRef.current = onSave
   }, [onSave])
-
-  useEffect(() => {
-    onTabChangeRef.current = onTabChange
-  }, [onTabChange])
 
   useEffect(() => {
     if (!editorHandleRef) return
@@ -136,8 +88,6 @@ function MarginNotesEditor({
         draftRef.current = nextBody
         setDraft(nextBody)
         setSaveState('saved')
-        setInternalTab('notes')
-        onTabChangeRef.current?.('notes')
       },
     }
     return () => {
@@ -229,7 +179,7 @@ function MarginNotesEditor({
                 <Loader2 className="h-3 w-3 animate-spin" />
                 {showHeaderLoading ? 'Loading' : 'Saving'}
               </span>
-            ) : saveState === 'saved' && activeTab === 'notes' ? (
+            ) : saveState === 'saved' ? (
               <span className="text-[11px] text-muted-foreground">Saved</span>
             ) : saveState === 'error' || syncError ? (
               <span role="alert" className="text-[11px] text-destructive">
@@ -272,52 +222,19 @@ function MarginNotesEditor({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 border-b px-4 py-2 md:px-5">
-            <SegmentedControl
-              ariaLabel="Margin notes sections"
-              options={MARGIN_NOTES_TAB_OPTIONS}
-              value={activeTab}
-              onChange={selectTab}
-            />
-          </div>
-
-          <div
-            role="tabpanel"
-            aria-label="Notes"
-            hidden={activeTab !== 'notes'}
-            className={cn(
-              'min-h-0 flex-1 flex-col',
-              activeTab === 'notes' ? 'flex' : 'hidden',
-            )}
-          >
-            {loading ? (
-              <div className="flex min-h-0 flex-1 items-center justify-center">
-                <LoadingSpinner label="Loading margin notes…" className="py-10" />
-              </div>
-            ) : hasMountedNotesTab ? (
-              <MarkdownEditor
-                value={draft}
-                onChange={handleChange}
-                fillHeight
-                overflowFadeClassName="from-card via-card/85"
-                placeholder={`Write margin notes for ${passageTitle}…`}
-                className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
-              />
-            ) : null}
-          </div>
-
-          {activeTab === 'footnotes' && (
-            <div
-              role="tabpanel"
-              aria-label="Footnotes"
-              className="flex min-h-0 flex-1 flex-col overflow-hidden"
-            >
-              <BibleStudyPanel
-                passageTitle={passageTitle}
-                studyData={studyData}
-                onNavigateToReference={onNavigateToReference}
-              />
+          {loading ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <LoadingSpinner label="Loading margin notes…" className="py-10" />
             </div>
+          ) : (
+            <MarkdownEditor
+              value={draft}
+              onChange={handleChange}
+              fillHeight
+              overflowFadeClassName="from-card via-card/85"
+              placeholder={`Write margin notes for ${passageTitle}…`}
+              className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
+            />
           )}
         </div>
       </CardContent>
@@ -325,16 +242,6 @@ function MarginNotesEditor({
   )
 }
 
-export function MarginNotesPanel({
-  studyData = EMPTY_STUDY_DATA,
-  ...props
-}: MarginNotesPanelProps) {
-  return (
-    <MarginNotesEditor
-      key={props.passageKey}
-      {...props}
-      studyData={studyData}
-      remoteBody={props.noteBody}
-    />
-  )
+export function MarginNotesPanel(props: MarginNotesPanelProps) {
+  return <MarginNotesEditor key={props.passageKey} {...props} remoteBody={props.noteBody} />
 }
