@@ -60,11 +60,16 @@ export function BibleBrowsePage() {
       ? OT_BOOKS
       : NT_BOOKS
 
-  const navigateToChapter = (book: BibleBook, chapter: number) => {
+  const navigateToChapter = (
+    book: BibleBook,
+    chapter: number,
+    verse?: number,
+    endVerse?: number,
+  ) => {
     hapticTap()
     void navigate({
       to: '/bible',
-      search: { book: book.bookId, chapter },
+      search: { book: book.bookId, chapter, verse, endVerse },
     })
     window.scrollTo({ top: 0 })
   }
@@ -151,15 +156,21 @@ export function BibleBrowsePage() {
         actions={
           <div className="flex items-center gap-1.5">
             <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <Link to="/bible/search">
+                <Search className="h-3.5 w-3.5" />
+                <span>Search</span>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
               <Link to="/bible/notes">
                 <Feather className="h-3.5 w-3.5" />
-                <span>Notes</span>
+                <span className="hidden sm:inline">Notes</span>
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
               <Link to="/bible/history">
                 <History className="h-3.5 w-3.5" />
-                <span>History</span>
+                <span className="hidden sm:inline">History</span>
               </Link>
             </Button>
           </div>
@@ -177,14 +188,23 @@ export function BibleBrowsePage() {
               if (e.key !== 'Enter') return
               if (parsedReference) {
                 e.preventDefault()
-                navigateToChapter(parsedReference.book, parsedReference.chapter)
+                navigateToChapter(
+                  parsedReference.book,
+                  parsedReference.chapter,
+                  parsedReference.verse,
+                  parsedReference.endVerse,
+                )
               } else if (displayedBooks.length === 1) {
                 e.preventDefault()
                 handleBookClick(displayedBooks[0])
+              } else if (trimmedQuery) {
+                e.preventDefault()
+                hapticTap()
+                void navigate({ to: '/bible/search', search: { q: trimmedQuery } })
               }
             }}
-            placeholder="Filter books or e.g. John 3…"
-            aria-label="Filter Bible books or enter a book and chapter"
+            placeholder="Filter books, e.g. John 3:16, or search…"
+            aria-label="Filter Bible books, jump to a reference, or search Bible text"
             className="pl-9"
           />
         </div>
@@ -192,14 +212,41 @@ export function BibleBrowsePage() {
         {parsedReference && (
           <button
             type="button"
-            onClick={() => navigateToChapter(parsedReference.book, parsedReference.chapter)}
+            onClick={() =>
+              navigateToChapter(
+                parsedReference.book,
+                parsedReference.chapter,
+                parsedReference.verse,
+                parsedReference.endVerse,
+              )
+            }
             className="flex w-full cursor-pointer items-center justify-between rounded-lg bg-primary/15 px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/25"
           >
             <span>
               Jump to {parsedReference.book.name} {parsedReference.chapter}
+              {parsedReference.verse !== undefined
+                ? `:${parsedReference.verse}${
+                    parsedReference.endVerse !== undefined ? `–${parsedReference.endVerse}` : ''
+                  }`
+                : ''}
             </span>
             <ArrowRight className="h-4 w-4" />
           </button>
+        )}
+
+        {trimmedQuery && (
+          <Link
+            to="/bible/search"
+            search={{ q: trimmedQuery }}
+            onClick={() => hapticTap()}
+            className="flex w-full items-center justify-between rounded-lg border border-border/80 bg-card/70 px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            <span className="flex min-w-0 items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">Search Bible text for “{trimmedQuery}”</span>
+            </span>
+            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         )}
 
         {!trimmedQuery && (

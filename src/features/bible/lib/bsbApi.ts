@@ -3,32 +3,18 @@ import {
   FreeUseBibleApi,
 } from 'free-use-bible-api'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
+import {
+  DEFAULT_OFFLINE_TRANSLATION,
+  getOfflineChapters,
+  makeChapterKey,
+  type OfflineChapterRecord,
+  putOfflineChapters,
+  sanitizeChapterAudioLinks,
+} from '@/features/bible/lib/offlineBibleDb'
 
-const BSB_TRANSLATION_ID = 'BSB'
+const BSB_TRANSLATION_ID = DEFAULT_OFFLINE_TRANSLATION
 
 const bibleApi = new FreeUseBibleApi({ useCache: false })
-
-const ALLOWED_AUDIO_HOSTS = new Set(['audio.bible.helloao.org', 'bible.helloao.org'])
-
-function isAllowedAudioUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' && ALLOWED_AUDIO_HOSTS.has(parsed.hostname)
-  } catch {
-    return false
-  }
-}
-
-function sanitizeAudioLinks(raw: unknown): Record<string, string> {
-  if (!raw || typeof raw !== 'object') return {}
-  const clean: Record<string, string> = {}
-  for (const [reader, url] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof url === 'string' && isAllowedAudioUrl(url)) {
-      clean[reader] = url
-    }
-  }
-  return clean
-}
 
 export interface BsbChapterData {
   bookName: string
@@ -82,24 +68,19 @@ export function resolveReaderForChapter(
 const LEGACY_ESV_PREFIX = 'devo:esv:v1:'
 const LEGACY_ESV_DAY_CACHE_KEY = 'devo:esv:day_cache:v1'
 const LEGACY_ESV_KEY_STORAGE = 'devo:esv_api_key'
-const DAY_CACHE_KEY = 'devo:bsb:day_cache:v2'
-const LEGACY_DAY_CACHE_KEY = 'devo:bsb:day_cache:v1'
+const LEGACY_DAY_CACHE_V1_KEY = 'devo:bsb:day_cache:v1'
+const LEGACY_DAY_CACHE_V2_KEY = 'devo:bsb:day_cache:v2'
 
-interface DayPassageCache {
-  dateKey: string
-  passages: Record<string, BsbPassageResult>
-}
+let cleanedLegacyStorage = false
 
-let cleanedLegacyEsv = false
-let activeCacheDateKey: string | null = null
-
-function clearLegacyEsvStorage(): void {
-  if (cleanedLegacyEsv || typeof window === 'undefined') return
-  cleanedLegacyEsv = true
+function clearLegacyPassageStorage(): void {
+  if (cleanedLegacyStorage || typeof window === 'undefined') return
+  cleanedLegacyStorage = true
   try {
     window.localStorage.removeItem(LEGACY_ESV_DAY_CACHE_KEY)
     window.localStorage.removeItem(LEGACY_ESV_KEY_STORAGE)
-    window.localStorage.removeItem(LEGACY_DAY_CACHE_KEY)
+    window.localStorage.removeItem(LEGACY_DAY_CACHE_V1_KEY)
+    window.localStorage.removeItem(LEGACY_DAY_CACHE_V2_KEY)
     const keysToRemove: string[] = []
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i)
@@ -115,130 +96,86 @@ function clearLegacyEsvStorage(): void {
   }
 }
 
-function readDayCache(): DayPassageCache | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.localStorage.getItem(DAY_CACHE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<DayPassageCache>
-    if (typeof parsed.dateKey !== 'string' || !parsed.passages || typeof parsed.passages !== 'object') {
-      window.localStorage.removeItem(DAY_CACHE_KEY)
-      return null
-    }
-    return {
-      dateKey: parsed.dateKey,
-      passages: parsed.passages,
-    }
-  } catch {
-    try {
-      window.localStorage.removeItem(DAY_CACHE_KEY)
-    } catch {
-      // Ignore storage access errors
-    }
-    return null
-  }
-}
-
-function writeDayCache(cache: DayPassageCache): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(DAY_CACHE_KEY, JSON.stringify(cache))
-  } catch {
-    // Ignore storage quota errors
-  }
+/**
+ * Cleans up legacy localStorage passage caches once per session now that
+ * chapters are persisted offline-first in IndexedDB.
+ */
+export function ensureDayCache(_dateKey: string): void {
+  clearLegacyPassageStorage()
 }
 
 /**
- * Ensures the persistent BSB day cache retains passages for the active dateKey
- * and cleans up any legacy ESV storage keys once per session.
+ * Fetches all chapters in a BSB reading passage offline-first from IndexedDB,
+ * falling back to the Free Use Bible API only for missing chapters and writing
+ * them through to IndexedDB for future offline access.
  */
-export function ensureDayCache(dateKey: string): void {
-  clearLegacyEsvStorage()
-  activeCacheDateKey = dateKey
-  const existing = readDayCache()
-  if (existing && existing.dateKey !== dateKey) {
-    writeDayCache({ dateKey, passages: {} })
-  }
-}
-
-function getDayCachedPassage(dateKey: string, reference: string): BsbPassageResult | null {
-  const cache = readDayCache()
-  if (!cache || cache.dateKey !== dateKey) return null
-  const entry = cache.passages[reference]
-  if (
-    !entry ||
-    typeof entry.canonical !== 'string' ||
-    !Array.isArray(entry.chapters) ||
-    entry.chapters.length === 0
-  ) {
-    return null
-  }
-
-  return {
-    canonical: entry.canonical,
-    chapters: entry.chapters.map((ch) => ({
-      ...ch,
-      audioLinks: sanitizeAudioLinks(ch.audioLinks),
-    })),
-  }
-}
-
-function setDayCachedPassage(dateKey: string, reference: string, result: BsbPassageResult): void {
-  // Ignore stale in-flight completions for a day that is no longer active
-  if (activeCacheDateKey !== null && activeCacheDateKey !== dateKey) return
-  const existing = readDayCache()
-  const next: DayPassageCache =
-    existing && existing.dateKey === dateKey
-      ? { dateKey, passages: { ...existing.passages, [reference]: result } }
-      : { dateKey, passages: { [reference]: result } }
-  writeDayCache(next)
-}
-
-/** Fetches all chapters in a BSB reading passage via the Free Use Bible API. */
 export async function fetchBsbPassage(
   reference: string,
   chapters: ChapterRef[],
-  dateKey?: string,
+  _dateKey?: string,
 ): Promise<BsbPassageResult> {
   if (chapters.length === 0) {
     throw new Error(`No chapters specified for passage "${reference}"`)
   }
 
-  if (dateKey) {
-    const cached = getDayCachedPassage(dateKey, reference)
-    if (cached) {
-      return cached
-    }
-  }
+  clearLegacyPassageStorage()
 
-  const responses = await Promise.all(
-    chapters.map((ref) =>
-      bibleApi.getTranslationBookChapter(BSB_TRANSLATION_ID, ref.bookId, ref.chapter),
-    ),
+  const offlineMap = await getOfflineChapters(chapters, BSB_TRANSLATION_ID)
+  const missingRefs = chapters.filter(
+    (ref) => !offlineMap.has(makeChapterKey(ref.bookId, ref.chapter, BSB_TRANSLATION_ID)),
   )
 
-  const mapped: BsbChapterData[] = responses.map((res, idx) => {
-    const ref = chapters[idx]
-    if (!res?.chapter?.content) {
+  if (missingRefs.length > 0) {
+    const responses = await Promise.all(
+      missingRefs.map((ref) =>
+        bibleApi.getTranslationBookChapter(BSB_TRANSLATION_ID, ref.bookId, ref.chapter),
+      ),
+    )
+
+    const now = Date.now()
+    const fetchedRecords: OfflineChapterRecord[] = []
+
+    responses.forEach((res, idx) => {
+      const ref = missingRefs[idx]
+      if (!res?.chapter?.content) {
+        throw new Error(`Missing chapter content for ${ref.book} ${ref.chapter}`)
+      }
+      const key = makeChapterKey(ref.bookId, ref.chapter, BSB_TRANSLATION_ID)
+      const record: OfflineChapterRecord = {
+        key,
+        translationId: BSB_TRANSLATION_ID,
+        bookId: ref.bookId,
+        bookName: ref.book,
+        chapterNumber: ref.chapter,
+        chapter: res.chapter,
+        audioLinks: sanitizeChapterAudioLinks(res.thisChapterAudioLinks),
+        updatedAt: now,
+      }
+      offlineMap.set(key, record)
+      fetchedRecords.push(record)
+    })
+
+    // Write-through asynchronously so offline reads accumulate without blocking UI
+    void putOfflineChapters(fetchedRecords)
+  }
+
+  const mapped: BsbChapterData[] = chapters.map((ref) => {
+    const key = makeChapterKey(ref.bookId, ref.chapter, BSB_TRANSLATION_ID)
+    const record = offlineMap.get(key)
+    if (!record) {
       throw new Error(`Missing chapter content for ${ref.book} ${ref.chapter}`)
     }
     return {
       bookName: ref.book,
       bookId: ref.bookId,
       chapterNumber: ref.chapter,
-      chapter: res.chapter,
-      audioLinks: sanitizeAudioLinks(res.thisChapterAudioLinks),
+      chapter: record.chapter,
+      audioLinks: record.audioLinks,
     }
   })
 
-  const result: BsbPassageResult = {
+  return {
     canonical: reference,
     chapters: mapped,
   }
-
-  if (dateKey && result.chapters.length > 0) {
-    setDayCachedPassage(dateKey, reference, result)
-  }
-
-  return result
 }

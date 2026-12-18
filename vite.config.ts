@@ -52,7 +52,7 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/bible\.helloao\.org\/api\/.*/i,
+            urlPattern: /^https:\/\/bible\.helloao\.org\/api\/(?!.*\/complete(?:\.simple)?\.json$).*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'bsb-api-cache',
