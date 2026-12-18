@@ -60,6 +60,7 @@ interface ProgressSummaryContentProps {
   activeTimerTab: 'read' | 'reflect' | 'pray' | null
   isTimerActive: boolean
   completedCount: number
+  layout?: 'popover' | 'popdown'
 }
 
 function ProgressSummaryContent({
@@ -68,14 +69,17 @@ function ProgressSummaryContent({
   activeTimerTab,
   isTimerActive,
   completedCount,
+  layout = 'popover',
 }: ProgressSummaryContentProps) {
+  const isPopdown = layout === 'popdown'
+
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className="font-serif text-base font-semibold tracking-tight">Today’s Practice</span>
         <span
           className={cn(
-            'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums',
+            'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums whitespace-nowrap',
             completedCount > 0
               ? 'bg-primary/15 text-primary'
               : 'bg-muted text-muted-foreground',
@@ -85,7 +89,13 @@ function ProgressSummaryContent({
         </span>
       </div>
 
-      <div className="space-y-2">
+      <div
+        className={cn(
+          isPopdown
+            ? 'grid grid-cols-1 gap-2 min-[400px]:grid-cols-3'
+            : 'flex flex-col gap-2',
+        )}
+      >
         {PROGRESS_RINGS.map(({ id, label, icon: Icon }) => {
           const seconds = Math.min(timers[id], goalSeconds)
           const pct =
@@ -96,17 +106,31 @@ function ProgressSummaryContent({
             <div
               key={id}
               className={cn(
-                'space-y-2 rounded-xl border px-3 py-2.5 transition-colors',
+                'min-w-0 space-y-2 rounded-xl border px-3 py-2.5 transition-colors',
+                isPopdown && 'min-[400px]:px-2.5',
                 isDone || isCurrent
                   ? 'border-primary/25 bg-primary/[0.06]'
                   : 'border-border/60 bg-background/50',
               )}
             >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-2 font-medium">
+              <div
+                className={cn(
+                  'flex justify-between gap-2 text-xs',
+                  isPopdown
+                    ? 'items-center min-[400px]:flex-col min-[400px]:items-start min-[400px]:gap-1'
+                    : 'items-center',
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex items-center gap-2 whitespace-nowrap font-medium',
+                    isPopdown && 'min-[400px]:gap-1.5',
+                  )}
+                >
                   <span
                     className={cn(
                       'flex h-6 w-6 shrink-0 items-center justify-center rounded-md',
+                      isPopdown && 'min-[400px]:h-5 min-[400px]:w-5',
                       isDone || isCurrent
                         ? 'bg-primary/15 text-primary'
                         : 'bg-muted text-muted-foreground',
@@ -118,14 +142,22 @@ function ProgressSummaryContent({
                   {isCurrent && !isDone && (
                     <span
                       aria-label="Active"
-                      className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary animate-pulse"
                     />
                   )}
                   {isDone && (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-label="Goal met" />
+                    <CheckCircle2
+                      className="h-3.5 w-3.5 shrink-0 text-primary"
+                      aria-label="Goal met"
+                    />
                   )}
                 </span>
-                <span className="tabular-nums text-muted-foreground">
+                <span
+                  className={cn(
+                    'whitespace-nowrap tabular-nums text-muted-foreground',
+                    isPopdown && 'min-[400px]:text-[11px]',
+                  )}
+                >
                   {formatTimer(seconds)} <span className="opacity-50">/</span>{' '}
                   {formatTimer(goalSeconds)}
                 </span>
@@ -529,6 +561,7 @@ export function AppHeader() {
                   activeTimerTab={activeTimerTab}
                   isTimerActive={isTimerActive}
                   completedCount={completedCount}
+                  layout="popdown"
                 />
               </div>
             </div>
