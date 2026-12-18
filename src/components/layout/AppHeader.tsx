@@ -88,7 +88,7 @@ function ProgressSummaryContent({
       <div
         className={cn(
           isPopdown
-            ? 'grid grid-cols-1 gap-2 min-[400px]:grid-cols-3'
+            ? 'grid grid-cols-1 gap-2 min-[340px]:grid-cols-3 min-[340px]:gap-1.5 min-[400px]:gap-2'
             : 'flex flex-col gap-2',
         )}
       >
@@ -103,7 +103,7 @@ function ProgressSummaryContent({
               key={id}
               className={cn(
                 'min-w-0 space-y-2 rounded-xl border px-3 py-2.5 transition-colors',
-                isPopdown && 'min-[400px]:px-2.5',
+                isPopdown && 'min-[340px]:px-2 min-[400px]:px-2.5',
                 isDone || isCurrent
                   ? 'border-primary/25 bg-primary/[0.06]'
                   : 'border-border/60 bg-background/50',
@@ -113,26 +113,32 @@ function ProgressSummaryContent({
                 className={cn(
                   'flex justify-between gap-2 text-xs',
                   isPopdown
-                    ? 'items-center min-[400px]:flex-col min-[400px]:items-start min-[400px]:gap-1'
+                    ? 'items-center min-[340px]:flex-col min-[340px]:items-start min-[340px]:gap-1'
                     : 'items-center',
                 )}
               >
                 <span
                   className={cn(
                     'flex items-center gap-2 whitespace-nowrap font-medium',
-                    isPopdown && 'min-[400px]:gap-1.5',
+                    isPopdown && 'min-[340px]:gap-1 min-[400px]:gap-1.5',
                   )}
                 >
                   <span
                     className={cn(
                       'flex h-6 w-6 shrink-0 items-center justify-center rounded-md',
-                      isPopdown && 'min-[400px]:h-5 min-[400px]:w-5',
+                      isPopdown && 'min-[340px]:h-[18px] min-[340px]:w-[18px] min-[400px]:h-5 min-[400px]:w-5',
                       isDone || isCurrent
                         ? 'bg-primary/15 text-primary'
                         : 'bg-muted text-muted-foreground',
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Icon
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        isPopdown && 'min-[340px]:h-3 min-[340px]:w-3 min-[400px]:h-3.5 min-[400px]:w-3.5',
+                      )}
+                      aria-hidden="true"
+                    />
                   </span>
                   <span>{label}</span>
                   {isCurrent && !isDone && (
@@ -143,7 +149,10 @@ function ProgressSummaryContent({
                   )}
                   {isDone && (
                     <CheckCircle2
-                      className="h-3.5 w-3.5 shrink-0 text-primary"
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 text-primary',
+                        isPopdown && 'min-[340px]:h-3 min-[340px]:w-3 min-[400px]:h-3.5 min-[400px]:w-3.5',
+                      )}
                       aria-label="Goal met"
                     />
                   )}
@@ -151,7 +160,7 @@ function ProgressSummaryContent({
                 <span
                   className={cn(
                     'whitespace-nowrap tabular-nums text-muted-foreground',
-                    isPopdown && 'min-[400px]:text-[11px]',
+                    isPopdown && 'min-[340px]:text-[11px]',
                   )}
                 >
                   {formatTimer(seconds)} <span className="opacity-50">/</span>{' '}
