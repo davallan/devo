@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -61,18 +61,36 @@ function markHasVisited(): void {
 }
 
 export function AuthScreen() {
-  const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
-  const [mode, setMode] = useState<'signin' | 'signup'>(getInitialAuthMode)
+  const { signInWithEmail, signUpWithEmail, signInWithGoogle, sendPasswordReset } = useAuth()
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(getInitialAuthMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [acceptedPolicies, setAcceptedPolicies] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [resetNotice, setResetNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setResetNotice(null)
+    if (mode === 'reset') {
+      setSubmitting(true)
+      try {
+        await sendPasswordReset(email)
+        setResetNotice(
+          `If an account exists for ${email.trim()}, a password reset email has been sent. Check your inbox or spam folder.`,
+        )
+      } catch (err) {
+        const msg = formatAuthError(err, 'Could not send password reset email. Please try again.')
+        if (msg) setError(msg)
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     if (mode === 'signup') {
       if (password !== confirmPassword) {
         setError('Passwords do not match.')
@@ -132,11 +150,19 @@ export function AuthScreen() {
 
       <Card className="w-full max-w-sm">
         <CardHeader className="pb-4">
-          <CardTitle className="text-lg">{mode === 'signin' ? 'Welcome back' : 'Create account'}</CardTitle>
+          <CardTitle className="text-lg">
+            {mode === 'signin'
+              ? 'Welcome back'
+              : mode === 'signup'
+                ? 'Create account'
+                : 'Reset password'}
+          </CardTitle>
           <CardDescription>
             {mode === 'signin'
               ? 'Sign in to sync your prayers and reading progress.'
-              : 'Sign up to save your prayers and reading progress.'}
+              : mode === 'signup'
+                ? 'Sign up to save your prayers and reading progress.'
+                : 'Enter your email address and we’ll send you a link to reset your password.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -152,20 +178,37 @@ export function AuthScreen() {
                 autoComplete="email"
                 className="rounded-none border-0 bg-transparent focus-visible:border-transparent focus-visible:ring-0"
               />
-              <Input
-                type="password"
-                placeholder="Password"
-                aria-label="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                className="rounded-none border-0 bg-transparent focus-visible:border-transparent focus-visible:ring-0"
-              />
+              {mode !== 'reset' && (
+                <div className="relative">
+                  <Input
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Password"
+                    aria-label="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    className="rounded-none border-0 bg-transparent pr-10 focus-visible:border-transparent focus-visible:ring-0"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute top-1/2 right-1.5 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
               {mode === 'signup' && (
                 <Input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   placeholder="Confirm password"
                   aria-label="Confirm password"
                   value={confirmPassword}
@@ -177,6 +220,24 @@ export function AuthScreen() {
                 />
               )}
             </InputGroup>
+
+            {mode === 'signin' && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="cursor-pointer text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  onClick={() => {
+                    setMode('reset')
+                    setPassword('')
+                    setShowPassword(false)
+                    setError(null)
+                    setResetNotice(null)
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
 
             {mode === 'signup' && (
               <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
@@ -215,40 +276,71 @@ export function AuthScreen() {
               </p>
             )}
 
+            {resetNotice && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {resetNotice}
+              </p>
+            )}
+
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {mode === 'signin' ? 'Sign In' : 'Create Account'}
+              {mode === 'signin'
+                ? 'Sign In'
+                : mode === 'signup'
+                  ? 'Create Account'
+                  : 'Send Reset Link'}
             </Button>
           </form>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">or</span>
-            </div>
-          </div>
+          {mode === 'reset' ? (
+            <p className="text-center text-xs text-muted-foreground">
+              Remembered your password?{' '}
+              <button
+                type="button"
+                className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                onClick={() => {
+                  setMode('signin')
+                  setError(null)
+                  setResetNotice(null)
+                }}
+              >
+                Back to sign in
+              </button>
+            </p>
+          ) : (
+            <>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">or</span>
+                </div>
+              </div>
 
-          <Button type="button" variant="outline" className="w-full" onClick={handleGoogle} disabled={submitting}>
-            Continue with Google
-          </Button>
+              <Button type="button" variant="outline" className="w-full" onClick={handleGoogle} disabled={submitting}>
+                Continue with Google
+              </Button>
 
-          <p className="text-center text-xs text-muted-foreground">
-            {mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}
-            <button
-              type="button"
-              className="font-medium text-primary underline-offset-4 hover:underline cursor-pointer"
-              onClick={() => {
-                setMode(mode === 'signin' ? 'signup' : 'signin')
-                setConfirmPassword('')
-                setAcceptedPolicies(false)
-                setError(null)
-              }}
-            >
-              {mode === 'signin' ? 'Sign up' : 'Sign in'}
-            </button>
-          </p>
+              <p className="text-center text-xs text-muted-foreground">
+                {mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}
+                <button
+                  type="button"
+                  className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                  onClick={() => {
+                    setMode(mode === 'signin' ? 'signup' : 'signin')
+                    setConfirmPassword('')
+                    setShowPassword(false)
+                    setAcceptedPolicies(false)
+                    setError(null)
+                    setResetNotice(null)
+                  }}
+                >
+                  {mode === 'signin' ? 'Sign up' : 'Sign in'}
+                </button>
+              </p>
+            </>
+          )}
 
           {mode === 'signin' && (
             <p className="text-center text-[11px] leading-relaxed text-muted-foreground">

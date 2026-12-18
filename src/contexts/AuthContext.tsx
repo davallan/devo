@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -94,6 +95,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signInWithPopup(auth, googleProvider)
   }, [])
 
+  const sendPasswordReset = useCallback(async (email: string) => {
+    if (!auth) throw new Error('Firebase is not configured.')
+    const trimmed = email.trim()
+    if (!trimmed) throw new Error('Please enter an email address.')
+    await sendPasswordResetEmail(auth, trimmed)
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!auth) return
     prevUidRef.current = null
@@ -109,9 +117,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
+      sendPasswordReset,
       signOut,
     }),
-    [user, loading, signInWithEmail, signUpWithEmail, signInWithGoogle, signOut],
+    [
+      user,
+      loading,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      sendPasswordReset,
+      signOut,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
