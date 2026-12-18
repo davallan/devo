@@ -49,11 +49,15 @@ export function BibleSearchPage() {
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
   const currentChapter = clampChapter(currentBook, biblePosition.chapter)
 
-  const [queryInput, setQueryInput] = useState(search.q ?? '')
-  const [prevSearchQ, setPrevSearchQ] = useState(search.q)
-  if (prevSearchQ !== search.q) {
-    setPrevSearchQ(search.q)
-    setQueryInput(search.q ?? '')
+  const urlQ = search.q ?? ''
+  const [queryInput, setQueryInput] = useState(urlQ)
+  const [prevUrlQ, setPrevUrlQ] = useState(urlQ)
+  const [lastSyncedUrlQ, setLastSyncedUrlQ] = useState<string | null>(null)
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ)
+    if (urlQ !== lastSyncedUrlQ) {
+      setQueryInput(urlQ)
+    }
   }
 
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -70,9 +74,10 @@ export function BibleSearchPage() {
   // Sync URL query param smoothly so Back from a verse restores exact search state
   useEffect(() => {
     const trimmed = queryInput.trim()
-    const currentUrlQ = (search.q ?? '').trim()
+    const currentUrlQ = urlQ.trim()
     if (trimmed === currentUrlQ) return
     const timer = window.setTimeout(() => {
+      setLastSyncedUrlQ(trimmed)
       void navigate({
         to: '/bible/search',
         search: {
@@ -84,7 +89,7 @@ export function BibleSearchPage() {
       })
     }, 220)
     return () => window.clearTimeout(timer)
-  }, [queryInput, search.q, search.testament, search.book, navigate])
+  }, [queryInput, urlQ, search.testament, search.book, navigate])
 
   const parsedReference = useMemo(() => parseBibleReferenceQuery(queryInput), [queryInput])
 
@@ -124,10 +129,12 @@ export function BibleSearchPage() {
   }
 
   const updateFilters = (patch: { testament?: Testament; book?: string }) => {
+    const trimmed = queryInput.trim()
+    setLastSyncedUrlQ(trimmed)
     void navigate({
       to: '/bible/search',
       search: {
-        q: queryInput.trim() || undefined,
+        q: trimmed || undefined,
         testament: patch.testament,
         book: patch.book,
       },
