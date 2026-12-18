@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowRight, ArrowUpDown, Feather, Search } from 'lucide-react'
+import { ArrowUpDown, Feather, Search, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -60,7 +60,7 @@ function MarginNotePreviewBody({ body }: { body: string }) {
       }
       className="max-h-24 overflow-hidden"
     >
-      <MarkdownContent disableLinks className="text-sm text-foreground/85">
+      <MarkdownContent disableLinks className="font-reading text-sm leading-relaxed text-foreground/90">
         {body}
       </MarkdownContent>
     </div>
@@ -183,8 +183,21 @@ export function BibleMarginNotesPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes or passages…"
                 aria-label="Search margin notes or Bible passages"
-                className="pl-9"
+                className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    hapticTap()
+                    setSearchQuery('')
+                  }}
+                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
             <SegmentedControl
@@ -203,40 +216,44 @@ export function BibleMarginNotesPage() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {filteredNotes.map((note) => {
-                const targetSearch =
-                  note.book && note.chapter
-                    ? { book: note.book.bookId, chapter: note.chapter, notes: true }
-                    : { notes: true }
+              {(searchQuery.trim() || testamentFilter !== 'ALL') && (
+                <div className="px-0.5 text-xs text-muted-foreground tabular-nums">
+                  {filteredNotes.length.toLocaleString()}{' '}
+                  {filteredNotes.length === 1 ? 'note' : 'notes'}
+                </div>
+              )}
 
-                return (
-                  <Card key={note.passageKey} className="overflow-hidden">
-                    <CardContent className="p-0">
+              <Card>
+                <div className="divide-y divide-border">
+                  {filteredNotes.map((note) => {
+                    const targetSearch =
+                      note.book && note.chapter
+                        ? { book: note.book.bookId, chapter: note.chapter, notes: true }
+                        : { notes: true }
+
+                    return (
                       <Link
+                        key={note.passageKey}
                         to="/bible"
                         search={targetSearch}
                         onClick={() => hapticTap()}
-                        className="block px-4 py-3.5 transition-colors hover:bg-accent/40 sm:px-5 sm:py-4"
+                        className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Feather className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                            <h2 className="truncate font-serif text-base font-semibold text-foreground">
-                              {note.title}
-                            </h2>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                            <span>{formatShortDate(note.updatedAt)}</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </div>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h2 className="truncate font-serif text-sm font-semibold text-primary">
+                            {note.title}
+                          </h2>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {formatShortDate(note.updatedAt)}
+                          </span>
                         </div>
 
                         <MarginNotePreviewBody body={note.body} />
                       </Link>
-                    </CardContent>
-                  </Card>
-                )
-              })}
+                    )
+                  })}
+                </div>
+              </Card>
             </div>
           )}
         </>
