@@ -1,6 +1,6 @@
 import {
+  BackgroundEffectSelector,
   ColorPaletteSelector,
-  ReadingTypographyControls,
   ThemeSelector,
 } from '@/components/shared/PreferenceControls'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,7 +10,7 @@ export function AppearanceSection() {
     <Card>
       <CardHeader className="pb-6">
         <CardTitle className="text-base">Appearance</CardTitle>
-        <CardDescription>Color scheme and scripture passage typography.</CardDescription>
+        <CardDescription>Theme, color palette, and ambient background styles.</CardDescription>
       </CardHeader>
       <CardContent className="divide-y divide-border">
         <div className="space-y-5 pb-5">
@@ -19,7 +19,7 @@ export function AppearanceSection() {
         </div>
 
         <div className="pt-5">
-          <ReadingTypographyControls />
+          <BackgroundEffectSelector />
         </div>
       </CardContent>
     </Card>
