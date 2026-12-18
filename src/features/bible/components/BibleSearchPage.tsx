@@ -180,7 +180,7 @@ export function BibleSearchPage() {
             }}
             placeholder='Search words, "exact phrase", or John 3:16…'
             aria-label="Search Bible text or jump to a verse reference"
-            className="pr-9 pl-9"
+            className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {queryInput && (
             <button
@@ -352,14 +352,9 @@ export function BibleSearchPage() {
                     onClick={() => hapticTap()}
                     className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-serif text-sm font-semibold text-primary">
-                        {match.ref}
-                      </span>
-                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                        {match.testament}
-                      </span>
-                    </div>
+                    <span className="block font-serif text-sm font-semibold text-primary">
+                      {match.ref}
+                    </span>
                     <p className="font-reading text-sm leading-relaxed text-foreground/90">
                       {segments.map((seg, idx) =>
                         seg.highlight ? (
