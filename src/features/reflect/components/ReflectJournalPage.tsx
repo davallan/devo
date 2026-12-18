@@ -13,7 +13,7 @@ import {
   useReflections,
 } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
+import { formatDisplayDate, formatShortDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 
 export function ReflectJournalPage() {
@@ -33,9 +33,13 @@ export function ReflectJournalPage() {
   }, [dateKey, setActiveDateKey])
 
   const { currentEntry, recentEntries, loading, syncError } = useReflections(dateKey)
-  const entryTitle = currentEntry?.title.trim() || formatDefaultReflectionTitle(dateKey)
+  const defaultTitle = formatDefaultReflectionTitle(dateKey)
+  const rawTitle = currentEntry?.title.trim() ?? ''
+  const hasCustomTitle = Boolean(rawTitle && rawTitle !== defaultTitle)
+  const entryTitle = rawTitle || defaultTitle
+  const shortDate = formatShortDate(parseDateKey(dateKey).getTime())
   const entryBody = currentEntry?.body.trim() ?? ''
-  const hasEntry = Boolean(currentEntry && (currentEntry.title.trim() || entryBody))
+  const hasEntry = Boolean(currentEntry && (rawTitle || entryBody))
 
   const filledDateKeys = useMemo(
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
@@ -101,13 +105,21 @@ export function ReflectJournalPage() {
               search={editSearch}
               aria-label="Edit reflection"
               onClick={() => hapticTap()}
-              className="block -m-2 space-y-2.5 rounded-lg p-2 transition-colors hover:bg-accent/30"
+              className="block -m-2 space-y-3 rounded-lg p-2 transition-colors hover:bg-accent/30"
             >
-              <h2 className="font-serif text-xl font-medium leading-snug text-foreground">
-                {entryTitle}
-              </h2>
+              <div className="min-w-0 space-y-1 border-b pb-3">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                  {hasCustomTitle ? shortDate : 'Reflection'}
+                </p>
+                <h2 className="font-serif text-xl font-medium leading-snug text-foreground">
+                  {entryTitle}
+                </h2>
+              </div>
               {entryBody && (
-                <MarkdownContent disableLinks className="font-reading text-base text-foreground/90">
+                <MarkdownContent
+                  disableLinks
+                  className="font-reading text-sm leading-relaxed text-muted-foreground"
+                >
                   {entryBody}
                 </MarkdownContent>
               )}
