@@ -16,7 +16,7 @@ import {
   type ReadingLineSpacing,
   type ThemeMode,
 } from '@/contexts/preferences-context'
-import { hapticTap } from '@/lib/haptics'
+import { hapticTap, setHapticsEnabled } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const THEME_OPTIONS: ReadonlyArray<SegmentedControlOption<ThemeMode>> = [
@@ -477,5 +477,32 @@ export function ReadingTypographyControls() {
         />
       </div>
     </div>
+  )
+}
+
+/** Toggles all UI haptic vibration feedback on or off. */
+export function HapticFeedbackToggle() {
+  const { readingSettings, updateReadingSettings } = usePreferences()
+
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+      <div className="space-y-0.5">
+        <span className="block text-sm">Haptic Feedback</span>
+        <p className="text-[11px] text-muted-foreground">
+          Subtle vibration on taps and confirmation events
+        </p>
+      </div>
+      <Checkbox
+        checked={readingSettings.hapticsEnabled}
+        onCheckedChange={(val) => {
+          const hapticsEnabled = Boolean(val)
+          setHapticsEnabled(hapticsEnabled)
+          if (hapticsEnabled) {
+            hapticTap()
+          }
+          void updateReadingSettings({ hapticsEnabled })
+        }}
+      />
+    </label>
   )
 }

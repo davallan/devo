@@ -35,6 +35,7 @@ export interface ReadingSettings {
   showSpurgeonDevotional: boolean
   audioReader: string
   audioPlaybackRate: number
+  hapticsEnabled: boolean
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -54,6 +55,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showSpurgeonDevotional: false,
   audioReader: '',
   audioPlaybackRate: 1,
+  hapticsEnabled: true,
 }
 
 export const COLOR_PALETTE_LABELS: Record<ColorTheme, string> = {

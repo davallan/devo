@@ -31,6 +31,7 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
 import { userPreferencesDoc } from '@/lib/firestore'
+import { setHapticsEnabled } from '@/lib/haptics'
 
 const THEME_STORAGE_KEY = 'devo:theme'
 const PLAN_STORAGE_KEY = 'devo:reading_plan'
@@ -212,6 +213,8 @@ function mergeReadingSettings(
         : base.showSpurgeonDevotional,
     audioReader: typeof patch.audioReader === 'string' ? patch.audioReader : base.audioReader,
     audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
+    hapticsEnabled:
+      typeof patch.hapticsEnabled === 'boolean' ? patch.hapticsEnabled : base.hapticsEnabled,
   }
 
   // Guarantee at least one daily track remains enabled
@@ -337,6 +340,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     document.documentElement.dataset.readingFont = readingSettings.fontFamily
   }, [readingSettings.fontFamily])
+
+  // Keep global haptics preference synchronized with user settings
+  useEffect(() => {
+    setHapticsEnabled(readingSettings.hapticsEnabled)
+  }, [readingSettings.hapticsEnabled])
 
   // Single unified Firestore listener on users/{uid}/settings/preferences
   useEffect(() => {
@@ -484,6 +492,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     async (patch: Partial<ReadingSettings>) => {
       const next = mergeReadingSettings(readingSettingsRef.current, patch)
       readingSettingsRef.current = next
+      setHapticsEnabled(next.hapticsEnabled)
       setReadingSettingsState(next)
       saveLocalReadingSettings(next)
 
