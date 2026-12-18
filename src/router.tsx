@@ -32,6 +32,10 @@ const BibleMarginNotesPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleMarginNotesPage'),
   'BibleMarginNotesPage',
 )
+const BibleSearchPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleSearchPage'),
+  'BibleSearchPage',
+)
 const ReflectJournalPage = lazyRouteComponent(
   () => import('@/features/reflect/components/ReflectJournalPage'),
   'ReflectJournalPage',
@@ -201,6 +205,22 @@ const bibleNotesRoute = createRoute({
   component: BibleMarginNotesPage,
 })
 
+const bibleSearchRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'search',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { q?: string; testament?: 'OT' | 'NT'; book?: string } => ({
+    q: typeof search.q === 'string' && search.q.trim() ? search.q : undefined,
+    testament: search.testament === 'OT' || search.testament === 'NT' ? search.testament : undefined,
+    book:
+      typeof search.book === 'string' && search.book.trim()
+        ? search.book.trim().toUpperCase()
+        : undefined,
+  }),
+  component: BibleSearchPage,
+})
+
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
   date: isValidDateKey(search.date) ? search.date : undefined,
 })
@@ -337,7 +357,13 @@ const catchAllRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   readRoute,
-  bibleRoute.addChildren([bibleIndexRoute, bibleBrowseRoute, bibleHistoryRoute, bibleNotesRoute]),
+  bibleRoute.addChildren([
+    bibleIndexRoute,
+    bibleBrowseRoute,
+    bibleHistoryRoute,
+    bibleNotesRoute,
+    bibleSearchRoute,
+  ]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,

@@ -136,22 +136,29 @@ export function getAdjacentChapter(
 }
 
 /**
- * Parses quick reference queries like "john 3", "ps 23", "1 jn 3", or "John 3:16"
- * into a book and chapter.
+ * Parses quick reference queries like "john 3", "ps 23", "1 jn 3", "John 3:16",
+ * or "Romans 8:28-30" into a book, chapter, and optional verse range.
  */
 export function parseBibleReferenceQuery(
   query: string,
-): { book: BibleBook; chapter: number } | null {
+): { book: BibleBook; chapter: number; verse?: number; endVerse?: number } | null {
   const trimmed = query.trim().replace(/\s+/g, ' ')
   if (!trimmed) return null
 
-  const match = /^(.+?)\s+(\d+)(?::\d+)?$/.exec(trimmed)
+  const match = /^(.+?)\s+(\d+)(?::(\d+)(?:\s*[-\u2013]\s*(\d+))?)?$/.exec(trimmed)
   if (!match) return null
 
   const bookQuery = match[1].trim().toLowerCase()
   const compactQuery = bookQuery.replace(/\s+/g, '')
   const chapterNum = Number.parseInt(match[2], 10)
   if (!bookQuery || !Number.isFinite(chapterNum) || chapterNum < 1) return null
+
+  const verseNum = match[3] ? Number.parseInt(match[3], 10) : undefined
+  const rawEndVerse = match[4] ? Number.parseInt(match[4], 10) : undefined
+  const endVerseNum =
+    verseNum !== undefined && rawEndVerse !== undefined && rawEndVerse >= verseNum
+      ? rawEndVerse
+      : undefined
 
   const exact = BIBLE_BOOKS.find(
     (b) =>
@@ -172,7 +179,12 @@ export function parseBibleReferenceQuery(
     )
 
   if (!matchedBook || chapterNum > matchedBook.chapters) return null
-  return { book: matchedBook, chapter: clampChapter(matchedBook, chapterNum) }
+  return {
+    book: matchedBook,
+    chapter: clampChapter(matchedBook, chapterNum),
+    ...(verseNum !== undefined && verseNum >= 1 ? { verse: verseNum } : {}),
+    ...(endVerseNum !== undefined ? { endVerse: endVerseNum } : {}),
+  }
 }
 
 /** Validates and normalizes an unknown position payload, falling back to Genesis 1. */

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
   Feather,
+  Search,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -559,31 +560,45 @@ export function FullBiblePage() {
               void refetchChapter()
             }}
             headerActions={
-              <Button
-                type="button"
-                variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                onClick={handleToggleNotes}
-                aria-label={
-                  !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                }
-                aria-pressed={!isMobile && desktopNotesOpen}
-              >
-                <Feather
-                  className={cn(
-                    'h-3.5 w-3.5',
-                    hasNotes && 'text-primary sm:text-current',
-                  )}
-                />
-                <span className="hidden sm:inline">Notes</span>
-                {hasNotes && !desktopNotesOpen && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+              <>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                  onClick={() => hapticTap()}
+                >
+                  <Link to="/bible/search" aria-label="Search Bible">
+                    <Search className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Search</span>
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                  onClick={handleToggleNotes}
+                  aria-label={
+                    !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                  }
+                  aria-pressed={!isMobile && desktopNotesOpen}
+                >
+                  <Feather
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      hasNotes && 'text-primary sm:text-current',
+                    )}
                   />
-                )}
-              </Button>
+                  <span className="hidden sm:inline">Notes</span>
+                  {hasNotes && !desktopNotesOpen && (
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                    />
+                  )}
+                </Button>
+              </>
             }
             footer={
               <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
