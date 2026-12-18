@@ -58,16 +58,22 @@ export function AppShell() {
 
       <main
         className={cn(
-          'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5 sm:pb-10',
+          'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5',
           isBibleReaderRoute ? 'max-w-5xl' : 'max-w-2xl',
-          hideFloatingNav
-            ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
-            : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]',
+          isOnboardingRoute && 'flex flex-col',
+          isOnboardingRoute
+            ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5'
+            : hideFloatingNav
+              ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-10'
+              : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:pb-10',
         )}
       >
         <div
           key={isOnboardingRoute ? '/onboarding' : pathname}
-          className={cn(!isFormRoute && !isOnboardingRoute && 'animate-tab-enter')}
+          className={cn(
+            isOnboardingRoute && 'flex flex-1 flex-col',
+            !isFormRoute && !isOnboardingRoute && 'animate-tab-enter',
+          )}
         >
           {!isFormRoute && !isOnboardingRoute && !isBibleRoute && <PwaInstallPrompt />}
           <Outlet />

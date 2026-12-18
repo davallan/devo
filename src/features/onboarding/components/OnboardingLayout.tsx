@@ -24,7 +24,7 @@ export function OnboardingLayout() {
   const isFinalStep = currentIndex === ONBOARDING_STEPS.length - 1
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col justify-between py-3 sm:py-6">
+    <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between py-2 sm:py-4">
       <div className="flex min-h-12 items-center justify-between gap-4 pb-4">
         {!isFinalStep && (
           <>
