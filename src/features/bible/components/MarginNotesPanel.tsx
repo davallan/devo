@@ -23,20 +23,17 @@ export interface MarginNotesEditorHandle {
   setExternalBody: (body: string) => void
 }
 
-export type MarginNotesTab = 'notes' | 'study'
+export type MarginNotesTab = 'notes' | 'footnotes'
 
 const MARGIN_NOTES_TAB_OPTIONS: ReadonlyArray<SegmentedControlOption<MarginNotesTab>> = [
   { value: 'notes', label: 'Notes', icon: Feather },
-  { value: 'study', label: 'Study', icon: BookOpen },
+  { value: 'footnotes', label: 'Footnotes', icon: BookOpen },
 ]
 
 const EMPTY_STUDY_DATA: BibleStudyData = {
   footnotes: [],
   loadingChapter: false,
   highlightedFootnoteId: null,
-  crossRefs: [],
-  loadingCrossRefs: false,
-  crossRefsError: false,
 }
 
 interface MarginNotesPanelProps {
@@ -309,10 +306,10 @@ function MarginNotesEditor({
             ) : null}
           </div>
 
-          {activeTab === 'study' && (
+          {activeTab === 'footnotes' && (
             <div
               role="tabpanel"
-              aria-label="Study"
+              aria-label="Footnotes"
               className="flex min-h-0 flex-1 flex-col overflow-hidden"
             >
               <BibleStudyPanel

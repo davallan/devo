@@ -32,7 +32,6 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
-import { useChapterCrossReferencesQuery } from '@/features/bible/hooks/useBibleStudyData'
 import type { BibleStudyData } from '@/features/bible/components/BibleStudyPanel'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
@@ -74,7 +73,8 @@ function loadDesktopNotesOpen(): boolean {
 function loadNotesTab(): MarginNotesTab {
   if (typeof window === 'undefined') return 'notes'
   try {
-    return window.localStorage.getItem(MARGIN_NOTES_TAB_KEY) === 'study' ? 'study' : 'notes'
+    const stored = window.localStorage.getItem(MARGIN_NOTES_TAB_KEY)
+    return stored === 'footnotes' || stored === 'study' ? 'footnotes' : 'notes'
   } catch {
     return 'notes'
   }
@@ -372,16 +372,9 @@ export function FullBiblePage() {
   })
 
   const chapterFootnotes = chapterData?.chapters[0]?.chapter.footnotes ?? []
-  const isNotesOpen = isMobile ? mobileNotesOpen : desktopNotesOpen
-  const isStudyTabActive = isNotesOpen && notesTab === 'study'
   // On mobile the drawer overlays the passage, so keep verse numbers and footnote
-  // superscripts visible while reading whenever Study mode is the remembered tab.
-  const showStudyMarkers = (isMobile || desktopNotesOpen) && notesTab === 'study'
-  const {
-    data: crossRefs = [],
-    isLoading: loadingCrossRefs,
-    isError: crossRefsError,
-  } = useChapterCrossReferencesQuery(book.bookId, chapter, isStudyTabActive)
+  // superscripts visible while reading whenever Footnotes mode is the remembered tab.
+  const showFootnoteMarkers = (isMobile || desktopNotesOpen) && notesTab === 'footnotes'
 
   const selectedStudyVerses = useMemo(() => {
     if (!selectedVerse) return undefined
@@ -410,16 +403,13 @@ export function FullBiblePage() {
     footnotes: chapterFootnotes,
     loadingChapter,
     highlightedFootnoteId,
-    crossRefs,
-    loadingCrossRefs,
-    crossRefsError,
     selectedVerses: selectedStudyVerses,
     selectedVerseLabel: selectedVerse?.reference ?? null,
     onSelectVerse: handleSelectStudyVerse,
     onClearVerseSelection: selectedStudyVerses ? clearSelection : undefined,
   }
   const effectiveReadingSettings =
-    showStudyMarkers && !readingSettings.showVerseNumbers
+    showFootnoteMarkers && !readingSettings.showVerseNumbers
       ? { ...readingSettings, showVerseNumbers: true }
       : readingSettings
 
@@ -507,7 +497,7 @@ export function FullBiblePage() {
 
   const handleFootnoteClick = (noteId: number) => {
     hapticTap()
-    handleNotesTabChange('study')
+    handleNotesTabChange('footnotes')
     setHighlightedFootnoteId(noteId)
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current)
@@ -653,7 +643,7 @@ export function FullBiblePage() {
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={effectiveReadingSettings}
-            showFootnotes={showStudyMarkers}
+            showFootnotes={showFootnoteMarkers}
             onFootnoteClick={handleFootnoteClick}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
