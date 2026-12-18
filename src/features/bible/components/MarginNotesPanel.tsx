@@ -88,6 +88,10 @@ function MarginNotesEditor({
 }: MarginNotesEditorProps) {
   const [internalTab, setInternalTab] = useState<MarginNotesTab>('notes')
   const activeTab = controlledTab ?? internalTab
+  const [hasMountedNotesTab, setHasMountedNotesTab] = useState(() => activeTab === 'notes')
+  if (activeTab === 'notes' && !hasMountedNotesTab) {
+    setHasMountedNotesTab(true)
+  }
   const selectTab = (nextTab: MarginNotesTab) => {
     setInternalTab(nextTab)
     onTabChange?.(nextTab)
@@ -293,7 +297,7 @@ function MarginNotesEditor({
               <div className="flex min-h-0 flex-1 items-center justify-center">
                 <LoadingSpinner label="Loading margin notes…" className="py-10" />
               </div>
-            ) : (
+            ) : hasMountedNotesTab ? (
               <MarkdownEditor
                 value={draft}
                 onChange={handleChange}
@@ -302,7 +306,7 @@ function MarginNotesEditor({
                 placeholder={`Write margin notes for ${passageTitle}…`}
                 className="min-h-0 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 md:rounded-b-xl"
               />
-            )}
+            ) : null}
           </div>
 
           {activeTab === 'study' && (

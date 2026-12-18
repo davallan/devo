@@ -118,6 +118,10 @@ export function FullBiblePage() {
   const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(
     () => Boolean(search.notes) || loadDesktopNotesOpen(),
   )
+  const [hasMountedDesktopNotes, setHasMountedDesktopNotes] = useState(desktopNotesOpen)
+  if (desktopNotesOpen && !hasMountedDesktopNotes) {
+    setHasMountedDesktopNotes(true)
+  }
   const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
   const [notesTab, setNotesTab] = useState<MarginNotesTab>(() =>
     search.notes ? 'notes' : loadNotesTab(),
@@ -740,19 +744,21 @@ export function FullBiblePage() {
             )}
           >
             <div className="h-full md:w-[320px] lg:w-[360px]">
-              <MarginNotesPanel
-                passageKey={marginPassageKey}
-                passageTitle={`${book.name} ${chapter}`}
-                noteBody={noteBody}
-                loading={loadingMarginNote}
-                syncError={marginNoteSyncError}
-                studyData={studyData}
-                activeTab={notesTab}
-                onTabChange={handleNotesTabChange}
-                onSave={saveMarginNote}
-                onClose={handleToggleNotes}
-                editorHandleRef={marginEditorHandleRef}
-              />
+              {hasMountedDesktopNotes && (
+                <MarginNotesPanel
+                  passageKey={marginPassageKey}
+                  passageTitle={`${book.name} ${chapter}`}
+                  noteBody={noteBody}
+                  loading={loadingMarginNote}
+                  syncError={marginNoteSyncError}
+                  studyData={studyData}
+                  activeTab={notesTab}
+                  onTabChange={handleNotesTabChange}
+                  onSave={saveMarginNote}
+                  onClose={handleToggleNotes}
+                  editorHandleRef={marginEditorHandleRef}
+                />
+              )}
             </div>
           </div>
         )}

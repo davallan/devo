@@ -74,4 +74,59 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules\/(react|react-dom|scheduler|@tanstack\/react-router|@tanstack\/react-query)\//,
+              priority: 30,
+            },
+            {
+              name: 'firebase-firestore',
+              test: /node_modules\/(@firebase\/firestore|@grpc|protobufjs)\//,
+              priority: 26,
+            },
+            {
+              name: 'firebase-vendor',
+              test: /node_modules\/(@?firebase|idb)\//,
+              priority: 25,
+            },
+            {
+              name: 'shaders-vendor',
+              test: /node_modules\/@paper-design\/shaders/,
+              priority: 25,
+            },
+            {
+              name: 'bible-api',
+              test: /node_modules\/free-use-bible-api\//,
+              priority: 25,
+            },
+            {
+              name: 'codemirror-vendor',
+              test: /node_modules\/(@codemirror|@lezer|cm6-)\//,
+              priority: 25,
+            },
+            {
+              name: 'lexical-vendor',
+              test: /node_modules\/(lexical|@lexical)\//,
+              priority: 25,
+            },
+            {
+              name: 'mdxeditor-vendor',
+              test: /node_modules\/@mdxeditor\//,
+              priority: 25,
+            },
+            {
+              name: 'ui-vendor',
+              test: /node_modules\/(@radix-ui|vaul|lucide-react|clsx|tailwind-merge|class-variance-authority)\//,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
+  },
 })

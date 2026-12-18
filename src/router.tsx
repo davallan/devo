@@ -3,32 +3,95 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
-import { BibleBrowsePage } from '@/features/bible/components/BibleBrowsePage'
-import { BibleHistoryPage } from '@/features/bible/components/BibleHistoryPage'
-import { BibleMarginNotesPage } from '@/features/bible/components/BibleMarginNotesPage'
-import { BibleReaderPage } from '@/features/bible/components/BibleReaderPage'
-import { FullBiblePage } from '@/features/bible/components/FullBiblePage'
-import { OnboardingAudioPage } from '@/features/onboarding/components/OnboardingAudioPage'
-import { OnboardingLayout } from '@/features/onboarding/components/OnboardingLayout'
-import { OnboardingPlanPage } from '@/features/onboarding/components/OnboardingPlanPage'
-import { OnboardingReadingPage } from '@/features/onboarding/components/OnboardingReadingPage'
-import { OnboardingReadyPage } from '@/features/onboarding/components/OnboardingReadyPage'
-import { OnboardingWelcomePage } from '@/features/onboarding/components/OnboardingWelcomePage'
-import { LordsPrayerPage } from '@/features/prayers/components/LordsPrayerPage'
-import { PrayerFormPage } from '@/features/prayers/components/PrayerFormPage'
-import { PrayerListPage } from '@/features/prayers/components/PrayerListPage'
-import { ReflectFormPage } from '@/features/reflect/components/ReflectFormPage'
-import { ReflectJournalPage } from '@/features/reflect/components/ReflectJournalPage'
-import { CopyrightPage } from '@/features/settings/components/CopyrightPage'
-import { PrivacyPolicyPage } from '@/features/settings/components/PrivacyPolicyPage'
-import { SettingsPage } from '@/features/settings/components/SettingsPage'
-import { TermsOfUsePage } from '@/features/settings/components/TermsOfUsePage'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { isValidDateKey } from '@/lib/date'
 import { queryClient } from '@/lib/queryClient'
+
+const BibleReaderPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleReaderPage'),
+  'BibleReaderPage',
+)
+const FullBiblePage = lazyRouteComponent(
+  () => import('@/features/bible/components/FullBiblePage'),
+  'FullBiblePage',
+)
+const BibleBrowsePage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleBrowsePage'),
+  'BibleBrowsePage',
+)
+const BibleHistoryPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleHistoryPage'),
+  'BibleHistoryPage',
+)
+const BibleMarginNotesPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleMarginNotesPage'),
+  'BibleMarginNotesPage',
+)
+const ReflectJournalPage = lazyRouteComponent(
+  () => import('@/features/reflect/components/ReflectJournalPage'),
+  'ReflectJournalPage',
+)
+const ReflectFormPage = lazyRouteComponent(
+  () => import('@/features/reflect/components/ReflectFormPage'),
+  'ReflectFormPage',
+)
+const PrayerListPage = lazyRouteComponent(
+  () => import('@/features/prayers/components/PrayerListPage'),
+  'PrayerListPage',
+)
+const PrayerFormPage = lazyRouteComponent(
+  () => import('@/features/prayers/components/PrayerFormPage'),
+  'PrayerFormPage',
+)
+const LordsPrayerPage = lazyRouteComponent(
+  () => import('@/features/prayers/components/LordsPrayerPage'),
+  'LordsPrayerPage',
+)
+const SettingsPage = lazyRouteComponent(
+  () => import('@/features/settings/components/SettingsPage'),
+  'SettingsPage',
+)
+const CopyrightPage = lazyRouteComponent(
+  () => import('@/features/settings/components/CopyrightPage'),
+  'CopyrightPage',
+)
+const PrivacyPolicyPage = lazyRouteComponent(
+  () => import('@/features/settings/components/PrivacyPolicyPage'),
+  'PrivacyPolicyPage',
+)
+const TermsOfUsePage = lazyRouteComponent(
+  () => import('@/features/settings/components/TermsOfUsePage'),
+  'TermsOfUsePage',
+)
+const OnboardingLayout = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingLayout'),
+  'OnboardingLayout',
+)
+const OnboardingWelcomePage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingWelcomePage'),
+  'OnboardingWelcomePage',
+)
+const OnboardingPlanPage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingPlanPage'),
+  'OnboardingPlanPage',
+)
+const OnboardingReadingPage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingReadingPage'),
+  'OnboardingReadingPage',
+)
+const OnboardingAudioPage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingAudioPage'),
+  'OnboardingAudioPage',
+)
+const OnboardingReadyPage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingReadyPage'),
+  'OnboardingReadyPage',
+)
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: RootLayout,
@@ -297,6 +360,7 @@ export const router = createRouter({
   context: { queryClient },
   scrollRestoration: true,
   defaultPreload: 'intent',
+  defaultPendingComponent: () => <LoadingSpinner className="py-16" />,
 })
 
 declare module '@tanstack/react-router' {
