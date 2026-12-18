@@ -1,11 +1,11 @@
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb'
+import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb'
 import type { ApiTranslationBookChapter } from 'free-use-bible-api'
 import type { Testament } from '@/features/bible/data/bibleBooks'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
 export const OFFLINE_BIBLE_DB_VERSION = 1
-export const OFFLINE_BIBLE_SCHEMA_VERSION = 1
+export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 
 export type OfflineBibleStatus = 'idle' | 'downloading' | 'indexing' | 'ready' | 'error'
@@ -148,6 +148,10 @@ export function getOfflineBibleDb(): Promise<IDBPDatabase<DevoBibleDB> | null> {
           db.createObjectStore('lexicon', { keyPath: 'code' })
         }
       },
+      blocking(_currentVersion, _blockedVersion, event) {
+        ;(event.target as IDBDatabase | null)?.close()
+        dbPromise = null
+      },
       terminated() {
         dbPromise = null
       },
@@ -254,6 +258,19 @@ export async function getCachedChapterCount(): Promise<number> {
   } catch {
     return 0
   }
+}
+
+/** Closes any open connection and completely deletes the `devo-bible` IndexedDB database. */
+export async function deleteOfflineBibleDatabase(): Promise<void> {
+  if (!isIndexedDbAvailable()) return
+
+  if (dbPromise) {
+    const existing = await dbPromise.catch(() => null)
+    dbPromise = null
+    existing?.close()
+  }
+
+  await deleteDB(OFFLINE_BIBLE_DB_NAME)
 }
 
 /** Clears all offline chapters, verses, lexicon entries, and resets translation metadata. */

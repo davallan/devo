@@ -8,32 +8,31 @@ const CURLY_APOSTROPHE_RE = /[\u2018\u2019\u02bc]/g
 const SPLIT_RE = /[\s\u2014\u2013\-/]+/
 const OUTER_PUNCT_RE = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
 const NON_WORD_RE = /[^\p{L}\p{N}]+/gu
-const CLOSING_PUNCT_START_RE = /^[,.;:!?)\]}”’"']/
+const NO_SPACE_AFTER_RE = /[“‘([\u2014]$/
+const NO_SPACE_BEFORE_RE = /^[,.;:?!’”)\]\u2014]/
+
+function needsSpaceBetween(prev: string, next: string): boolean {
+  if (!prev || !next) return false
+  if (/\s$/.test(prev) || /^\s/.test(next)) return false
+  if (NO_SPACE_AFTER_RE.test(prev)) return false
+  if (NO_SPACE_BEFORE_RE.test(next)) return false
+  return true
+}
 
 /**
  * Extracts clean plain text from a BSB `ChapterVerse`, skipping footnote
- * markers and subheadings while preserving word spacing across prose and poetry.
+ * markers and subheadings while preserving word spacing across prose, poetry,
+ * red-letter runs, and inline footnotes.
  */
 export function extractPlainVerseText(verse: ChapterVerse): string {
   let out = ''
-  let needsSeparator = false
-  let prevWasFootnote = false
 
-  const appendText = (raw: string, forceBreakBefore = false) => {
+  const appendText = (raw: string) => {
     if (!raw) return
-    const needsSpace =
-      out.length > 0 &&
-      (forceBreakBefore || needsSeparator) &&
-      !/\s$/.test(out) &&
-      !/^\s/.test(raw) &&
-      !CLOSING_PUNCT_START_RE.test(raw)
-
-    if (needsSpace) {
+    if (needsSpaceBetween(out, raw)) {
       out += ' '
     }
     out += raw
-    needsSeparator = false
-    prevWasFootnote = false
   }
 
   for (const item of verse.content as VerseContentItem[]) {
@@ -45,23 +44,14 @@ export function extractPlainVerseText(verse: ChapterVerse): string {
     if (typeof item !== 'object' || item === null) continue
 
     if ('text' in item && typeof item.text === 'string') {
-      const isPoemLine = 'poem' in item && item.poem !== undefined
-      const isDescriptive = 'descriptive' in item && Boolean(item.descriptive)
-      appendText(item.text, (isPoemLine && !prevWasFootnote) || isDescriptive)
-      if (isDescriptive) {
-        needsSeparator = true
-      }
+      appendText(item.text)
       continue
     }
 
     if ('lineBreak' in item) {
-      needsSeparator = true
-      prevWasFootnote = false
-      continue
-    }
-
-    if ('noteId' in item) {
-      prevWasFootnote = true
+      if (out.length > 0 && !/\s$/.test(out)) {
+        out += ' '
+      }
     }
   }
 

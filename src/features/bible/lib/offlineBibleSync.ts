@@ -1,6 +1,7 @@
 import {
-  clearOfflineBibleData,
+  createIdleOfflineMeta,
   DEFAULT_OFFLINE_TRANSLATION,
+  deleteOfflineBibleDatabase,
   estimateOfflineStorage,
   isIndexedDbAvailable,
   type OfflineTranslationMeta,
@@ -12,6 +13,7 @@ import type {
 import { queryClient } from '@/lib/queryClient'
 
 export const OFFLINE_BIBLE_META_QUERY_KEY = ['offline-bible-meta', DEFAULT_OFFLINE_TRANSLATION] as const
+export const OFFLINE_BIBLE_CHAPTER_COUNT_QUERY_KEY = ['offline-bible-chapter-count'] as const
 
 export interface OfflineBibleSyncState {
   phase: 'idle' | 'downloading' | 'indexing' | 'clearing'
@@ -49,13 +51,21 @@ function cleanupWorker(): void {
   }
 }
 
-function invalidateOfflineQueries(meta?: OfflineTranslationMeta): void {
+function invalidateOfflineQueries(
+  meta?: OfflineTranslationMeta,
+  invalidatePassages = false,
+): void {
   if (meta) {
     queryClient.setQueryData(OFFLINE_BIBLE_META_QUERY_KEY, meta)
   } else {
     void queryClient.invalidateQueries({ queryKey: OFFLINE_BIBLE_META_QUERY_KEY })
   }
+  void queryClient.invalidateQueries({ queryKey: OFFLINE_BIBLE_CHAPTER_COUNT_QUERY_KEY })
   void queryClient.invalidateQueries({ queryKey: ['bible-search'] })
+  if (invalidatePassages) {
+    void queryClient.invalidateQueries({ queryKey: ['bsb-passage'] })
+    void queryClient.invalidateQueries({ queryKey: ['bsb-chapter'] })
+  }
 }
 
 export function getOfflineBibleSyncState(): OfflineBibleSyncState {
@@ -69,8 +79,13 @@ export function subscribeOfflineBibleSync(listener: () => void): () => void {
   }
 }
 
-/** Starts downloading and indexing the full BSB text in a background Web Worker. */
-export async function startOfflineBibleDownload(): Promise<void> {
+/**
+ * Starts downloading and indexing the full BSB text in a background Web Worker.
+ * When `rebuild` is true, fetches a fresh copy bypassing HTTP cache and replaces
+ * all existing local chapters and search indexes.
+ */
+export async function startOfflineBibleDownload(options?: { rebuild?: boolean }): Promise<void> {
+  const rebuild = Boolean(options?.rebuild)
   if (state.phase === 'downloading' || state.phase === 'indexing' || state.phase === 'clearing') {
     return
   }
@@ -138,7 +153,7 @@ export async function startOfflineBibleDownload(): Promise<void> {
         totalBooks: msg.meta.bookCount,
         error: null,
       })
-      invalidateOfflineQueries(msg.meta)
+      invalidateOfflineQueries(msg.meta, rebuild)
       return
     }
 
@@ -171,8 +186,14 @@ export async function startOfflineBibleDownload(): Promise<void> {
   const request: OfflineBibleWorkerRequest = {
     type: 'download',
     translationId: DEFAULT_OFFLINE_TRANSLATION,
+    rebuild,
   }
   worker.postMessage(request)
+}
+
+/** Rebuilds the offline Bible database from a fresh API fetch. */
+export function rebuildOfflineBible(): Promise<void> {
+  return startOfflineBibleDownload({ rebuild: true })
 }
 
 /** Cancels an in-progress offline Bible download or indexing run. */
@@ -185,8 +206,8 @@ export function cancelOfflineBibleDownload(): void {
   }
 }
 
-/** Clears all offline Bible chapters and search indexes from IndexedDB. */
-export async function clearOfflineBible(): Promise<void> {
+/** Completely removes the `devo-bible` IndexedDB database from this device. */
+export async function removeOfflineBibleDatabase(): Promise<void> {
   if (state.phase === 'clearing') return
   cancelOfflineBibleDownload()
   cleanupWorker()
@@ -197,13 +218,14 @@ export async function clearOfflineBible(): Promise<void> {
   })
 
   try {
-    await clearOfflineBibleData(DEFAULT_OFFLINE_TRANSLATION)
+    await deleteOfflineBibleDatabase()
     setState(INITIAL_SYNC_STATE)
-    invalidateOfflineQueries()
+    queryClient.setQueryData(OFFLINE_BIBLE_CHAPTER_COUNT_QUERY_KEY, 0)
+    invalidateOfflineQueries(createIdleOfflineMeta(DEFAULT_OFFLINE_TRANSLATION), true)
   } catch {
     setState({
       ...INITIAL_SYNC_STATE,
-      error: 'Could not clear offline Bible storage.',
+      error: 'Could not remove the offline Bible database.',
     })
   }
 }

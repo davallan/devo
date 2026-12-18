@@ -1,6 +1,7 @@
-import { CheckCircle2, Download, HardDrive, Loader2, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Download, HardDrive, Loader2, RefreshCw, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
+import { formatReadableDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -11,24 +12,34 @@ function formatMegabytes(bytes: number): string {
 
 interface OfflineBibleControlsProps {
   compact?: boolean
+  showHeader?: boolean
   className?: string
 }
 
 /**
  * Displays offline Berean Standard Bible storage status, live download/indexing
- * progress, and controls to download, cancel, or clear IndexedDB data.
+ * progress, and controls to download, rebuild with a fresh fetch, or remove
+ * the local IndexedDB database.
  */
-export function OfflineBibleControls({ compact = false, className }: OfflineBibleControlsProps) {
+export function OfflineBibleControls({
+  compact = false,
+  showHeader = true,
+  className,
+}: OfflineBibleControlsProps) {
   const {
     meta,
+    cachedChapterCount,
     isLoadingMeta,
     isReady,
+    needsRebuild,
+    hasStoredData,
     isSupported,
     isBusy,
     sync,
     startDownload,
+    rebuildDatabase,
     cancelDownload,
-    clearOffline,
+    removeDatabase,
   } = useOfflineBible()
 
   const errorMessage = sync.error ?? (meta?.status === 'error' ? meta.error : null)
@@ -52,13 +63,16 @@ export function OfflineBibleControls({ compact = false, className }: OfflineBibl
         : 0
     progressLabel = `Indexing for search… ${sync.completedBooks} / ${sync.totalBooks} books`
   } else if (sync.phase === 'clearing') {
-    progressLabel = 'Clearing offline Bible data…'
+    progressLabel = 'Removing offline Bible database…'
   }
+
+  const lastUpdatedLabel =
+    meta?.downloadedAt != null ? formatReadableDate(new Date(meta.downloadedAt)) : null
 
   return (
     <div className={cn('space-y-3', className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1">
+        {showHeader && (
           <div className="flex items-center gap-1.5">
             {isReady ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -67,26 +81,37 @@ export function OfflineBibleControls({ compact = false, className }: OfflineBibl
             )}
             <span className="text-sm font-medium leading-none">Offline Bible &amp; Search</span>
           </div>
+        )}
 
-          {isLoadingMeta ? (
-            <p className="text-xs text-muted-foreground">Checking offline storage…</p>
-          ) : !isSupported ? (
-            <p className="text-xs text-muted-foreground">
-              Offline Bible storage is unavailable in this browser environment.
-            </p>
-          ) : isReady && meta ? (
+        {isLoadingMeta ? (
+          <p className="text-xs text-muted-foreground">Checking offline storage…</p>
+        ) : !isSupported ? (
+          <p className="text-xs text-muted-foreground">
+            Offline Bible storage is unavailable in this browser environment.
+          </p>
+        ) : isReady && meta ? (
+          <div className="space-y-1">
             <p className="text-xs text-muted-foreground">
               Berean Standard Bible saved on this device ({meta.chapterCount.toLocaleString()}{' '}
-              chapters · {meta.verseCount.toLocaleString()} verses). Passages load offline-first and
-              full-text search is ready.
+              chapters · {meta.verseCount.toLocaleString()} verses
+              {lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}).
             </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Download the full Berean Standard Bible to read any chapter offline and enable instant
-              full-text search.
-            </p>
-          )}
-        </div>
+            {needsRebuild && (
+              <p className="text-xs font-medium text-primary">
+                An updated search index format is available. Rebuild the database to refresh text
+                formatting and search results.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {cachedChapterCount > 0
+              ? `${cachedChapterCount.toLocaleString()} ${
+                  cachedChapterCount === 1 ? 'chapter' : 'chapters'
+                } cached locally from recent reading. Download the full Berean Standard Bible for complete offline access and full-text search.`
+              : 'Download the full Berean Standard Bible to read any chapter offline and enable instant full-text search.'}
+          </p>
+        )}
       </div>
 
       {isBusy && (
@@ -136,31 +161,61 @@ export function OfflineBibleControls({ compact = false, className }: OfflineBibl
               </Button>
             )
           ) : isReady ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                hapticTap()
-                void clearOffline()
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear Offline Data
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={needsRebuild ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  hapticTap()
+                  void rebuildDatabase()
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Rebuild Database
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  hapticTap()
+                  void removeDatabase()
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove Database
+              </Button>
+            </>
           ) : (
-            <Button
-              type="button"
-              variant={compact ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => {
-                hapticTap()
-                void startDownload()
-              }}
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download Offline Bible
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={compact ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  hapticTap()
+                  void startDownload()
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Offline Bible
+              </Button>
+              {hasStoredData && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    hapticTap()
+                    void removeDatabase()
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Database
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}

@@ -5,6 +5,7 @@ import { AccountApiSection } from '@/features/settings/components/AccountApiSect
 import { AppearanceSection } from '@/features/settings/components/AppearanceSection'
 import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
+import { OfflineBibleSection } from '@/features/settings/components/OfflineBibleSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { ReadingSection } from '@/features/settings/components/ReadingSection'
 
@@ -35,6 +36,7 @@ export function SettingsPage() {
       <DailyPracticeSection />
       <AudioSection />
       <AppearanceSection />
+      <OfflineBibleSection />
       <AccountApiSection />
 
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">

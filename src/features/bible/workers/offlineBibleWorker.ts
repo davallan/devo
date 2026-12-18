@@ -9,6 +9,7 @@ import {
   createIdleOfflineMeta,
   DEFAULT_OFFLINE_TRANSLATION,
   getOfflineBibleDb,
+  getOfflineMeta,
   makeChapterKey,
   makeVerseId,
   OFFLINE_BIBLE_SCHEMA_VERSION,
@@ -20,7 +21,7 @@ import {
 } from '@/features/bible/lib/offlineBibleDb'
 
 export type OfflineBibleWorkerRequest =
-  | { type: 'download'; translationId?: string }
+  | { type: 'download'; translationId?: string; rebuild?: boolean }
   | { type: 'cancel' }
 
 export type OfflineBibleWorkerResponse =
@@ -63,7 +64,7 @@ async function downloadCompleteTranslation(
   signal: AbortSignal,
 ): Promise<ApiTranslationComplete> {
   const url = `${API_ORIGIN}/api/${encodeURIComponent(translationId)}/complete.json`
-  const response = await fetch(url, { signal })
+  const response = await fetch(url, { signal, cache: 'reload' })
   if (!response.ok) {
     throw new Error(`Download failed (${response.status})`)
   }
@@ -121,7 +122,7 @@ async function downloadCompleteTranslation(
   return JSON.parse(decoded) as ApiTranslationComplete
 }
 
-async function runDownloadAndIndex(translationId: string): Promise<void> {
+async function runDownloadAndIndex(translationId: string, rebuild: boolean): Promise<void> {
   activeAbortController?.abort()
   const controller = new AbortController()
   activeAbortController = controller
@@ -132,130 +133,175 @@ async function runDownloadAndIndex(translationId: string): Promise<void> {
     throw new Error('IndexedDB is unavailable in this browser.')
   }
 
-  await putOfflineMeta({
-    ...createIdleOfflineMeta(translationId),
-    status: 'downloading',
-  })
+  const previousMeta = rebuild ? await getOfflineMeta(translationId) : null
+  let clearedExisting = false
 
-  workerScope.postMessage({
-    type: 'progress',
-    phase: 'downloading',
-    loadedBytes: 0,
-    completedBooks: 0,
-    totalBooks: BIBLE_BOOKS.length,
-  })
+  try {
+    if (!rebuild) {
+      await putOfflineMeta({
+        ...createIdleOfflineMeta(translationId),
+        status: 'downloading',
+      })
+    }
 
-  const complete = await downloadCompleteTranslation(translationId, signal)
-  if (signal.aborted) {
-    throw new DOMException('Aborted', 'AbortError')
-  }
-
-  const canonicalBooks = complete.books
-    .map((apiBook) => {
-      const lookup = BOOK_META_BY_ID.get(apiBook.id.toUpperCase())
-      if (!lookup) return null
-      return { apiBook, book: lookup.book, order: lookup.order }
+    workerScope.postMessage({
+      type: 'progress',
+      phase: 'downloading',
+      loadedBytes: 0,
+      completedBooks: 0,
+      totalBooks: BIBLE_BOOKS.length,
     })
-    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-    .sort((a, b) => a.order - b.order)
 
-  const totalBooks = canonicalBooks.length
-  if (totalBooks === 0) {
-    throw new Error('Complete translation payload contained no recognized books.')
-  }
-
-  await putOfflineMeta({
-    ...createIdleOfflineMeta(translationId),
-    status: 'indexing',
-  })
-
-  const now = Date.now()
-  let completedBooks = 0
-  let totalChapters = 0
-  let totalVerses = 0
-
-  for (let start = 0; start < totalBooks; start += BOOKS_PER_TRANSACTION) {
+    const complete = await downloadCompleteTranslation(translationId, signal)
     if (signal.aborted) {
       throw new DOMException('Aborted', 'AbortError')
     }
 
-    const batch = canonicalBooks.slice(start, start + BOOKS_PER_TRANSACTION)
-    const chapterRecords: OfflineChapterRecord[] = []
-    const verseRecords: OfflineVerseRecord[] = []
+    const canonicalBooks = complete.books
+      .map((apiBook) => {
+        const lookup = BOOK_META_BY_ID.get(apiBook.id.toUpperCase())
+        if (!lookup) return null
+        return { apiBook, book: lookup.book, order: lookup.order }
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .sort((a, b) => a.order - b.order)
 
-    for (const { apiBook, book, order } of batch) {
-      for (const ch of apiBook.chapters) {
-        const chapterNumber = ch.chapter.number
-        chapterRecords.push({
-          key: makeChapterKey(book.bookId, chapterNumber, translationId),
-          translationId,
-          bookId: book.bookId,
-          bookName: book.name,
-          chapterNumber,
-          chapter: ch.chapter,
-          audioLinks: sanitizeChapterAudioLinks(ch.thisChapterAudioLinks),
-          updatedAt: now,
-        })
-        totalChapters += 1
+    const totalBooks = canonicalBooks.length
+    if (totalBooks === 0) {
+      throw new Error('Complete translation payload contained no recognized books.')
+    }
 
-        for (const item of ch.chapter.content) {
-          if (item.type !== 'verse') continue
-          const verseItem = item as ChapterVerse
-          const plainText = extractPlainVerseText(verseItem)
-          if (!plainText) continue
+    if (rebuild) {
+      const clearTx = db.transaction(['chapters', 'verses', 'lexicon', 'meta'], 'readwrite')
+      await Promise.all([
+        clearTx.objectStore('chapters').clear(),
+        clearTx.objectStore('verses').clear(),
+        clearTx.objectStore('lexicon').clear(),
+        clearTx.objectStore('meta').put({
+          ...createIdleOfflineMeta(translationId),
+          status: 'indexing',
+        }),
+      ])
+      await clearTx.done
+      clearedExisting = true
+    } else {
+      await putOfflineMeta({
+        ...createIdleOfflineMeta(translationId),
+        status: 'indexing',
+      })
+    }
 
-          verseRecords.push({
-            id: makeVerseId(order, chapterNumber, verseItem.number),
+    const now = Date.now()
+    let completedBooks = 0
+    let totalChapters = 0
+    let totalVerses = 0
+
+    for (let start = 0; start < totalBooks; start += BOOKS_PER_TRANSACTION) {
+      if (signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError')
+      }
+
+      const batch = canonicalBooks.slice(start, start + BOOKS_PER_TRANSACTION)
+      const chapterRecords: OfflineChapterRecord[] = []
+      const verseRecords: OfflineVerseRecord[] = []
+
+      for (const { apiBook, book, order } of batch) {
+        for (const ch of apiBook.chapters) {
+          const chapterNumber = ch.chapter.number
+          chapterRecords.push({
+            key: makeChapterKey(book.bookId, chapterNumber, translationId),
             translationId,
             bookId: book.bookId,
             bookName: book.name,
-            bookOrder: order,
-            testament: book.testament,
-            chapter: chapterNumber,
-            verse: verseItem.number,
-            ref: `${book.name} ${chapterNumber}:${verseItem.number}`,
-            text: plainText,
-            textLower: normalizeForPhraseMatch(plainText),
-            tokens: tokenizeForIndex(plainText),
+            chapterNumber,
+            chapter: ch.chapter,
+            audioLinks: sanitizeChapterAudioLinks(ch.thisChapterAudioLinks),
+            updatedAt: now,
           })
-          totalVerses += 1
+          totalChapters += 1
+
+          for (const item of ch.chapter.content) {
+            if (item.type !== 'verse') continue
+            const verseItem = item as ChapterVerse
+            const plainText = extractPlainVerseText(verseItem)
+            if (!plainText) continue
+
+            verseRecords.push({
+              id: makeVerseId(order, chapterNumber, verseItem.number),
+              translationId,
+              bookId: book.bookId,
+              bookName: book.name,
+              bookOrder: order,
+              testament: book.testament,
+              chapter: chapterNumber,
+              verse: verseItem.number,
+              ref: `${book.name} ${chapterNumber}:${verseItem.number}`,
+              text: plainText,
+              textLower: normalizeForPhraseMatch(plainText),
+              tokens: tokenizeForIndex(plainText),
+            })
+            totalVerses += 1
+          }
         }
       }
+
+      const tx = db.transaction(['chapters', 'verses'], 'readwrite')
+      const chapterStore = tx.objectStore('chapters')
+      const verseStore = tx.objectStore('verses')
+      for (const record of chapterRecords) {
+        void chapterStore.put(record)
+      }
+      for (const record of verseRecords) {
+        void verseStore.put(record)
+      }
+      await tx.done
+
+      completedBooks += batch.length
+      workerScope.postMessage({
+        type: 'progress',
+        phase: 'indexing',
+        completedBooks,
+        totalBooks,
+      })
     }
 
-    const tx = db.transaction(['chapters', 'verses'], 'readwrite')
-    const chapterStore = tx.objectStore('chapters')
-    const verseStore = tx.objectStore('verses')
-    for (const record of chapterRecords) {
-      void chapterStore.put(record)
+    const readyMeta: OfflineTranslationMeta = {
+      key: translationId,
+      translationId,
+      schemaVersion: OFFLINE_BIBLE_SCHEMA_VERSION,
+      status: 'ready',
+      bookCount: totalBooks,
+      chapterCount: totalChapters,
+      verseCount: totalVerses,
+      downloadedAt: Date.now(),
+      strongsReady: false,
     }
-    for (const record of verseRecords) {
-      void verseStore.put(record)
+    await putOfflineMeta(readyMeta)
+    workerScope.postMessage({ type: 'done', meta: readyMeta })
+  } catch (err) {
+    const isAbort = err instanceof DOMException && err.name === 'AbortError'
+    if (isAbort) {
+      if (rebuild && !clearedExisting && previousMeta) {
+        await putOfflineMeta(previousMeta).catch(() => {})
+      } else {
+        await putOfflineMeta(createIdleOfflineMeta(translationId)).catch(() => {})
+      }
+      workerScope.postMessage({ type: 'cancelled' })
+      return
     }
-    await tx.done
-
-    completedBooks += batch.length
-    workerScope.postMessage({
-      type: 'progress',
-      phase: 'indexing',
-      completedBooks,
-      totalBooks,
-    })
+    const message =
+      err instanceof Error ? err.message : 'Failed to download offline Bible data.'
+    if (rebuild && !clearedExisting && previousMeta?.status === 'ready') {
+      await putOfflineMeta(previousMeta).catch(() => {})
+    } else {
+      await putOfflineMeta({
+        ...createIdleOfflineMeta(translationId),
+        status: 'error',
+        error: message,
+      }).catch(() => {})
+    }
+    workerScope.postMessage({ type: 'error', message })
   }
-
-  const readyMeta: OfflineTranslationMeta = {
-    key: translationId,
-    translationId,
-    schemaVersion: OFFLINE_BIBLE_SCHEMA_VERSION,
-    status: 'ready',
-    bookCount: totalBooks,
-    chapterCount: totalChapters,
-    verseCount: totalVerses,
-    downloadedAt: Date.now(),
-    strongsReady: false,
-  }
-  await putOfflineMeta(readyMeta)
-  workerScope.postMessage({ type: 'done', meta: readyMeta })
 }
 
 workerScope.addEventListener('message', (event) => {
@@ -268,21 +314,6 @@ workerScope.addEventListener('message', (event) => {
 
   if (msg.type === 'download') {
     const translationId = msg.translationId ?? DEFAULT_OFFLINE_TRANSLATION
-    void runDownloadAndIndex(translationId).catch(async (err: unknown) => {
-      const isAbort = err instanceof DOMException && err.name === 'AbortError'
-      if (isAbort) {
-        await putOfflineMeta(createIdleOfflineMeta(translationId)).catch(() => {})
-        workerScope.postMessage({ type: 'cancelled' })
-        return
-      }
-      const message =
-        err instanceof Error ? err.message : 'Failed to download offline Bible data.'
-      await putOfflineMeta({
-        ...createIdleOfflineMeta(translationId),
-        status: 'error',
-        error: message,
-      }).catch(() => {})
-      workerScope.postMessage({ type: 'error', message })
-    })
+    void runDownloadAndIndex(translationId, Boolean(msg.rebuild))
   }
 })
