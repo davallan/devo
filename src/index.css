@@ -383,7 +383,7 @@
 
 .bible-hide-verses .verse-num,
 .bible-hide-verses .chapter-num,
-.bible-hide-footnotes .bible-verse:not(.bible-verse-selected) .footnote-marker {
+.bible-hide-footnotes .footnote-marker {
   display: none;
 }
 

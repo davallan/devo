@@ -207,11 +207,14 @@ export function PassageCard({
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
                 !readingSettings.showVerseNumbers && 'bible-hide-verses',
-                'bible-hide-footnotes',
+                !readingSettings.showFootnotes && 'bible-hide-footnotes',
                 readingSettings.redLetters && 'bible-red-letter',
               )}
             >
-              <BsbPassageContent passage={passageData} onFootnoteClick={onFootnoteClick} />
+              <BsbPassageContent
+                passage={passageData}
+                onFootnoteClick={readingSettings.showFootnotes ? onFootnoteClick : undefined}
+              />
             </div>
 
             {footer}

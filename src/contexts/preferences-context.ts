@@ -27,6 +27,7 @@ export interface ReadingSettings {
   lineSpacing: ReadingLineSpacing
   redLetters: boolean
   showVerseNumbers: boolean
+  showFootnotes: boolean
   prayerViewMode: PrayerViewMode
   showOt: boolean
   showWisdom: boolean
@@ -45,6 +46,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   lineSpacing: 'normal',
   redLetters: false,
   showVerseNumbers: true,
+  showFootnotes: true,
   prayerViewMode: 'list',
   showOt: true,
   showWisdom: true,

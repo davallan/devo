@@ -73,6 +73,25 @@ export function collectSelectedVerseFootnotes(
   return collected
 }
 
+/** Finds the chapter and verse location for a footnote `noteId` within loaded chapters. */
+export function findFootnoteLocation(
+  chapters: ReadonlyArray<BsbChapterData>,
+  noteId: number,
+): { bookName: string; chapter: number; verse: number } | null {
+  for (const ch of chapters) {
+    for (const fn of ch.chapter.footnotes ?? []) {
+      if (fn.noteId === noteId && fn.reference?.verse !== undefined) {
+        return {
+          bookName: ch.bookName,
+          chapter: ch.chapterNumber,
+          verse: fn.reference.verse,
+        }
+      }
+    }
+  }
+  return null
+}
+
 export type FootnoteSegment =
   | { kind: 'text'; text: string }
   | {

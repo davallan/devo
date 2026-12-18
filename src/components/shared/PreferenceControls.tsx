@@ -378,7 +378,7 @@ function TypographyToggleRow({
   )
 }
 
-/** Selects reading font, size, spacing, verse numbers, and red letters with a live Scripture preview. */
+/** Selects reading font, size, spacing, verse numbers, red letters, and footnotes with a live Scripture preview. */
 export function ReadingTypographyControls() {
   const { readingSettings, updateReadingSettings } = usePreferences()
 
@@ -426,6 +426,7 @@ export function ReadingTypographyControls() {
           `bible-size-${readingSettings.fontSize}`,
           `bible-spacing-${readingSettings.lineSpacing}`,
           !readingSettings.showVerseNumbers && 'bible-hide-verses',
+          !readingSettings.showFootnotes && 'bible-hide-footnotes',
           readingSettings.redLetters && 'bible-red-letter',
         )}
       >
@@ -435,7 +436,8 @@ export function ReadingTypographyControls() {
           <span className="verse-num">2</span>and He began to teach them, saying:{' '}
           <span className="verse-num">3</span>
           <span className="words-of-christ">
-            “Blessed are the poor in spirit, for theirs is the kingdom of heaven.”
+            “Blessed are the poor in spirit,<sup className="footnote-marker">a</sup> for theirs is
+            the kingdom of heaven.”
           </span>
         </p>
       </div>
@@ -466,6 +468,12 @@ export function ReadingTypographyControls() {
           description="Highlight the words of Christ"
           checked={readingSettings.redLetters}
           onCheckedChange={(redLetters) => void updateReadingSettings({ redLetters })}
+        />
+        <TypographyToggleRow
+          label="Footnotes"
+          description="Show footnote markers and notes in the verse drawer"
+          checked={readingSettings.showFootnotes}
+          onCheckedChange={(showFootnotes) => void updateReadingSettings({ showFootnotes })}
         />
       </div>
     </div>

@@ -144,6 +144,7 @@ export function BibleReaderPage() {
     clearHoverHighlight,
     handlePassageMouseMove,
     handlePassageClick,
+    selectVerseRange,
     addSelectedVerseToReflection,
     createPrayerFromSelectedVerse,
     clearSelection,
@@ -167,9 +168,14 @@ export function BibleReaderPage() {
     },
   })
 
-  const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote(
-    Boolean(selectedVerse && !isBonusDevotional),
-  )
+  const activePassageData =
+    readingSettings.showFootnotes && !isBonusDevotional ? passageData : null
+
+  const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote({
+    passageData: activePassageData,
+    selectedVerse,
+    selectVerseRange,
+  })
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
@@ -338,7 +344,7 @@ export function BibleReaderPage() {
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
-        passageData={isBonusDevotional ? null : passageData}
+        passageData={activePassageData}
         highlightedFootnoteId={highlightedFootnoteId}
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}

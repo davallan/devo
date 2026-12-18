@@ -198,6 +198,8 @@ function mergeReadingSettings(
     redLetters: typeof patch.redLetters === 'boolean' ? patch.redLetters : base.redLetters,
     showVerseNumbers:
       typeof patch.showVerseNumbers === 'boolean' ? patch.showVerseNumbers : base.showVerseNumbers,
+    showFootnotes:
+      typeof patch.showFootnotes === 'boolean' ? patch.showFootnotes : base.showFootnotes,
     prayerViewMode: isPrayerViewMode(patch.prayerViewMode)
       ? patch.prayerViewMode
       : base.prayerViewMode,

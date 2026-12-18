@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ChevronDown, ChevronRight, Download, Loader2, RefreshCw, Share, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BackgroundEffectSelector } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
@@ -11,9 +11,7 @@ import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
-import { usePwaInstall } from '@/hooks/usePwaInstall'
-import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import { promptPwaInstall } from '@/lib/pwaInstall'
+import { hapticTap } from '@/lib/haptics'
 import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +20,6 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
   const updateStatus = useAppUpdateStatus()
-  const { canPromptNative, showIosInstructions, isInstalled, isPrompting } = usePwaInstall()
   const refreshingPwa = updateStatus === 'checking' || updateStatus === 'update-ready'
   const [funOpen, setFunOpen] = useState(false)
 
@@ -108,30 +105,6 @@ export function SettingsPage() {
           {updateStatus === 'error' && (
             <span role="alert" className="text-xs text-destructive">
               Could not check for updates.
-            </span>
-          )}
-          {!isInstalled && canPromptNative && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isPrompting}
-              onClick={() => {
-                hapticTap()
-                void promptPwaInstall().then((outcome) => {
-                  if (outcome === 'accepted') {
-                    hapticSuccess()
-                  }
-                })
-              }}
-            >
-              <Download className="h-4 w-4" />
-              Install App
-            </Button>
-          )}
-          {!isInstalled && !canPromptNative && showIosInstructions && (
-            <span className="text-xs text-muted-foreground">
-              To install on iOS, tap <Share className="mx-0.5 inline h-3.5 w-3.5 align-text-bottom text-primary" aria-hidden="true" /> Share → Add to Home Screen.
             </span>
           )}
         </CardContent>
