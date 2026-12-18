@@ -7,10 +7,8 @@ import {
   CheckCircle2,
   ChevronsUpDown,
   HeartHandshake,
-  Loader2,
   Menu,
   NotebookPen,
-  RefreshCw,
   Settings,
 } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
@@ -18,10 +16,8 @@ import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { useTimers } from '@/contexts/timers-context'
-import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
-import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 const PROGRESS_RINGS = [
@@ -195,8 +191,6 @@ export function AppHeader() {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
-  const updateStatus = useAppUpdateStatus()
-  const updatingApp = updateStatus === 'checking' || updateStatus === 'update-ready'
   const isProgressOpen = progressOpen && !isBible
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -506,33 +500,6 @@ export function AppHeader() {
                   <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Settings</span>
                 </Link>
-
-                <div className="my-1 border-t border-border/70" role="separator" />
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={updatingApp}
-                  onClick={() => {
-                    hapticTap()
-                    setMenuOpen(false)
-                    void checkForAppUpdate()
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-60"
-                >
-                  {updatingApp ? (
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>
-                    {updateStatus === 'update-ready'
-                      ? 'Updating…'
-                      : updatingApp
-                        ? 'Checking…'
-                        : 'Refresh'}
-                  </span>
-                </button>
               </div>
             )}
           </div>
