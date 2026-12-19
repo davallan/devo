@@ -1,44 +1,27 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { usePreferences } from '@/contexts/preferences-context'
-import { usePwaInstall } from '@/hooks/usePwaInstall'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-const BASE_ONBOARDING_STEPS = [
+const ONBOARDING_STEPS = [
   '/onboarding/welcome',
   '/onboarding/plan',
   '/onboarding/reading',
   '/onboarding/audio',
-  '/onboarding/ready',
-] as const
-
-const FULL_ONBOARDING_STEPS = [
-  '/onboarding/welcome',
-  '/onboarding/plan',
-  '/onboarding/reading',
-  '/onboarding/audio',
-  '/onboarding/install',
   '/onboarding/ready',
 ] as const
 
 export function OnboardingLayout() {
   const navigate = useNavigate()
   const { setOnboardingCompleted } = usePreferences()
-  const { canPromptNative, showIosInstructions, isInstalled } = usePwaInstall()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-
-  const includeInstallStep =
-    pathname === '/onboarding/install' ||
-    (!isInstalled && (canPromptNative || showIosInstructions))
-  const steps = includeInstallStep ? FULL_ONBOARDING_STEPS : BASE_ONBOARDING_STEPS
-
   const currentIndex = Math.max(
     0,
-    steps.findIndex((step) => pathname === step),
+    ONBOARDING_STEPS.findIndex((step) => pathname === step),
   )
   const isFirstStep = currentIndex === 0
-  const isFinalStep = currentIndex === steps.length - 1
+  const isFinalStep = currentIndex === ONBOARDING_STEPS.length - 1
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between py-2 sm:py-4">
@@ -49,11 +32,11 @@ export function OnboardingLayout() {
               role="progressbar"
               aria-valuenow={currentIndex + 1}
               aria-valuemin={1}
-              aria-valuemax={steps.length}
-              aria-label={`Step ${currentIndex + 1} of ${steps.length}`}
+              aria-valuemax={ONBOARDING_STEPS.length}
+              aria-label={`Step ${currentIndex + 1} of ${ONBOARDING_STEPS.length}`}
               className="flex items-center gap-1.5"
             >
-              {steps.map((step, index) => (
+              {ONBOARDING_STEPS.map((step, index) => (
                 <span
                   key={step}
                   className={cn(

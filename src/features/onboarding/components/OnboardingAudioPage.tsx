@@ -3,16 +3,10 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { AudioPreferenceControls } from '@/components/shared/AudioPreferenceControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { usePwaInstall } from '@/hooks/usePwaInstall'
 import { hapticTap } from '@/lib/haptics'
 
 export function OnboardingAudioPage() {
   const navigate = useNavigate()
-  const { canPromptNative, showIosInstructions, isInstalled } = usePwaInstall()
-  const nextStep =
-    !isInstalled && (canPromptNative || showIosInstructions)
-      ? '/onboarding/install'
-      : '/onboarding/ready'
 
   return (
     <div className="space-y-6 py-2">
@@ -46,7 +40,7 @@ export function OnboardingAudioPage() {
           type="button"
           onClick={() => {
             hapticTap()
-            void navigate({ to: nextStep, replace: true })
+            void navigate({ to: '/onboarding/ready', replace: true })
           }}
         >
           Continue
