@@ -92,6 +92,10 @@ const OnboardingAudioPage = lazyRouteComponent(
   () => import('@/features/onboarding/components/OnboardingAudioPage'),
   'OnboardingAudioPage',
 )
+const OnboardingInstallPage = lazyRouteComponent(
+  () => import('@/features/onboarding/components/OnboardingInstallPage'),
+  'OnboardingInstallPage',
+)
 const OnboardingReadyPage = lazyRouteComponent(
   () => import('@/features/onboarding/components/OnboardingReadyPage'),
   'OnboardingReadyPage',
@@ -340,6 +344,12 @@ const onboardingAudioRoute = createRoute({
   component: OnboardingAudioPage,
 })
 
+const onboardingInstallRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: 'install',
+  component: OnboardingInstallPage,
+})
+
 const onboardingReadyRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: 'ready',
@@ -376,6 +386,7 @@ const routeTree = rootRoute.addChildren([
     onboardingPlanRoute,
     onboardingReadingRoute,
     onboardingAudioRoute,
+    onboardingInstallRoute,
     onboardingReadyRoute,
   ]),
   catchAllRoute,
