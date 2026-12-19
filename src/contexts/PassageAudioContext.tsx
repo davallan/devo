@@ -10,7 +10,7 @@ import {
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
-import { buildDailyTracksConfig, getDailyReading } from '@/features/bible/data/readingPlan'
+import { getDailyReading } from '@/features/bible/data/readingPlan'
 import { bsbPassageQueryKey } from '@/features/bible/hooks/useDayReadings'
 import { markPassageCompleteAndReadIds } from '@/features/bible/hooks/useReadingProgress'
 import {
@@ -590,10 +590,11 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                 if (separatorIdx !== -1 && passageKey) {
                   const endedDateKey = passageKey.slice(0, separatorIdx)
                   const endedPassageId = passageKey.slice(separatorIdx + 1)
-                  const dailyReading = getDailyReading(
-                    parseDateKey(endedDateKey),
-                    buildDailyTracksConfig(readingSettings),
-                  )
+                  const dailyReading = getDailyReading(parseDateKey(endedDateKey), {
+                    showOt: readingSettings.showOt,
+                    showWisdom: readingSettings.showWisdom,
+                    showNt: readingSettings.showNt,
+                  })
                   const biblePassages = dailyReading.passages
                   const endedIndex = biblePassages.findIndex((p) => p.id === endedPassageId)
                   if (endedIndex !== -1) {

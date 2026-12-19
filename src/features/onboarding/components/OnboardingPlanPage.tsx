@@ -13,7 +13,7 @@ export function OnboardingPlanPage() {
       <div className="space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; Daily Rhythm</h1>
         <p className="text-sm text-muted-foreground">
-          Follow the shared 1-year schedule or build your own custom reading plan, and set your daily goal.
+          Everyone reads from the same daily schedule. Pick any combination of readings and set your daily goal.
         </p>
       </div>
 

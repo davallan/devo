@@ -1,7 +1,5 @@
-import { useId, useMemo, useState } from 'react'
-import { Calendar, Monitor, Moon, SlidersHorizontal, Sun } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { useId } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
@@ -18,17 +16,6 @@ import {
   type ReadingLineSpacing,
   type ThemeMode,
 } from '@/contexts/preferences-context'
-import { CustomReadingPlanDialog } from '@/features/bible/components/CustomReadingPlanDialog'
-import {
-  buildDailyTracksConfig,
-  type CustomReadingPlan,
-  formatCustomPlanBooksSummary,
-  getCustomPlanStats,
-  getDailyReading,
-  type ReadingPlanMode,
-} from '@/features/bible/data/readingPlan'
-import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { formatReadableDate, parseDateKey } from '@/lib/date'
 import { hapticTap, setHapticsEnabled } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -92,12 +79,7 @@ const GOAL_OPTIONS: ReadonlyArray<SegmentedControlOption<number>> = TIMER_GOAL_O
   label: `${mins} min`,
 }))
 
-const PLAN_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<ReadingPlanMode>> = [
-  { value: 'default', label: '1-Year Plan', icon: Calendar },
-  { value: 'custom', label: 'Custom Plan', icon: SlidersHorizontal },
-]
-
-const DEFAULT_SCRIPTURE_TRACK_OPTIONS = [
+const DAILY_TRACK_OPTIONS = [
   {
     key: 'showOt',
     label: 'Old Testament',
@@ -113,198 +95,52 @@ const DEFAULT_SCRIPTURE_TRACK_OPTIONS = [
     label: 'New Testament',
     description: 'Matthew through Revelation (1 year)',
   },
+  {
+    key: 'showSpurgeonDevotional',
+    label: 'Spurgeon’s Morning & Evening',
+    description: 'Charles Spurgeon’s daily devotional',
+  },
 ] as const
 
-const DEVOTIONAL_TRACK_OPTION = {
-  key: 'showSpurgeonDevotional',
-  label: 'Spurgeon’s Morning & Evening',
-  description: 'Charles Spurgeon’s daily devotional',
-} as const
-
-/** Lets the user follow the shared 1-year schedule or configure a custom book reading plan. */
+/** Lets the user choose any combination of OT, Psalms & Proverbs, NT, and Devotional for their daily reading. */
 export function ReadingTracksSelector() {
   const { readingSettings, updateReadingSettings } = usePreferences()
-  const todayKey = useTodayDateKey()
-  const [builderOpen, setBuilderOpen] = useState(false)
-
-  const isCustomMode =
-    readingSettings.readingPlanMode === 'custom' && readingSettings.customReadingPlan !== null
-  const customPlan = readingSettings.customReadingPlan
-
-  const customStats = useMemo(
-    () => (customPlan ? getCustomPlanStats(customPlan) : null),
-    [customPlan],
-  )
-
-  const customTodayPassages = useMemo(() => {
-    if (!isCustomMode) return []
-    return getDailyReading(parseDateKey(todayKey), buildDailyTracksConfig(readingSettings)).passages
-  }, [isCustomMode, readingSettings, todayKey])
-
-  const defaultEnabledCount =
-    DEFAULT_SCRIPTURE_TRACK_OPTIONS.filter((opt) => readingSettings[opt.key]).length +
-    (readingSettings.showSpurgeonDevotional ? 1 : 0)
-
-  const handlePlanModeChange = (nextMode: ReadingPlanMode) => {
-    if (nextMode === 'custom') {
-      if (customPlan) {
-        void updateReadingSettings({ readingPlanMode: 'custom' })
-      } else {
-        setBuilderOpen(true)
-      }
-      return
-    }
-    void updateReadingSettings({ readingPlanMode: 'default' })
-  }
-
-  const handleSaveCustomPlan = (plan: CustomReadingPlan) => {
-    void updateReadingSettings({
-      readingPlanMode: 'custom',
-      customReadingPlan: plan,
-    })
-  }
-
-  const isDevotionalLastEnabled =
-    !isCustomMode && readingSettings.showSpurgeonDevotional && defaultEnabledCount <= 1
+  const enabledCount = DAILY_TRACK_OPTIONS.filter((opt) => readingSettings[opt.key]).length
 
   return (
-    <div className="space-y-3.5">
-      <SegmentedControl
-        label="Reading Plan"
-        options={PLAN_MODE_OPTIONS}
-        value={isCustomMode ? 'custom' : 'default'}
-        onChange={handlePlanModeChange}
-      />
-
-      {isCustomMode && customPlan && customStats ? (
-        <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-3.5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-semibold leading-snug text-foreground">
-                {formatCustomPlanBooksSummary(customStats.books)}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="secondary" className="text-[11px] font-medium">
-                  {customPlan.orderMode === 'parallel' && customStats.books.length > 1
-                    ? 'Parallel'
-                    : 'Consecutive'}
-                </Badge>
-                <Badge variant="outline" className="text-[11px] font-normal tabular-nums">
-                  {customPlan.orderMode === 'parallel' && customStats.books.length > 1
-                    ? `${customPlan.chaptersPerDay} ch/book (${customStats.dailyChapters}/day)`
-                    : `${customPlan.chaptersPerDay} ${customPlan.chaptersPerDay === 1 ? 'chapter' : 'chapters'}/day`}
-                </Badge>
-                <Badge variant="outline" className="text-[11px] font-normal tabular-nums">
-                  {customPlan.orderMode === 'parallel' && customStats.books.length > 1
-                    ? `Up to ${customStats.totalDays} days`
-                    : `${customStats.totalDays} ${customStats.totalDays === 1 ? 'day' : 'days'}`}
-                </Badge>
-              </div>
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={() => {
-                hapticTap()
-                setBuilderOpen(true)
-              }}
-            >
-              Edit Plan
-            </Button>
-          </div>
-
-          <div className="space-y-0.5 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-            {customTodayPassages.length > 0 && (
-              <p className="truncate">
-                Today:{' '}
-                <span className="font-medium text-foreground">
-                  {customTodayPassages
-                    .slice(0, 3)
-                    .map((p) => p.reference)
-                    .join(' · ')}
-                  {customTodayPassages.length > 3
-                    ? ` + ${customTodayPassages.length - 3} more`
-                    : ''}
-                </span>
-              </p>
-            )}
-            <p>
-              {customPlan.startDate > todayKey ? 'Starts' : 'Started'}{' '}
-              {formatReadableDate(parseDateKey(customPlan.startDate))}
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {DEFAULT_SCRIPTURE_TRACK_OPTIONS.map((track) => {
-            const checked = readingSettings[track.key]
-            const isLastEnabled = checked && defaultEnabledCount <= 1
-            return (
-              <label
-                key={track.key}
-                className={cn(
-                  'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors',
-                  isLastEnabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent/30',
-                  checked && 'border-primary/40 bg-primary/5',
-                )}
-              >
-                <div className="space-y-0.5">
-                  <span className="block text-sm font-medium">{track.label}</span>
-                  <p className="text-xs text-muted-foreground">{track.description}</p>
-                </div>
-                <Checkbox
-                  checked={checked}
-                  disabled={isLastEnabled}
-                  onCheckedChange={(val) => {
-                    const nextVal = Boolean(val)
-                    if (!nextVal && isLastEnabled) return
-                    hapticTap()
-                    void updateReadingSettings({ [track.key]: nextVal })
-                  }}
-                />
-              </label>
-            )
-          })}
-        </div>
-      )}
-
+    <div className="space-y-2.5">
+      <span className="block text-sm font-medium leading-none">Daily Readings</span>
       <div className="space-y-2">
-        <span className="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Optional Devotional
-        </span>
-        <label
-          className={cn(
-            'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors',
-            isDevotionalLastEnabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent/30',
-            readingSettings.showSpurgeonDevotional && 'border-primary/40 bg-primary/5',
-          )}
-        >
-          <div className="space-y-0.5">
-            <span className="block text-sm font-medium">{DEVOTIONAL_TRACK_OPTION.label}</span>
-            <p className="text-xs text-muted-foreground">{DEVOTIONAL_TRACK_OPTION.description}</p>
-          </div>
-          <Checkbox
-            checked={readingSettings.showSpurgeonDevotional}
-            disabled={isDevotionalLastEnabled}
-            onCheckedChange={(val) => {
-              const nextVal = Boolean(val)
-              if (!nextVal && isDevotionalLastEnabled) return
-              hapticTap()
-              void updateReadingSettings({ showSpurgeonDevotional: nextVal })
-            }}
-          />
-        </label>
+        {DAILY_TRACK_OPTIONS.map((track) => {
+          const checked = readingSettings[track.key]
+          const isLastEnabled = checked && enabledCount <= 1
+          return (
+            <label
+              key={track.key}
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors',
+                isLastEnabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent/30',
+                checked && 'border-primary/40 bg-primary/5',
+              )}
+            >
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium">{track.label}</span>
+                <p className="text-xs text-muted-foreground">{track.description}</p>
+              </div>
+              <Checkbox
+                checked={checked}
+                disabled={isLastEnabled}
+                onCheckedChange={(val) => {
+                  const nextVal = Boolean(val)
+                  if (!nextVal && isLastEnabled) return
+                  hapticTap()
+                  void updateReadingSettings({ [track.key]: nextVal })
+                }}
+              />
+            </label>
+          )
+        })}
       </div>
-
-      <CustomReadingPlanDialog
-        open={builderOpen}
-        onOpenChange={setBuilderOpen}
-        initialPlan={customPlan}
-        onSave={handleSaveCustomPlan}
-      />
     </div>
   )
 }

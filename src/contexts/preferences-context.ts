@@ -1,6 +1,5 @@
 import { createContext, useContext } from 'react'
 import type { BiblePosition } from '@/features/bible/data/bibleBooks'
-import type { CustomReadingPlan, ReadingPlanMode } from '@/features/bible/data/readingPlan'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ReadingFontSize = 'sm' | 'base' | 'lg'
@@ -33,8 +32,6 @@ export interface ReadingSettings {
   showOt: boolean
   showWisdom: boolean
   showNt: boolean
-  readingPlanMode: ReadingPlanMode
-  customReadingPlan: CustomReadingPlan | null
   showSpurgeonDevotional: boolean
   audioReader: string
   audioPlaybackRate: number
@@ -55,8 +52,6 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showOt: true,
   showWisdom: true,
   showNt: true,
-  readingPlanMode: 'default',
-  customReadingPlan: null,
   showSpurgeonDevotional: false,
   audioReader: '',
   audioPlaybackRate: 1,
