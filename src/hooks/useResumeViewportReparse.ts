@@ -84,7 +84,7 @@ export function useResumeViewportReparse(): void {
       el.style.position = 'fixed'
       el.style.inset = '0'
       el.style.zIndex = '2147483647'
-      el.style.backgroundColor = 'var(--background, #FAF8F5)'
+      el.style.backgroundColor = 'var(--background, #121110)'
       el.style.opacity = '1'
       el.style.pointerEvents = 'none'
       el.style.transition = `opacity ${VEIL_FADE_DURATION_MS}ms ease-out`
