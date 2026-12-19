@@ -16,6 +16,10 @@ export default defineConfig({
         'pwa-192x192.png',
         'pwa-512x512.png',
         'pwa-maskable-512x512.png',
+        'shortcut-read-192x192.png',
+        'shortcut-reflect-192x192.png',
+        'shortcut-pray-192x192.png',
+        'shortcut-bible-192x192.png',
       ],
       manifest: {
         name: 'Devo — Daily Word & Prayer',
@@ -43,6 +47,60 @@ export default defineConfig({
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
+          },
+        ],
+        shortcuts: [
+          {
+            name: 'Read',
+            short_name: 'Read',
+            description: "Open today's daily Bible reading",
+            url: '/read',
+            icons: [
+              {
+                src: 'shortcut-read-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+            ],
+          },
+          {
+            name: 'Reflect',
+            short_name: 'Reflect',
+            description: "Write or review today's reflection",
+            url: '/reflect',
+            icons: [
+              {
+                src: 'shortcut-reflect-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+            ],
+          },
+          {
+            name: 'Pray',
+            short_name: 'Pray',
+            description: 'Open your personal prayer list',
+            url: '/pray',
+            icons: [
+              {
+                src: 'shortcut-pray-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+            ],
+          },
+          {
+            name: 'Bible',
+            short_name: 'Bible',
+            description: 'Browse and read the full Bible',
+            url: '/bible',
+            icons: [
+              {
+                src: 'shortcut-bible-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+            ],
           },
         ],
       },
