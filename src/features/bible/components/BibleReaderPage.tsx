@@ -12,7 +12,7 @@ import { PassageFooterAction } from '@/features/bible/components/PassageFooterAc
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
 import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
-import { getDailyReading } from '@/features/bible/data/readingPlan'
+import { buildDailyTracksConfig, getDailyReading } from '@/features/bible/data/readingPlan'
 import {
   bsbPassageQueryKey,
   rebuildDayReadingsCache,
@@ -66,14 +66,26 @@ export function BibleReaderPage() {
     () => new Set(recentEntries.map((entry) => entry.dateKey)),
     [recentEntries],
   )
-  const dailyReading = useMemo(
+  const tracksConfig = useMemo(
     () =>
-      getDailyReading(parseDateKey(dateKey), {
+      buildDailyTracksConfig({
         showOt: readingSettings.showOt,
         showWisdom: readingSettings.showWisdom,
         showNt: readingSettings.showNt,
+        readingPlanMode: readingSettings.readingPlanMode,
+        customReadingPlan: readingSettings.customReadingPlan,
       }),
-    [dateKey, readingSettings.showOt, readingSettings.showWisdom, readingSettings.showNt],
+    [
+      readingSettings.showOt,
+      readingSettings.showWisdom,
+      readingSettings.showNt,
+      readingSettings.readingPlanMode,
+      readingSettings.customReadingPlan,
+    ],
+  )
+  const dailyReading = useMemo(
+    () => getDailyReading(parseDateKey(dateKey), tracksConfig),
+    [dateKey, tracksConfig],
   )
   const passages = useMemo(
     () =>
@@ -118,18 +130,8 @@ export function BibleReaderPage() {
     : null
 
   useEffect(() => {
-    rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), {
-      showOt: readingSettings.showOt,
-      showWisdom: readingSettings.showWisdom,
-      showNt: readingSettings.showNt,
-    })
-  }, [
-    queryClient,
-    dateKey,
-    readingSettings.showOt,
-    readingSettings.showWisdom,
-    readingSettings.showNt,
-  ])
+    rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), tracksConfig)
+  }, [queryClient, dateKey, tracksConfig])
 
   const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(() =>
     new Date().getHours() >= 12 ? 'pm' : 'am',
@@ -317,11 +319,7 @@ export function BibleReaderPage() {
           onClick={handlePassageClick}
           onRetry={() => {
             void refetchPassage()
-            rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), {
-              showOt: readingSettings.showOt,
-              showWisdom: readingSettings.showWisdom,
-              showNt: readingSettings.showNt,
-            })
+            rebuildDayReadingsCache(queryClient, parseDateKey(dateKey), tracksConfig)
           }}
           footer={
             <PassageFooterAction

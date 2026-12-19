@@ -7,7 +7,7 @@ export function ReadingPlanSection() {
       <CardHeader className="pb-6">
         <CardTitle className="text-base">Reading Schedule</CardTitle>
         <CardDescription>
-          Everyone follows the same daily schedule. Choose which readings to include.
+          Follow the shared 1-year schedule or build a custom reading plan from any books of the Bible.
         </CardDescription>
       </CardHeader>
       <CardContent>

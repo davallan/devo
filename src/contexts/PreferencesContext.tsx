@@ -26,6 +26,11 @@ import {
   normalizeBiblePosition,
   saveLastBiblePosition,
 } from '@/features/bible/data/bibleBooks'
+import {
+  buildDailyTracksConfig,
+  normalizeCustomReadingPlan,
+  type ReadingPlanMode,
+} from '@/features/bible/data/readingPlan'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
@@ -187,6 +192,17 @@ function mergeReadingSettings(
       ? 'off'
       : base.backgroundSpeed
 
+  const resolvedCustomPlan =
+    'customReadingPlan' in patch
+      ? normalizeCustomReadingPlan(patch.customReadingPlan)
+      : normalizeCustomReadingPlan(base.customReadingPlan)
+  const requestedPlanMode: ReadingPlanMode =
+    patch.readingPlanMode === 'custom' || patch.readingPlanMode === 'default'
+      ? patch.readingPlanMode
+      : base.readingPlanMode
+  const resolvedPlanMode: ReadingPlanMode =
+    requestedPlanMode === 'custom' && resolvedCustomPlan !== null ? 'custom' : 'default'
+
   const merged: ReadingSettings = {
     colorTheme: isColorTheme(patch.colorTheme) ? patch.colorTheme : base.colorTheme,
     backgroundEffect: isBackgroundEffect(patch.backgroundEffect)
@@ -207,6 +223,8 @@ function mergeReadingSettings(
     showOt: typeof patch.showOt === 'boolean' ? patch.showOt : fallbackShowOt,
     showWisdom: typeof patch.showWisdom === 'boolean' ? patch.showWisdom : base.showWisdom,
     showNt: typeof patch.showNt === 'boolean' ? patch.showNt : base.showNt,
+    readingPlanMode: resolvedPlanMode,
+    customReadingPlan: resolvedCustomPlan,
     showSpurgeonDevotional:
       typeof patch.showSpurgeonDevotional === 'boolean'
         ? patch.showSpurgeonDevotional
@@ -217,8 +235,14 @@ function mergeReadingSettings(
       typeof patch.hapticsEnabled === 'boolean' ? patch.hapticsEnabled : base.hapticsEnabled,
   }
 
-  // Guarantee at least one daily track remains enabled
-  if (!merged.showOt && !merged.showWisdom && !merged.showNt && !merged.showSpurgeonDevotional) {
+  // Guarantee at least one daily track remains enabled in default 1-year mode
+  if (
+    merged.readingPlanMode === 'default' &&
+    !merged.showOt &&
+    !merged.showWisdom &&
+    !merged.showNt &&
+    !merged.showSpurgeonDevotional
+  ) {
     merged.showNt = true
   }
 
@@ -454,11 +478,17 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       const urlDate = new URLSearchParams(window.location.search).get('date')
       if (urlDate && urlDate !== todayKey) return
     }
-    rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), {
-      showOt: readingSettings.showOt,
-      showWisdom: readingSettings.showWisdom,
-      showNt: readingSettings.showNt,
-    })
+    rebuildDayReadingsCache(
+      queryClient,
+      parseDateKey(todayKey),
+      buildDailyTracksConfig({
+        showOt: readingSettings.showOt,
+        showWisdom: readingSettings.showWisdom,
+        showNt: readingSettings.showNt,
+        readingPlanMode: readingSettings.readingPlanMode,
+        customReadingPlan: readingSettings.customReadingPlan,
+      }),
+    )
   }, [
     authLoading,
     preferencesLoaded,
@@ -469,6 +499,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     readingSettings.showOt,
     readingSettings.showWisdom,
     readingSettings.showNt,
+    readingSettings.readingPlanMode,
+    readingSettings.customReadingPlan,
   ])
 
   const setTheme = useCallback(
