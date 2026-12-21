@@ -31,6 +31,8 @@ interface PaperShaderMountLike {
   canvasElement?: HTMLCanvasElement | null
   hasBeenDisposed?: boolean
   renderScale?: number
+  parentWidth?: number
+  parentHeight?: number
 }
 
 interface PaperShaderHostElement extends HTMLElement {
@@ -104,21 +106,33 @@ function checkWebGl2Support(): boolean {
   }
 }
 
-function isShaderMountHealthy(host: PaperShaderHostElement | null): boolean {
+function isShaderContextAlive(host: PaperShaderHostElement | null): boolean {
   const mount = host?.paperShaderMount
   if (!mount || mount.hasBeenDisposed) return false
 
-  const { gl, program, canvasElement, renderScale } = mount
+  const { gl, program, canvasElement } = mount
   if (!gl || !program || !canvasElement || !canvasElement.isConnected) return false
   if (gl.isContextLost()) return false
-  if (canvasElement.width <= 0 || canvasElement.height <= 0) return false
-  if (typeof renderScale === 'number' && !Number.isFinite(renderScale)) return false
 
   try {
     return Boolean(gl.getProgramParameter(program, gl.LINK_STATUS))
   } catch {
     return false
   }
+}
+
+function isShaderMountReady(host: PaperShaderHostElement | null): boolean {
+  if (!isShaderContextAlive(host)) return false
+  const mount = host?.paperShaderMount
+  if (!mount?.canvasElement) return false
+
+  const { canvasElement, renderScale, parentWidth, parentHeight } = mount
+  if (canvasElement.width <= 0 || canvasElement.height <= 0) return false
+  if (typeof parentWidth === 'number' && parentWidth <= 0) return false
+  if (typeof parentHeight === 'number' && parentHeight <= 0) return false
+  if (typeof renderScale === 'number' && !Number.isFinite(renderScale)) return false
+
+  return true
 }
 
 interface ShaderErrorBoundaryProps {
@@ -192,9 +206,14 @@ function ShaderBackdropInstance({
     let timeoutId: number | null = null
     let boundCanvas: HTMLCanvasElement | null = null
 
+    const findHost = () =>
+      container.querySelector<PaperShaderHostElement>('[data-paper-shader]') ??
+      (container.firstElementChild as PaperShaderHostElement | null)
+
     const handleContextLost = (e: Event) => {
       e.preventDefault()
-      if (!disposed) markFailed()
+      if (disposed || findHost()?.paperShaderMount?.hasBeenDisposed) return
+      markFailed()
     }
 
     const handleContextCreationError = () => {
@@ -214,10 +233,6 @@ function ShaderBackdropInstance({
       }
     }
 
-    const findHost = () =>
-      container.querySelector<PaperShaderHostElement>('[data-paper-shader]') ??
-      (container.firstElementChild as PaperShaderHostElement | null)
-
     const inspectMount = () => {
       if (disposed || statusRef.current === 'failed') return
       const host = findHost()
@@ -225,21 +240,19 @@ function ShaderBackdropInstance({
       bindCanvasListeners(canvas)
 
       if (statusRef.current === 'ready') {
-        if (!isShaderMountHealthy(host)) {
+        if (!isShaderContextAlive(host)) {
           markFailed()
         }
         return
       }
 
-      if (isShaderMountHealthy(host) && verifyRafId === null) {
+      if (isShaderMountReady(host) && verifyRafId === null) {
         verifyRafId = window.requestAnimationFrame(() => {
           verifyRafId = null
-          if (disposed || statusRef.current === 'failed') return
-          if (isShaderMountHealthy(findHost())) {
+          if (disposed || statusRef.current !== 'loading') return
+          if (isShaderMountReady(findHost())) {
             statusRef.current = 'ready'
             setStatus('ready')
-          } else {
-            markFailed()
           }
         })
       }
@@ -256,7 +269,7 @@ function ShaderBackdropInstance({
         if (disposed || statusRef.current !== 'loading') return
         if (document.hidden) return
         const host = findHost()
-        if (isShaderMountHealthy(host)) {
+        if (isShaderMountReady(host)) {
           statusRef.current = 'ready'
           setStatus('ready')
         } else {
