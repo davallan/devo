@@ -39,6 +39,7 @@ import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
+import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -76,6 +77,7 @@ export function FullBiblePage() {
   const queryClient = useQueryClient()
   const { isPublicMode } = useAuth()
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
+  useIdleWakeLock(true)
   const {
     isOpen: isAudioOpen,
     passageKey: audioPassageKey,

@@ -30,6 +30,7 @@ import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
+import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess } from '@/lib/haptics'
 
@@ -54,6 +55,7 @@ export function BibleReaderPage() {
 
   const { isPublicMode } = useAuth()
   const { readingSettings } = usePreferences()
+  useIdleWakeLock(true)
   const {
     isOpen: isAudioOpen,
     passageKey: audioPassageKey,
