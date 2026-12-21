@@ -105,7 +105,9 @@ const DAILY_TRACK_OPTIONS = [
 /** Lets the user choose any combination of OT, Psalms & Proverbs, NT, and Devotional for their daily reading. */
 export function ReadingTracksSelector() {
   const { readingSettings, updateReadingSettings } = usePreferences()
-  const enabledCount = DAILY_TRACK_OPTIONS.filter((opt) => readingSettings[opt.key]).length
+  const enabledCount =
+    DAILY_TRACK_OPTIONS.filter((opt) => readingSettings[opt.key]).length +
+    (readingSettings.customReadingPlan ? 1 : 0)
 
   return (
     <div className="space-y-2.5">

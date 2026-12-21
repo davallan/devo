@@ -594,6 +594,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                     showOt: readingSettings.showOt,
                     showWisdom: readingSettings.showWisdom,
                     showNt: readingSettings.showNt,
+                    customReadingPlan: readingSettings.customReadingPlan,
                   })
                   const biblePassages = dailyReading.passages
                   const endedIndex = biblePassages.findIndex((p) => p.id === endedPassageId)

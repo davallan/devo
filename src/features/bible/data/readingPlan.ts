@@ -1,9 +1,12 @@
-import { type BibleBook, NT_BOOKS, OT_BOOKS } from '@/features/bible/data/bibleBooks'
+import type { CustomReadingPlan } from '@/contexts/preferences-context'
+import { type BibleBook, getBibleBook, NT_BOOKS, OT_BOOKS } from '@/features/bible/data/bibleBooks'
+import { isValidDateKey, parseDateKey } from '@/lib/date'
 
 export interface DailyTracksConfig {
   showOt: boolean
   showWisdom: boolean
   showNt: boolean
+  customReadingPlan?: CustomReadingPlan | null
 }
 
 const OT_MAIN_BOOKS = OT_BOOKS.filter((b) => b.bookId !== 'PSA' && b.bookId !== 'PRO')
@@ -109,6 +112,37 @@ function getDayOfYear(date: Date): number {
   return Math.min(365, Math.max(1, Math.floor(diff / oneDay)))
 }
 
+function diffCalendarDays(target: Date, start: Date): number {
+  const utcTarget = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate())
+  const utcStart = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
+  return Math.round((utcTarget - utcStart) / (1000 * 60 * 60 * 24))
+}
+
+export interface CustomPlanDayStatus {
+  book: BibleBook
+  /** 1-based chapter scheduled for `date`, or `null` when before start or after completion. */
+  chapter: number | null
+  state: 'upcoming' | 'active' | 'completed'
+}
+
+/** Resolves the chapter-by-chapter status of a single-book custom reading plan on `date`. */
+export function getCustomPlanStatus(
+  plan: CustomReadingPlan,
+  date: Date,
+): CustomPlanDayStatus | null {
+  const book = getBibleBook(plan.bookId)
+  if (!book || !isValidDateKey(plan.startDateKey)) return null
+
+  const dayOffset = diffCalendarDays(date, parseDateKey(plan.startDateKey))
+  if (dayOffset < 0) {
+    return { book, chapter: null, state: 'upcoming' }
+  }
+  if (dayOffset >= book.chapters) {
+    return { book, chapter: null, state: 'completed' }
+  }
+  return { book, chapter: dayOffset + 1, state: 'active' }
+}
+
 export function getDailyReading(
   date: Date,
   tracks: DailyTracksConfig = { showOt: true, showWisdom: true, showNt: true },
@@ -140,6 +174,23 @@ export function getDailyReading(
       reference: ntStream[idx].reference,
       chapters: ntStream[idx].chapters,
     })
+  }
+  if (tracks.customReadingPlan) {
+    const status = getCustomPlanStatus(tracks.customReadingPlan, date)
+    if (status?.state === 'active' && status.chapter !== null) {
+      passages.push({
+        id: `custom:${status.book.bookId}`,
+        label: 'Custom Plan',
+        reference: `${status.book.name} ${status.chapter}`,
+        chapters: [
+          {
+            book: status.book.name,
+            bookId: status.book.bookId,
+            chapter: status.chapter,
+          },
+        ],
+      })
+    }
   }
 
   return {

@@ -18,6 +18,11 @@ export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'random' | 'none'
 export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'
 export type PrayerViewMode = 'list' | 'stack'
 
+export interface CustomReadingPlan {
+  bookId: string
+  startDateKey: string
+}
+
 export interface ReadingSettings {
   colorTheme: ColorTheme
   backgroundEffect: BackgroundEffect
@@ -33,6 +38,7 @@ export interface ReadingSettings {
   showWisdom: boolean
   showNt: boolean
   showSpurgeonDevotional: boolean
+  customReadingPlan: CustomReadingPlan | null
   audioReader: string
   audioPlaybackRate: number
   hapticsEnabled: boolean
@@ -53,6 +59,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   showWisdom: true,
   showNt: true,
   showSpurgeonDevotional: false,
+  customReadingPlan: null,
   audioReader: '',
   audioPlaybackRate: 1,
   hapticsEnabled: true,

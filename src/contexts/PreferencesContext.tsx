@@ -13,6 +13,7 @@ import {
   type BackgroundEffect,
   type ColorTheme,
   type ConcreteColorTheme,
+  type CustomReadingPlan,
   type PrayerViewMode,
   type ReadingFontFamily,
   type ReadingFontSize,
@@ -22,13 +23,14 @@ import {
 } from '@/contexts/preferences-context'
 import {
   type BiblePosition,
+  getBibleBook,
   loadLastBiblePosition,
   normalizeBiblePosition,
   saveLastBiblePosition,
 } from '@/features/bible/data/bibleBooks'
 import { rebuildDayReadingsCache } from '@/features/bible/hooks/useDayReadings'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
-import { parseDateKey } from '@/lib/date'
+import { isValidDateKey, parseDateKey } from '@/lib/date'
 import { db } from '@/lib/firebase'
 import { userPreferencesDoc } from '@/lib/firestore'
 import { setHapticsEnabled } from '@/lib/haptics'
@@ -85,6 +87,22 @@ function isReadingLineSpacing(val: unknown): val is ReadingLineSpacing {
 
 function isPrayerViewMode(val: unknown): val is PrayerViewMode {
   return val === 'list' || val === 'stack'
+}
+
+function normalizeCustomReadingPlan(
+  val: unknown,
+  fallback: CustomReadingPlan | null,
+): CustomReadingPlan | null {
+  if (val === null) return null
+  if (val === undefined) return fallback
+  if (typeof val !== 'object') return fallback
+  const candidate = val as Partial<CustomReadingPlan>
+  const book = getBibleBook(typeof candidate.bookId === 'string' ? candidate.bookId : undefined)
+  if (!book || !isValidDateKey(candidate.startDateKey)) return fallback
+  return {
+    bookId: book.bookId,
+    startDateKey: candidate.startDateKey,
+  }
 }
 
 function normalizeAudioPlaybackRate(val: unknown, fallback: number): number {
@@ -211,6 +229,10 @@ function mergeReadingSettings(
       typeof patch.showSpurgeonDevotional === 'boolean'
         ? patch.showSpurgeonDevotional
         : base.showSpurgeonDevotional,
+    customReadingPlan:
+      'customReadingPlan' in patch
+        ? normalizeCustomReadingPlan(patch.customReadingPlan, base.customReadingPlan)
+        : base.customReadingPlan,
     audioReader: typeof patch.audioReader === 'string' ? patch.audioReader : base.audioReader,
     audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
     hapticsEnabled:
@@ -218,7 +240,13 @@ function mergeReadingSettings(
   }
 
   // Guarantee at least one daily track remains enabled
-  if (!merged.showOt && !merged.showWisdom && !merged.showNt && !merged.showSpurgeonDevotional) {
+  if (
+    !merged.showOt &&
+    !merged.showWisdom &&
+    !merged.showNt &&
+    !merged.showSpurgeonDevotional &&
+    !merged.customReadingPlan
+  ) {
     merged.showNt = true
   }
 
@@ -469,6 +497,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       showOt: effectiveReadingSettings.showOt,
       showWisdom: effectiveReadingSettings.showWisdom,
       showNt: effectiveReadingSettings.showNt,
+      customReadingPlan: effectiveReadingSettings.customReadingPlan,
     })
   }, [
     authLoading,
@@ -478,6 +507,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     effectiveReadingSettings.showOt,
     effectiveReadingSettings.showWisdom,
     effectiveReadingSettings.showNt,
+    effectiveReadingSettings.customReadingPlan,
   ])
 
   const setTheme = useCallback(
