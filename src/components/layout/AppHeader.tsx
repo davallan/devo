@@ -199,8 +199,31 @@ export function AppHeader() {
   const readSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
   const authRedirect = href && href !== '/auth' && !href.startsWith('/auth?') ? href : undefined
 
-  const isBible = pathname === '/bible' || pathname.startsWith('/bible/')
+  const isBibleRoot = pathname === '/bible' || pathname === '/bible/'
+  const isReadRoot = pathname === '/read' || pathname === '/read/'
+  const isBible = isBibleRoot || pathname.startsWith('/bible/')
+  const isDevo =
+    isReadRoot ||
+    pathname.startsWith('/read/') ||
+    pathname === '/reflect' ||
+    pathname.startsWith('/reflect/') ||
+    pathname === '/pray' ||
+    pathname.startsWith('/pray/')
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
+
+  const [lastFeature, setLastFeature] = useState<'devo' | 'bible'>(() =>
+    isBible ? 'bible' : 'devo',
+  )
+  if (isBible && lastFeature !== 'bible') {
+    setLastFeature('bible')
+  } else if (isDevo && lastFeature !== 'devo') {
+    setLastFeature('devo')
+  }
+
+  const displayedFeature: 'devo' | 'bible' = isBible ? 'bible' : isDevo ? 'devo' : lastFeature
+  const showBibleBrand = displayedFeature === 'bible'
+  const isSwappableRoute = isBibleRoot || isReadRoot
+  const logoTargetIsRead = isSwappableRoute ? isBibleRoot : !showBibleBrand
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
@@ -258,7 +281,7 @@ export function AppHeader() {
 
   const modeSwitcherContent = (
     <>
-      {isBible ? (
+      {showBibleBrand ? (
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
           <BookOpen className="h-4 w-4" aria-hidden="true" />
         </span>
@@ -266,25 +289,31 @@ export function AppHeader() {
         <DevoLogo className="h-7 w-7 shrink-0" />
       )}
       <span className="font-serif text-lg font-semibold tracking-tight">
-        {isBible ? 'Bible' : 'Devo'}
+        {showBibleBrand ? 'Bible' : 'Devo'}
       </span>
-      <ChevronsUpDown
-        className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
-        aria-hidden="true"
-      />
+      {isSwappableRoute && (
+        <ChevronsUpDown
+          className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
+          aria-hidden="true"
+        />
+      )}
     </>
   )
 
   return (
     <header className="relative z-40 pt-safe">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-        {isBible ? (
+        {logoTargetIsRead ? (
           <Link
             to="/read"
             search={readSearch}
             onClick={() => hapticTap()}
-            aria-label="Bible mode — switch to Devo daily practice"
-            title="Switch to Devo"
+            aria-label={
+              isSwappableRoute
+                ? 'Bible mode — switch to Devo daily practice'
+                : 'Return to Devo daily reading'
+            }
+            title={isSwappableRoute ? 'Switch to Devo' : 'Back to Devo'}
             className={modeSwitcherClassName}
           >
             {modeSwitcherContent}
@@ -293,8 +322,12 @@ export function AppHeader() {
           <Link
             to="/bible"
             onClick={() => hapticTap()}
-            aria-label="Devo mode — switch to Bible reader"
-            title="Switch to Bible"
+            aria-label={
+              isSwappableRoute
+                ? 'Devo mode — switch to Bible reader'
+                : 'Return to Bible reader'
+            }
+            title={isSwappableRoute ? 'Switch to Bible' : 'Back to Bible'}
             className={modeSwitcherClassName}
           >
             {modeSwitcherContent}
