@@ -362,7 +362,7 @@ export function BibleSearchPage() {
                     <span className="block font-serif text-sm font-semibold text-primary">
                       {match.ref}
                     </span>
-                    <p className="font-reading text-sm leading-relaxed text-foreground/90">
+                    <p className="font-reading reading-size leading-relaxed text-foreground">
                       {segments.map((seg, idx) =>
                         seg.highlight ? (
                           <mark

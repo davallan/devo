@@ -71,7 +71,7 @@ export function LordsPrayerPage() {
               index={index}
               total={LORDS_PRAYER_SECTIONS.length}
             >
-              <p className="font-reading text-sm leading-relaxed text-muted-foreground">
+              <p className="font-reading reading-size leading-relaxed text-foreground">
                 {section.prompt}
               </p>
             </StackCardLayout>
@@ -91,7 +91,7 @@ export function LordsPrayerPage() {
                       {section.verse}
                     </p>
                   </div>
-                  <p className="font-reading text-sm leading-relaxed text-muted-foreground">
+                  <p className="font-reading reading-size leading-relaxed text-foreground">
                     {section.prompt}
                   </p>
                 </div>

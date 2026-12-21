@@ -45,14 +45,7 @@ export function PrayerListItem({
           />
         </div>
 
-        {item.body && (
-          <MarkdownContent
-            disableLinks
-            className="font-reading text-sm leading-relaxed text-muted-foreground"
-          >
-            {item.body}
-          </MarkdownContent>
-        )}
+        {item.body && <MarkdownContent disableLinks>{item.body}</MarkdownContent>}
       </div>
     </div>
   )

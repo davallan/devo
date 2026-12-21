@@ -127,7 +127,7 @@ export function DevotionalCard({
                 `bible-spacing-${readingSettings.lineSpacing}`,
               )}
             >
-              <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground/90">
+              <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground">
                 <span data-devo-sentence={0} data-devo-ref={devoRef}>
                   {reading.keyverse}
                 </span>

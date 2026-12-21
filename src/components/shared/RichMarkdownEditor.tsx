@@ -547,7 +547,7 @@ export function MarkdownEditor({
         placeholder={placeholder}
         autoFocus={autoFocus ? { defaultSelection: 'rootEnd' } : false}
         className="flex min-h-0 flex-1 flex-col"
-        contentEditableClassName="prayer-markdown font-reading text-base sm:text-sm text-foreground focus:outline-none"
+        contentEditableClassName="prayer-markdown font-reading reading-size leading-relaxed text-foreground focus:outline-none"
       />
       <ScrollOverflowIndicator visible={hasMoreBelow} fadeClassName={overflowFadeClassName} />
     </div>

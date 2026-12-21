@@ -60,7 +60,7 @@ function MarginNotePreviewBody({ body }: { body: string }) {
       }
       className="max-h-24 overflow-hidden"
     >
-      <MarkdownContent disableLinks className="font-reading text-sm leading-relaxed text-foreground/90">
+      <MarkdownContent disableLinks>
         {body}
       </MarkdownContent>
     </div>

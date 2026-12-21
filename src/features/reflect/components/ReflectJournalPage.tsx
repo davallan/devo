@@ -115,14 +115,7 @@ export function ReflectJournalPage() {
                   {entryTitle}
                 </h2>
               </div>
-              {entryBody && (
-                <MarkdownContent
-                  disableLinks
-                  className="font-reading text-sm leading-relaxed text-muted-foreground"
-                >
-                  {entryBody}
-                </MarkdownContent>
-              )}
+              {entryBody && <MarkdownContent disableLinks>{entryBody}</MarkdownContent>}
             </Link>
           ) : (
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">

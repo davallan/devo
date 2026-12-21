@@ -14,7 +14,7 @@ export function MarkdownContent({
   className,
 }: MarkdownContentProps) {
   return (
-    <div className={cn('prayer-markdown', className)}>
+    <div className={cn('prayer-markdown font-reading reading-size leading-relaxed text-foreground', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={

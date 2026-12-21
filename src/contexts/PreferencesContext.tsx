@@ -336,10 +336,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     return () => media.removeEventListener('change', applyTheme)
   }, [theme, readingSettings.colorTheme])
 
-  // Apply reading font dataset attribute
+  // Apply reading font and size dataset attributes
   useEffect(() => {
     document.documentElement.dataset.readingFont = readingSettings.fontFamily
-  }, [readingSettings.fontFamily])
+    document.documentElement.dataset.readingSize = readingSettings.fontSize
+  }, [readingSettings.fontFamily, readingSettings.fontSize])
 
   // Keep global haptics preference synchronized with user settings
   useEffect(() => {

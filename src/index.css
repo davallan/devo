@@ -287,8 +287,33 @@
   --reading-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+:root,
+[data-reading-size="base"],
+.bible-size-base {
+  --reading-font-size: 0.9375rem;
+}
+
+[data-reading-size="sm"],
+.bible-size-sm {
+  --reading-font-size: 0.8125rem;
+}
+
+[data-reading-size="lg"],
+.bible-size-lg {
+  --reading-font-size: 1.0625rem;
+}
+
 .font-reading {
   font-family: var(--reading-font);
+}
+
+.reading-size {
+  font-size: var(--reading-font-size);
+}
+
+.bible-passage {
+  color: var(--foreground);
+  font-size: var(--reading-font-size);
 }
 
 .bible-passage h2,
@@ -302,24 +327,24 @@
 }
 
 .bible-passage h2 {
-  font-size: 1.375rem;
+  font-size: 1.45em;
 }
 
 .bible-passage h3 {
-  font-size: 1.0625rem;
+  font-size: 1.13em;
   font-style: italic;
   color: var(--muted-foreground);
 }
 
 .bible-passage h4 {
-  font-size: 0.9375rem;
+  font-size: 1em;
   font-style: italic;
   color: var(--muted-foreground);
 }
 
 .bible-passage p {
   font-family: var(--reading-font);
-  font-size: 0.9375rem;
+  font-size: var(--reading-font-size);
   line-height: 1.75;
   margin-bottom: 0.875rem;
 }
@@ -359,25 +384,24 @@
 }
 
 .bible-size-sm,
-.bible-size-sm p {
-  font-size: 0.8125rem;
-}
+.bible-size-sm p,
 .bible-size-base,
-.bible-size-base p {
-  font-size: 0.9375rem;
-}
+.bible-size-base p,
 .bible-size-lg,
 .bible-size-lg p {
-  font-size: 1.0625rem;
+  font-size: var(--reading-font-size);
 }
 
-.bible-spacing-compact p {
+.bible-spacing-compact p,
+.bible-spacing-compact blockquote {
   line-height: 1.45;
 }
-.bible-spacing-normal p {
+.bible-spacing-normal p,
+.bible-spacing-normal blockquote {
   line-height: 1.75;
 }
-.bible-spacing-relaxed p {
+.bible-spacing-relaxed p,
+.bible-spacing-relaxed blockquote {
   line-height: 2.05;
 }
 
@@ -751,6 +775,8 @@
   white-space: normal;
   color: var(--muted-foreground);
   font-family: var(--reading-font);
+  font-size: var(--reading-font-size);
+  line-height: 1.6;
 }
 
 .devo-mdx-editor .mdxeditor-toolbar.devo-mdx-toolbar {

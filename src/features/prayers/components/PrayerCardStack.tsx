@@ -168,11 +168,9 @@ export function PrayerCardStack({
             total={prayers.length}
           >
             {prayer.body ? (
-              <MarkdownContent className="font-reading text-sm leading-relaxed text-muted-foreground">
-                {prayer.body}
-              </MarkdownContent>
+              <MarkdownContent>{prayer.body}</MarkdownContent>
             ) : (
-              <p className="font-reading text-sm leading-relaxed text-muted-foreground">
+              <p className="font-reading reading-size leading-relaxed text-muted-foreground">
                 No additional notes.
               </p>
             )}
