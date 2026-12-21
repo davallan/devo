@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -302,6 +302,39 @@ export function FullBiblePage() {
       : 'UNKNOWN_ERROR'
     : null
 
+  const clearReferenceParams = useCallback(() => {
+    const hasRefParams =
+      search.verse !== undefined ||
+      search.endVerse !== undefined ||
+      search.fromBook !== undefined ||
+      search.fromChapter !== undefined ||
+      search.fromVerse !== undefined ||
+      search.fromSearch !== undefined ||
+      search.fromSearchTestament !== undefined ||
+      search.fromSearchBook !== undefined
+    if (!hasRefParams) return
+    void navigate({
+      to: '/bible',
+      search: (prev) => ({
+        book: prev.book,
+        chapter: prev.chapter,
+        ...(prev.notes ? { notes: prev.notes } : {}),
+      }),
+      replace: true,
+      resetScroll: false,
+    })
+  }, [
+    navigate,
+    search.verse,
+    search.endVerse,
+    search.fromBook,
+    search.fromChapter,
+    search.fromVerse,
+    search.fromSearch,
+    search.fromSearchTestament,
+    search.fromSearchBook,
+  ])
+
   const {
     passageContainerRef,
     selectedVerse,
@@ -317,6 +350,7 @@ export function FullBiblePage() {
     clearSelection,
   } = useVerseSelection({
     passageRef: `${book.name} ${chapter}`,
+    onSelectionDismissed: clearReferenceParams,
     onCreatePrayer: ({ quote, reference }) => {
       saveNewPrayerDraft({ title: reference, body: `${quote}\n\n` })
       void navigate({ to: '/pray/new', search: { from: 'verse' } })
@@ -361,7 +395,7 @@ export function FullBiblePage() {
       : undefined
   const referencedNavKey =
     referencedVerseStart !== undefined
-      ? `${book.bookId}:${chapter}:${referencedVerseStart}:${referencedVerseEnd}:${search.fromBook ?? ''}:${search.fromChapter ?? ''}`
+      ? `${book.bookId}:${chapter}:${referencedVerseStart}:${referencedVerseEnd}:${search.fromBook ?? ''}:${search.fromChapter ?? ''}:${search.fromVerse ?? ''}:${search.fromSearch ?? ''}`
       : null
   const lastAppliedNavKeyRef = useRef<string | null>(null)
 
@@ -396,39 +430,59 @@ export function FullBiblePage() {
   const returnTarget =
     fromBook && search.fromChapter !== undefined
       ? {
+          kind: 'passage' as const,
           bookId: fromBook.bookId,
           bookName: fromBook.name,
           chapter: clampChapter(fromBook, search.fromChapter),
+          verse: search.fromVerse,
         }
-      : null
-  const returnKey = returnTarget
-    ? `${book.bookId}:${chapter}:${returnTarget.bookId}:${returnTarget.chapter}`
-    : null
-  const [dismissedReturnKey, setDismissedReturnKey] = useState<string | null>(null)
-  const showReturnTarget = Boolean(
-    returnTarget &&
-      returnKey &&
-      dismissedReturnKey !== returnKey &&
-      (!isMobile || !mobileNotesOpen),
-  )
+      : search.fromSearch
+        ? {
+            kind: 'search' as const,
+            query: search.fromSearch,
+            testament: search.fromSearchTestament,
+            book: search.fromSearchBook,
+          }
+        : null
+  const showReturnTarget = Boolean(returnTarget && (!isMobile || !mobileNotesOpen))
 
   const contextReturnTarget =
     showReturnTarget && returnTarget
-      ? {
-          label: `${returnTarget.bookName} ${returnTarget.chapter}`,
-          onReturn: () => {
-            hapticTap()
-            clearSelection()
-            void navigate({
-              to: '/bible',
-              search: { book: returnTarget.bookId, chapter: returnTarget.chapter },
-            })
-          },
-          onDismiss: () => {
-            hapticTap()
-            setDismissedReturnKey(returnKey)
-          },
-        }
+      ? returnTarget.kind === 'passage'
+        ? {
+            label:
+              returnTarget.verse !== undefined
+                ? `${returnTarget.bookName} ${returnTarget.chapter}:${returnTarget.verse}`
+                : `${returnTarget.bookName} ${returnTarget.chapter}`,
+            onReturn: () => {
+              hapticTap()
+              clearSelection()
+              void navigate({
+                to: '/bible',
+                search: {
+                  book: returnTarget.bookId,
+                  chapter: returnTarget.chapter,
+                  ...(returnTarget.verse !== undefined ? { verse: returnTarget.verse } : {}),
+                },
+              })
+            },
+          }
+        : {
+            label: `“${returnTarget.query}”`,
+            buttonLabel: 'Back to search results',
+            onReturn: () => {
+              hapticTap()
+              clearSelection()
+              void navigate({
+                to: '/bible/search',
+                search: {
+                  q: returnTarget.query,
+                  ...(returnTarget.testament ? { testament: returnTarget.testament } : {}),
+                  ...(returnTarget.book ? { book: returnTarget.book } : {}),
+                },
+              })
+            },
+          }
       : null
 
   const prevTarget = getAdjacentChapter(book.bookId, chapter, -1)
@@ -706,10 +760,14 @@ export function FullBiblePage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         hasFloatingNav={false}
+        desktopMarginNotesOpen={desktopNotesOpen}
         returnTarget={contextReturnTarget}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}
-        onClearSelection={clearSelection}
+        onClearSelection={() => {
+          clearSelection()
+          clearReferenceParams()
+        }}
       />
     </div>
   )

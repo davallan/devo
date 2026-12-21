@@ -88,7 +88,7 @@ export function VerseFootnotesList({
                         seg.endVerse,
                         enableReferrerReturn &&
                           (seg.bookId !== fn.bookId || seg.chapter !== fn.chapter)
-                          ? { bookId: fn.bookId, chapter: fn.chapter }
+                          ? { bookId: fn.bookId, chapter: fn.chapter, verse: fn.verse }
                           : undefined,
                       )}
                       onClick={() => hapticTap()}

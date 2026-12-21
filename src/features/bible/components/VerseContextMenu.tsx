@@ -17,8 +17,9 @@ import { cn } from '@/lib/utils'
 
 export interface VerseContextReturnTarget {
   label: string
+  /** Button label when rendered alongside selected verses (defaults to `Back to ${label}`). */
+  buttonLabel?: string
   onReturn: () => void
-  onDismiss: () => void
 }
 
 interface VerseContextMenuProps {
@@ -30,6 +31,7 @@ interface VerseContextMenuProps {
   addedFeedback: string | null
   errorMessage?: string | null
   hasFloatingNav?: boolean
+  desktopMarginNotesOpen?: boolean
   returnTarget?: VerseContextReturnTarget | null
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
@@ -46,6 +48,7 @@ export function VerseContextMenu({
   addedFeedback,
   errorMessage,
   hasFloatingNav = true,
+  desktopMarginNotesOpen = false,
   returnTarget = null,
   onAddToReflection,
   onAddToMarginNote,
@@ -56,6 +59,11 @@ export function VerseContextMenu({
   const bottomOffsetClass = hasFloatingNav
     ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
     : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+  const desktopCenterClass = cn(
+    'left-1/2 md:transition-[left] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+    desktopMarginNotesOpen &&
+      'md:left-[calc(50%-160px-0.625rem)] lg:left-[calc(50%-180px-0.625rem)]',
+  )
 
   const verseFootnotes = useMemo(
     () =>
@@ -78,7 +86,7 @@ export function VerseContextMenu({
 
   const actionButtons =
     actionCount > 0 ? (
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex w-full shrink-0 items-center gap-2">
         {onCreatePrayer && (
           <Button
             type="button"
@@ -86,7 +94,7 @@ export function VerseContextMenu({
             size="sm"
             disabled={savingQuote}
             onClick={onCreatePrayer}
-            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8"
           >
             <HeartHandshake className="h-3.5 w-3.5" />
             <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
@@ -99,7 +107,7 @@ export function VerseContextMenu({
             size="sm"
             disabled={savingQuote}
             onClick={onAddToReflection}
-            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8"
           >
             {savingQuote ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -115,7 +123,7 @@ export function VerseContextMenu({
             size="sm"
             disabled={savingQuote}
             onClick={onAddToMarginNote}
-            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8"
           >
             {savingQuote ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -128,27 +136,24 @@ export function VerseContextMenu({
       </div>
     ) : null
 
-  const isOpen = Boolean(selectedVerse || returnTarget)
-  const drawerAriaLabel = selectedVerse
-    ? `Selected ${selectedVerse.reference}`
-    : returnTarget
-      ? `Return to ${returnTarget.label}`
-      : 'Verse actions'
+  const isOpen = Boolean(selectedVerse)
+  const drawerAriaLabel = selectedVerse ? `Selected ${selectedVerse.reference}` : 'Verse actions'
 
-  const returnButton = returnTarget && (
+  const returnButtonLabel = returnTarget
+    ? (returnTarget.buttonLabel ?? `Back to ${returnTarget.label}`)
+    : null
+
+  const returnButton = returnTarget && returnButtonLabel && (
     <Button
       type="button"
-      variant={selectedVerse ? 'secondary' : 'default'}
+      variant="secondary"
       size="sm"
       disabled={savingQuote}
       onClick={returnTarget.onReturn}
-      className={cn(
-        'gap-1.5 px-3 text-xs',
-        selectedVerse ? 'h-9 w-full sm:h-8' : 'h-9 flex-1 sm:h-8 sm:flex-initial',
-      )}
+      className="h-9 w-full gap-1.5 px-3 text-xs sm:h-8"
     >
-      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>Back to {returnTarget.label}</span>
+      <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate">{returnButtonLabel}</span>
     </Button>
   )
 
@@ -160,14 +165,11 @@ export function VerseContextMenu({
           open={isOpen}
           onOpenChange={(open) => {
             if (!open && !savingQuote) {
-              if (selectedVerse) {
-                onClearSelection()
-              }
-              returnTarget?.onDismiss()
+              onClearSelection()
             }
           }}
         >
-          {isOpen && (
+          {selectedVerse && (
             <BottomDrawerContent
               aria-label={drawerAriaLabel}
               className="flex max-h-[40dvh] flex-col overflow-hidden"
@@ -179,88 +181,20 @@ export function VerseContextMenu({
                 e.preventDefault()
               }}
             >
-              {selectedVerse ? (
-                <div className="flex min-h-0 flex-1 flex-col gap-3">
-                  <div className="shrink-0">
-                    <BottomDrawerTitle className="truncate">
-                      {selectedVerse.reference}
-                    </BottomDrawerTitle>
-                    {errorMessage ? (
-                      <p role="alert" className="mt-0.5 text-xs text-destructive">
-                        {errorMessage}
-                      </p>
-                    ) : hintText ? (
-                      <BottomDrawerDescription className="mt-0.5">
-                        {hintText}
-                      </BottomDrawerDescription>
-                    ) : null}
-                  </div>
-
-                  <VerseFootnotesList
-                    footnotes={verseFootnotes}
-                    highlightedFootnoteId={highlightedFootnoteId}
-                    enableReferrerReturn={enableFootnoteReferrerReturn}
-                  />
-
-                  {(actionButtons || returnButton) && (
-                    <div className="shrink-0 space-y-2">
-                      {actionButtons}
-                      {returnButton}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                returnTarget && (
-                  <div className="space-y-3">
-                    <div>
-                      <BottomDrawerTitle className="truncate">
-                        From {returnTarget.label}
-                      </BottomDrawerTitle>
-                      <BottomDrawerDescription className="mt-0.5">
-                        Swipe down to dismiss, or tap a verse to select it.
-                      </BottomDrawerDescription>
-                    </div>
-                    <div className="flex items-center gap-2">{returnButton}</div>
-                  </div>
-                )
-              )}
-            </BottomDrawerContent>
-          )}
-        </BottomDrawer>
-      ) : (
-        isOpen &&
-        createPortal(
-          <div
-            role="region"
-            aria-label={drawerAriaLabel}
-            className="fixed bottom-6 left-1/2 z-40 flex max-h-[40dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col gap-3 overflow-hidden rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md"
-          >
-            {selectedVerse ? (
-              <>
-                <div className="flex shrink-0 items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-semibold leading-snug text-primary">
-                      {selectedVerse.reference}
+              <div className="flex min-h-0 flex-1 flex-col gap-3">
+                <div className="shrink-0">
+                  <BottomDrawerTitle className="truncate">
+                    {selectedVerse.reference}
+                  </BottomDrawerTitle>
+                  {errorMessage ? (
+                    <p role="alert" className="mt-0.5 text-xs text-destructive">
+                      {errorMessage}
                     </p>
-                    {errorMessage ? (
-                      <p role="alert" className="text-xs text-destructive">
-                        {errorMessage}
-                      </p>
-                    ) : hintText ? (
-                      <p className="text-xs text-muted-foreground">{hintText}</p>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={savingQuote}
-                    onClick={onClearSelection}
-                    aria-label="Cancel selection"
-                    className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
+                  ) : hintText ? (
+                    <BottomDrawerDescription className="mt-0.5">
+                      {hintText}
+                    </BottomDrawerDescription>
+                  ) : null}
                 </div>
 
                 <VerseFootnotesList
@@ -271,35 +205,62 @@ export function VerseContextMenu({
 
                 {(actionButtons || returnButton) && (
                   <div className="shrink-0 space-y-2">
-                    {actionButtons && (
-                      <div className="flex items-center justify-end gap-2">{actionButtons}</div>
-                    )}
+                    {actionButtons}
                     {returnButton}
                   </div>
                 )}
-              </>
-            ) : (
-              returnTarget && (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 truncate text-xs text-muted-foreground">
-                    Referenced from{' '}
-                    <span className="font-medium text-foreground">{returnTarget.label}</span>
+              </div>
+            </BottomDrawerContent>
+          )}
+        </BottomDrawer>
+      ) : (
+        selectedVerse &&
+        createPortal(
+          <div
+            role="region"
+            aria-label={drawerAriaLabel}
+            className={cn(
+              'fixed bottom-6 z-40 flex max-h-[40dvh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-3 overflow-hidden rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md',
+              desktopCenterClass,
+            )}
+          >
+            <div className="flex shrink-0 items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-sm font-semibold leading-snug text-primary">
+                  {selectedVerse.reference}
+                </p>
+                {errorMessage ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errorMessage}
                   </p>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {returnButton}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={returnTarget.onDismiss}
-                      aria-label={`Dismiss return to ${returnTarget.label}`}
-                      className="-mr-1 h-7 w-7 shrink-0 text-muted-foreground"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )
+                ) : hintText ? (
+                  <p className="text-xs text-muted-foreground">{hintText}</p>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={savingQuote}
+                onClick={onClearSelection}
+                aria-label="Cancel selection"
+                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <VerseFootnotesList
+              footnotes={verseFootnotes}
+              highlightedFootnoteId={highlightedFootnoteId}
+              enableReferrerReturn={enableFootnoteReferrerReturn}
+            />
+
+            {(actionButtons || returnButton) && (
+              <div className="shrink-0 space-y-2">
+                {actionButtons}
+                {returnButton}
+              </div>
             )}
           </div>,
           document.body,
@@ -311,7 +272,8 @@ export function VerseContextMenu({
           <div
             role="status"
             className={cn(
-              'fixed left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6',
+              'fixed z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6',
+              desktopCenterClass,
               bottomOffsetClass,
             )}
           >

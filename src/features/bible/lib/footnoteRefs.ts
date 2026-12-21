@@ -18,7 +18,7 @@ export function buildFootnoteReferenceSearch(
   chapter: number,
   verse?: number,
   endVerse?: number,
-  referrer?: { bookId?: string; chapter?: number },
+  referrer?: { bookId?: string; chapter?: number; verse?: number },
 ) {
   return {
     book: bookId,
@@ -31,6 +31,9 @@ export function buildFootnoteReferenceSearch(
       ? {
           fromBook: referrer.bookId,
           fromChapter: referrer.chapter,
+          ...(referrer.verse !== undefined && referrer.verse >= 1
+            ? { fromVerse: referrer.verse }
+            : {}),
         }
       : {}),
   }

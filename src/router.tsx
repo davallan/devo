@@ -155,6 +155,10 @@ const validateBibleIndexSearch = (
   endVerse?: number
   fromBook?: string
   fromChapter?: number
+  fromVerse?: number
+  fromSearch?: string
+  fromSearchTestament?: 'OT' | 'NT'
+  fromSearchBook?: string
   notes?: boolean
 } => {
   const base = validateBiblePositionSearch(search)
@@ -169,7 +173,30 @@ const validateBibleIndexSearch = (
       ? search.fromBook.trim().toUpperCase()
       : undefined
   const fromChapter = fromBook ? validatePositiveInt(search.fromChapter) : undefined
-  return { ...base, verse, endVerse, fromBook, fromChapter }
+  const fromVerse = fromChapter !== undefined ? validatePositiveInt(search.fromVerse) : undefined
+  const fromSearch =
+    typeof search.fromSearch === 'string' && search.fromSearch.trim()
+      ? search.fromSearch.trim()
+      : undefined
+  const fromSearchTestament =
+    fromSearch && (search.fromSearchTestament === 'OT' || search.fromSearchTestament === 'NT')
+      ? search.fromSearchTestament
+      : undefined
+  const fromSearchBook =
+    fromSearch && typeof search.fromSearchBook === 'string' && search.fromSearchBook.trim()
+      ? search.fromSearchBook.trim().toUpperCase()
+      : undefined
+  return {
+    ...base,
+    verse,
+    endVerse,
+    fromBook,
+    fromChapter,
+    fromVerse,
+    fromSearch,
+    fromSearchTestament,
+    fromSearchBook,
+  }
 }
 
 const bibleRoute = createRoute({

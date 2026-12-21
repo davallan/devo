@@ -15,6 +15,7 @@ interface UseVerseSelectionOptions {
   onAddQuote?: (quote: string) => Promise<void>
   onAddToMarginNote?: (quote: string) => Promise<void>
   onCreatePrayer?: (payload: { quote: string; reference: string }) => Promise<void> | void
+  onSelectionDismissed?: () => void
 }
 
 function formatSelectionQuote(selectedVerse: ExtractedVerse): string {
@@ -37,9 +38,14 @@ export function useVerseSelection({
   onAddQuote,
   onAddToMarginNote,
   onCreatePrayer,
+  onSelectionDismissed,
 }: UseVerseSelectionOptions) {
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
+  const onSelectionDismissedRef = useRef(onSelectionDismissed)
+  useEffect(() => {
+    onSelectionDismissedRef.current = onSelectionDismissed
+  }, [onSelectionDismissed])
 
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null)
   const [savingQuote, setSavingQuote] = useState(false)
@@ -81,6 +87,7 @@ export function useVerseSelection({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectionState(null)
+        onSelectionDismissedRef.current?.()
       }
     }
 
@@ -157,6 +164,7 @@ export function useVerseSelection({
 
     if (nextKeys.size === 0) {
       setSelectionState(null)
+      onSelectionDismissedRef.current?.()
       return
     }
 

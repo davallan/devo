@@ -114,6 +114,14 @@ export function BibleSearchPage() {
     }
   }
 
+  const activeSearchReferrer = queryInput.trim()
+    ? {
+        fromSearch: queryInput.trim(),
+        ...(search.testament ? { fromSearchTestament: search.testament } : {}),
+        ...(search.book ? { fromSearchBook: search.book } : {}),
+      }
+    : {}
+
   const jumpToReference = (ref: NonNullable<typeof parsedReference>) => {
     hapticTap()
     void navigate({
@@ -123,6 +131,7 @@ export function BibleSearchPage() {
         chapter: ref.chapter,
         verse: ref.verse,
         endVerse: ref.endVerse,
+        ...activeSearchReferrer,
       },
     })
     window.scrollTo({ top: 0 })
@@ -355,6 +364,7 @@ export function BibleSearchPage() {
                       book: match.bookId,
                       chapter: match.chapter,
                       verse: match.verse,
+                      ...activeSearchReferrer,
                     }}
                     onClick={() => hapticTap()}
                     className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
