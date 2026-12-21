@@ -12,6 +12,10 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { isValidDateKey } from '@/lib/date'
 import { queryClient } from '@/lib/queryClient'
 
+const AuthScreen = lazyRouteComponent(
+  () => import('@/features/auth/components/AuthScreen'),
+  'AuthScreen',
+)
 const BibleReaderPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleReaderPage'),
   'BibleReaderPage',
@@ -296,6 +300,23 @@ const privacyRoute = createRoute({
   component: PrivacyPolicyPage,
 })
 
+const authRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/auth',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: 'signin' | 'signup'; redirect?: string } => ({
+    mode: search.mode === 'signin' || search.mode === 'signup' ? search.mode : undefined,
+    redirect:
+      typeof search.redirect === 'string' &&
+      search.redirect.startsWith('/') &&
+      !search.redirect.startsWith('//')
+        ? search.redirect
+        : undefined,
+  }),
+  component: AuthScreen,
+})
+
 const termsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/terms',
@@ -370,6 +391,7 @@ const routeTree = rootRoute.addChildren([
   copyrightRoute,
   privacyRoute,
   termsRoute,
+  authRoute,
   onboardingRoute.addChildren([
     onboardingIndexRoute,
     onboardingWelcomeRoute,

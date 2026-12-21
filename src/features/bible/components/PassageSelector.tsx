@@ -7,6 +7,7 @@ interface PassageSelectorProps {
   passages: DailyReading['passages']
   activePassageId: string
   completedIds: string[]
+  showCompletion?: boolean
   onSelectPassage: (id: string) => void
   onTogglePassage: (id: string) => void
 }
@@ -15,6 +16,7 @@ export function PassageSelector({
   passages,
   activePassageId,
   completedIds,
+  showCompletion = true,
   onSelectPassage,
   onTogglePassage,
 }: PassageSelectorProps) {
@@ -29,12 +31,13 @@ export function PassageSelector({
     <div className={cn('grid grid-cols-1 gap-2', gridColsClass)}>
       {passages.map((p) => {
         const isSelected = activePassageId === p.id
-        const isDone = completedIds.includes(p.id)
+        const isDone = showCompletion && completedIds.includes(p.id)
         return (
           <div
             key={p.id}
             className={cn(
-              'flex items-center justify-between gap-2 rounded-xl border pr-3.5 transition-colors',
+              'flex items-center justify-between gap-2 rounded-xl border transition-colors',
+              showCompletion && 'pr-3.5',
               isSelected
                 ? 'border-primary bg-[color-mix(in_srgb,var(--primary)_7%,var(--card))] shadow-xs'
                 : 'bg-card hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--card))]',
@@ -47,7 +50,10 @@ export function PassageSelector({
                 hapticTap()
                 onSelectPassage(p.id)
               }}
-              className="min-w-0 flex-1 cursor-pointer rounded-l-xl py-2.5 pl-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(
+                'min-w-0 flex-1 cursor-pointer py-2.5 pl-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                showCompletion ? 'rounded-l-xl' : 'rounded-xl pr-3.5',
+              )}
             >
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {p.label}
@@ -56,14 +62,16 @@ export function PassageSelector({
                 {p.reference}
               </p>
             </button>
-            <Checkbox
-              checked={isDone}
-              onCheckedChange={() => {
-                hapticTap()
-                onTogglePassage(p.id)
-              }}
-              aria-label={`Mark ${p.reference} as read`}
-            />
+            {showCompletion && (
+              <Checkbox
+                checked={isDone}
+                onCheckedChange={() => {
+                  hapticTap()
+                  onTogglePassage(p.id)
+                }}
+                aria-label={`Mark ${p.reference} as read`}
+              />
+            )}
           </div>
         )
       })}

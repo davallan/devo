@@ -15,6 +15,7 @@ import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
+import { useAuth } from '@/contexts/auth-context'
 import { useTimers } from '@/contexts/timers-context'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
@@ -190,17 +191,20 @@ function ProgressSummaryContent({
 
 export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const href = useRouterState({ select: (s) => s.location.href })
+  const { isPublicMode } = useAuth()
   const { timers, activeTimerTab, isTimerActive, goalSeconds } = useTimers()
   const { activeDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
   const readSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
+  const authRedirect = href && href !== '/auth' && !href.startsWith('/auth?') ? href : undefined
 
   const isBible = pathname === '/bible' || pathname.startsWith('/bible/')
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
-  const isProgressOpen = progressOpen && !isBible
+  const isProgressOpen = progressOpen && !isBible && !isPublicMode
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const progressContainerRef = useRef<HTMLDivElement | null>(null)
@@ -297,10 +301,25 @@ export function AppHeader() {
           </Link>
         )}
 
-        <PrimaryNavTabs variant="header" />
+        {!isPublicMode && <PrimaryNavTabs variant="header" />}
 
         <div className="flex items-center gap-1.5">
-          {!isBible && (
+          {isPublicMode ? (
+            <>
+              <Button asChild variant="ghost" size="sm" onClick={() => hapticTap()}>
+                <Link to="/auth" search={{ mode: 'signin', redirect: authRedirect }}>
+                  Sign in
+                </Link>
+              </Button>
+              <Button asChild size="sm" onClick={() => hapticTap()}>
+                <Link to="/auth" search={{ mode: 'signup', redirect: authRedirect }}>
+                  Sign up
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              {!isBible && (
             <div ref={progressContainerRef} className="relative">
               <button
                 ref={progressTriggerRef}
@@ -512,10 +531,12 @@ export function AppHeader() {
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
 
-      {!isBible && (
+      {!isBible && !isPublicMode && (
         <div
           ref={mobileProgressRef}
           role="region"

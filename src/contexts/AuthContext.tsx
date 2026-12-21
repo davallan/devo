@@ -109,11 +109,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearUserSessionData()
   }, [clearUserSessionData])
 
+  const isPublicMode = isFirebaseConfigured && !user
+
   const value = useMemo(
     () => ({
       user,
       loading,
       isFirebaseConfigured,
+      isPublicMode,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
@@ -123,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       user,
       loading,
+      isPublicMode,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,

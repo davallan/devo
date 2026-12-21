@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import {
   BIBLE_BOOKS,
@@ -31,6 +32,7 @@ export function BibleBrowsePage() {
   const canGoBack = useCanGoBack()
   const search = useSearch({ from: '/bible/browse' })
   const navigate = useNavigate()
+  const { isPublicMode } = useAuth()
   const { biblePosition } = usePreferences()
 
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
@@ -161,18 +163,22 @@ export function BibleBrowsePage() {
                 <span>Search</span>
               </Link>
             </Button>
-            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-              <Link to="/bible/notes">
-                <Feather className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Notes</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-              <Link to="/bible/history">
-                <History className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">History</span>
-              </Link>
-            </Button>
+            {!isPublicMode && (
+              <>
+                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                  <Link to="/bible/notes">
+                    <Feather className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Notes</span>
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                  <Link to="/bible/history">
+                    <History className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">History</span>
+                  </Link>
+                </Button>
+              </>
+            )}
           </div>
         }
       />

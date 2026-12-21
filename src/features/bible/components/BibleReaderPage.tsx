@@ -4,6 +4,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { DateNavigator } from '@/components/shared/DateNavigator'
 import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendarDialog'
 import { useActiveDate } from '@/contexts/active-date-context'
+import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { DevotionalCard, type DevotionalTime } from '@/features/bible/components/DevotionalCard'
@@ -48,6 +49,7 @@ export function BibleReaderPage() {
     }
   }, [search.date, tomorrowKey, setActiveDateKey])
 
+  const { isPublicMode } = useAuth()
   const { readingSettings } = usePreferences()
   const {
     isOpen: isAudioOpen,
@@ -63,8 +65,8 @@ export function BibleReaderPage() {
     saveReflection,
   } = useReflections(dateKey)
   const filledDateKeys = useMemo(
-    () => new Set(recentEntries.map((entry) => entry.dateKey)),
-    [recentEntries],
+    () => (isPublicMode ? new Set<string>() : new Set(recentEntries.map((entry) => entry.dateKey))),
+    [isPublicMode, recentEntries],
   )
   const dailyReading = useMemo(
     () =>
@@ -198,25 +200,28 @@ export function BibleReaderPage() {
     })
   }
 
-  const isCurrentDone = currentPassage ? completedIds.includes(currentPassage.id) : false
+  const isCurrentDone = !isPublicMode && Boolean(currentPassage && completedIds.includes(currentPassage.id))
   const currentIndex = passages.findIndex((p) => p.id === currentPassage?.id)
   const isLastPassage = currentIndex === passages.length - 1
   const nextSequential =
     currentIndex >= 0 && !isLastPassage ? passages[currentIndex + 1] : null
-  const firstRemainingUnread =
-    passages.find(
-      (p) => p.id !== currentPassage?.id && !completedIds.includes(p.id),
-    ) ?? null
-  const isLastUnread = !isCurrentDone && firstRemainingUnread === null
-  const nextPassage = isLastUnread
+  const firstRemainingUnread = isPublicMode
     ? null
-    : nextSequential && !completedIds.includes(nextSequential.id)
-      ? nextSequential
-      : firstRemainingUnread ?? nextSequential
+    : (passages.find(
+        (p) => p.id !== currentPassage?.id && !completedIds.includes(p.id),
+      ) ?? null)
+  const isLastUnread = !isPublicMode && !isCurrentDone && firstRemainingUnread === null
+  const nextPassage = isPublicMode
+    ? nextSequential
+    : isLastUnread
+      ? null
+      : nextSequential && !completedIds.includes(nextSequential.id)
+        ? nextSequential
+        : firstRemainingUnread ?? nextSequential
 
   const handleGoToNextPassage = () => {
     hapticSuccess()
-    if (currentPassage && !isCurrentDone) {
+    if (!isPublicMode && currentPassage && !isCurrentDone) {
       void togglePassage(currentPassage.id)
     }
     if (nextPassage) {
@@ -276,6 +281,7 @@ export function BibleReaderPage() {
         passages={passages}
         activePassageId={activePassageId}
         completedIds={completedIds}
+        showCompletion={!isPublicMode}
         onSelectPassage={selectPassage}
         onTogglePassage={(id) => void togglePassage(id)}
       />
@@ -310,6 +316,7 @@ export function BibleReaderPage() {
           loading={loadingPassage}
           errorCode={errorCode}
           readingSettings={readingSettings}
+          selectable={!isPublicMode}
           onFootnoteClick={highlightFootnote}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
@@ -328,9 +335,10 @@ export function BibleReaderPage() {
               dateKey={dateKey}
               nextPassage={nextPassage}
               isCurrentDone={isCurrentDone}
+              isPublicMode={isPublicMode}
               onNextPassage={handleGoToNextPassage}
               onCompleteToday={() => {
-                if (currentPassage && !isCurrentDone) {
+                if (!isPublicMode && currentPassage && !isCurrentDone) {
                   hapticSuccess()
                   void togglePassage(currentPassage.id)
                 }
@@ -349,8 +357,9 @@ export function BibleReaderPage() {
         savingQuote={savingQuote}
         addedFeedback={addedFeedback}
         errorMessage={saveError}
-        onAddToReflection={() => void addSelectedVerseToReflection()}
-        onCreatePrayer={() => void createPrayerFromSelectedVerse()}
+        hasFloatingNav={!isPublicMode}
+        onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
+        onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onClearSelection={clearSelection}
       />
 
@@ -360,6 +369,7 @@ export function BibleReaderPage() {
         selectedDateKey={dateKey}
         todayKey={todayKey}
         filledDateKeys={filledDateKeys}
+        showReflectionIndicators={!isPublicMode}
         onSelectDate={(nextDateKey) => setDateSearch(nextDateKey)}
       />
     </div>

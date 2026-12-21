@@ -19,11 +19,12 @@ interface PassageCardProps {
   loading: boolean
   errorCode: string | null
   readingSettings: ReadingSettings
+  selectable?: boolean
   onFootnoteClick?: (noteId: number) => void
   passageContainerRef: React.RefObject<HTMLDivElement | null>
-  onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void
-  onMouseLeave: () => void
-  onClick: (e: React.MouseEvent<HTMLDivElement>) => void
+  onMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void
+  onMouseLeave?: () => void
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void
   onRetry: () => void
   headerActions?: React.ReactNode
   footer?: React.ReactNode
@@ -36,6 +37,7 @@ export function PassageCard({
   loading,
   errorCode,
   readingSettings,
+  selectable = true,
   onFootnoteClick,
   passageContainerRef,
   onMouseMove,
@@ -198,11 +200,12 @@ export function PassageCard({
 
             <div
               ref={passageContainerRef}
-              onMouseMove={onMouseMove}
-              onMouseLeave={onMouseLeave}
-              onClick={onClick}
+              onMouseMove={selectable ? onMouseMove : undefined}
+              onMouseLeave={selectable ? onMouseLeave : undefined}
+              onClick={selectable ? onClick : undefined}
               className={cn(
-                'bible-passage bible-passage-selectable',
+                'bible-passage',
+                selectable && 'bible-passage-selectable',
                 `bible-font-${readingSettings.fontFamily}`,
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,

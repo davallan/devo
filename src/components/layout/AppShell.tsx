@@ -6,6 +6,7 @@ import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBack
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PullToUpdate } from '@/components/shared/PullToUpdate'
 import { PwaInstallPrompt } from '@/components/shared/PwaInstallPrompt'
+import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
@@ -15,14 +16,17 @@ export function AppShell() {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
+  const { isPublicMode } = useAuth()
   const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
-  const hideFloatingNav = isFormRoute || isOnboardingRoute || isBibleRoute || isSettingsRoute
+  const hideFloatingNav =
+    isPublicMode || isFormRoute || isOnboardingRoute || isBibleRoute || isSettingsRoute
   const needsOnboardingRedirect =
+    !isPublicMode &&
     preferencesLoaded &&
     !onboardingCompleted &&
     !isOnboardingRoute &&

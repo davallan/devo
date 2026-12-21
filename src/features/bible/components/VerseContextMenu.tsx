@@ -65,63 +65,68 @@ export function VerseContextMenu({
     [passageData, selectedVerse],
   )
 
-  const hintText =
-    selectedVerse?.book === 'devo'
-      ? 'Tap sentences to select or deselect'
-      : 'Tap verses to select or deselect'
-
   const actionCount = [onAddToReflection, onAddToMarginNote, onCreatePrayer].filter(Boolean).length
 
-  const actionButtons = (
-    <div className="flex shrink-0 items-center gap-2">
-      {onCreatePrayer && (
-        <Button
-          type="button"
-          variant={onAddToReflection || onAddToMarginNote ? 'outline' : 'default'}
-          size="sm"
-          disabled={savingQuote}
-          onClick={onCreatePrayer}
-          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
-        >
-          <HeartHandshake className="h-3.5 w-3.5" />
-          <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
-        </Button>
-      )}
-      {onAddToReflection && (
-        <Button
-          type="button"
-          variant={onAddToMarginNote ? 'outline' : 'default'}
-          size="sm"
-          disabled={savingQuote}
-          onClick={onAddToReflection}
-          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
-        >
-          {savingQuote ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <NotebookPen className="h-3.5 w-3.5" />
-          )}
-          <span>{actionCount > 1 ? 'Reflection' : 'Add to reflection'}</span>
-        </Button>
-      )}
-      {onAddToMarginNote && (
-        <Button
-          type="button"
-          size="sm"
-          disabled={savingQuote}
-          onClick={onAddToMarginNote}
-          className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
-        >
-          {savingQuote ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Feather className="h-3.5 w-3.5" />
-          )}
-          <span>Margin note</span>
-        </Button>
-      )}
-    </div>
-  )
+  const hintText =
+    actionCount === 0
+      ? verseFootnotes.length > 0
+        ? 'Footnotes'
+        : null
+      : selectedVerse?.book === 'devo'
+        ? 'Tap sentences to select or deselect'
+        : 'Tap verses to select or deselect'
+
+  const actionButtons =
+    actionCount > 0 ? (
+      <div className="flex shrink-0 items-center gap-2">
+        {onCreatePrayer && (
+          <Button
+            type="button"
+            variant={onAddToReflection || onAddToMarginNote ? 'outline' : 'default'}
+            size="sm"
+            disabled={savingQuote}
+            onClick={onCreatePrayer}
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+          >
+            <HeartHandshake className="h-3.5 w-3.5" />
+            <span>{actionCount > 1 ? 'Prayer' : 'Create prayer'}</span>
+          </Button>
+        )}
+        {onAddToReflection && (
+          <Button
+            type="button"
+            variant={onAddToMarginNote ? 'outline' : 'default'}
+            size="sm"
+            disabled={savingQuote}
+            onClick={onAddToReflection}
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+          >
+            {savingQuote ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <NotebookPen className="h-3.5 w-3.5" />
+            )}
+            <span>{actionCount > 1 ? 'Reflection' : 'Add to reflection'}</span>
+          </Button>
+        )}
+        {onAddToMarginNote && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={savingQuote}
+            onClick={onAddToMarginNote}
+            className="h-9 flex-1 gap-1.5 px-3 text-xs sm:h-8 sm:flex-initial"
+          >
+            {savingQuote ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Feather className="h-3.5 w-3.5" />
+            )}
+            <span>Margin note</span>
+          </Button>
+        )}
+      </div>
+    ) : null
 
   const isOpen = Boolean(selectedVerse || returnTarget)
   const drawerAriaLabel = selectedVerse
@@ -184,11 +189,11 @@ export function VerseContextMenu({
                       <p role="alert" className="mt-0.5 text-xs text-destructive">
                         {errorMessage}
                       </p>
-                    ) : (
+                    ) : hintText ? (
                       <BottomDrawerDescription className="mt-0.5">
                         {hintText}
                       </BottomDrawerDescription>
-                    )}
+                    ) : null}
                   </div>
 
                   <VerseFootnotesList
@@ -197,10 +202,12 @@ export function VerseContextMenu({
                     enableReferrerReturn={enableFootnoteReferrerReturn}
                   />
 
-                  <div className="shrink-0 space-y-2">
-                    {actionButtons}
-                    {returnButton}
-                  </div>
+                  {(actionButtons || returnButton) && (
+                    <div className="shrink-0 space-y-2">
+                      {actionButtons}
+                      {returnButton}
+                    </div>
+                  )}
                 </div>
               ) : (
                 returnTarget && (
@@ -239,9 +246,9 @@ export function VerseContextMenu({
                       <p role="alert" className="text-xs text-destructive">
                         {errorMessage}
                       </p>
-                    ) : (
+                    ) : hintText ? (
                       <p className="text-xs text-muted-foreground">{hintText}</p>
-                    )}
+                    ) : null}
                   </div>
                   <Button
                     type="button"
@@ -262,10 +269,14 @@ export function VerseContextMenu({
                   enableReferrerReturn={enableFootnoteReferrerReturn}
                 />
 
-                <div className="shrink-0 space-y-2">
-                  <div className="flex items-center justify-end gap-2">{actionButtons}</div>
-                  {returnButton}
-                </div>
+                {(actionButtons || returnButton) && (
+                  <div className="shrink-0 space-y-2">
+                    {actionButtons && (
+                      <div className="flex items-center justify-end gap-2">{actionButtons}</div>
+                    )}
+                    {returnButton}
+                  </div>
+                )}
               </>
             ) : (
               returnTarget && (

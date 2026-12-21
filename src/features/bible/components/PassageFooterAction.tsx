@@ -10,6 +10,7 @@ interface PassageFooterActionProps {
   dateKey: string
   nextPassage: DailyReading['passages'][number] | null
   isCurrentDone: boolean
+  isPublicMode?: boolean
   onNextPassage: () => void
   onCompleteToday: () => void
 }
@@ -19,13 +20,14 @@ export function PassageFooterAction({
   dateKey,
   nextPassage,
   isCurrentDone,
+  isPublicMode = false,
   onNextPassage,
   onCompleteToday,
 }: PassageFooterActionProps) {
   const navigate = useNavigate()
   const todayKey = useTodayDateKey()
   const isToday = dateKey === todayKey
-  const showCompletedState = !nextPassage && isCurrentDone
+  const showCompletedState = !isPublicMode && !nextPassage && isCurrentDone
 
   return (
     <div
@@ -38,6 +40,18 @@ export function PassageFooterAction({
         <Button onClick={onNextPassage}>
           <span>Next: {nextPassage.reference}</span>
           <ArrowRight className="h-4 w-4" />
+        </Button>
+      ) : isPublicMode ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            hapticTap()
+            void navigate({ to: '/bible' })
+          }}
+        >
+          <BookMarked className="h-4 w-4" />
+          <span>Open Bible</span>
         </Button>
       ) : isCurrentDone ? (
         <>

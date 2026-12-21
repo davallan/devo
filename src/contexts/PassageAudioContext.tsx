@@ -51,7 +51,7 @@ function setMediaSessionAction(
 export function PassageAudioProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
+  const { user, isPublicMode } = useAuth()
   const { readingSettings } = usePreferences()
   const preferredReader = readingSettings.audioReader
   const playbackRate = readingSettings.audioPlaybackRate
@@ -602,20 +602,25 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
                     setIsLoading(true)
                     void (async () => {
                       try {
-                        const completed = await markPassageCompleteAndReadIds(
-                          user?.uid ?? null,
-                          endedDateKey,
-                          endedPassageId,
-                        )
-                        if (requestId !== playRequestIdRef.current) return
-                        const nextUnread =
-                          biblePassages
-                            .slice(endedIndex + 1)
-                            .find((p) => !completed.includes(p.id)) ??
-                          biblePassages.find(
-                            (p) => p.id !== endedPassageId && !completed.includes(p.id),
-                          ) ??
-                          null
+                        let nextUnread: (typeof biblePassages)[number] | null = null
+                        if (isPublicMode) {
+                          nextUnread = biblePassages[endedIndex + 1] ?? null
+                        } else {
+                          const completed = await markPassageCompleteAndReadIds(
+                            user?.uid ?? null,
+                            endedDateKey,
+                            endedPassageId,
+                          )
+                          if (requestId !== playRequestIdRef.current) return
+                          nextUnread =
+                            biblePassages
+                              .slice(endedIndex + 1)
+                              .find((p) => !completed.includes(p.id)) ??
+                            biblePassages.find(
+                              (p) => p.id !== endedPassageId && !completed.includes(p.id),
+                            ) ??
+                            null
+                        }
                         if (
                           !nextUnread ||
                           !ambientActiveRef.current ||

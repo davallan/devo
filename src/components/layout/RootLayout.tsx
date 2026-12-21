@@ -1,35 +1,63 @@
-import { Outlet, useRouterState } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AppShell } from '@/components/layout/AppShell'
-import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { useAuth } from '@/contexts/auth-context'
 import { ActiveDateProvider } from '@/contexts/ActiveDateContext'
 import { PassageAudioProvider } from '@/contexts/PassageAudioContext'
 import { TimersProvider } from '@/contexts/TimersContext'
-import { AuthScreen } from '@/features/auth/components/AuthScreen'
 
-const PUBLIC_LEGAL_PATHS = new Set(['/privacy', '/terms', '/copyright'])
+const PUBLIC_PATHS = new Set([
+  '/',
+  '/read',
+  '/bible',
+  '/bible/',
+  '/bible/browse',
+  '/bible/search',
+  '/privacy',
+  '/terms',
+  '/copyright',
+  '/auth',
+])
+
+function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PATHS.has(pathname)
+}
+
+function PublicRouteRedirect({ pathname, href }: { pathname: string; href: string }) {
+  const navigate = useNavigate()
+  const isOnboarding = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
+
+  useEffect(() => {
+    if (isOnboarding) {
+      void navigate({ to: '/read', replace: true })
+    } else {
+      void navigate({
+        to: '/auth',
+        search: { mode: 'signin', redirect: href },
+        replace: true,
+      })
+    }
+  }, [href, isOnboarding, navigate])
+
+  return <LoadingSpinner fullScreen />
+}
 
 export function RootLayout() {
-  const { user, loading, isFirebaseConfigured } = useAuth()
+  const { loading, isPublicMode } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const href = useRouterState({ select: (s) => s.location.href })
 
   if (loading) {
     return <LoadingSpinner fullScreen />
   }
 
-  if (isFirebaseConfigured && !user) {
-    if (PUBLIC_LEGAL_PATHS.has(pathname)) {
-      return (
-        <div className="relative isolate min-h-screen bg-background px-3 py-8 text-foreground pt-safe sm:px-4 sm:py-10">
-          <AmbientGradientBackdrop variant="app" />
-          <div className="mx-auto w-full max-w-2xl">
-            <Outlet />
-          </div>
-        </div>
-      )
-    }
-    return <AuthScreen />
+  if (pathname === '/auth') {
+    return <Outlet />
+  }
+
+  if (isPublicMode && !isPublicPath(pathname)) {
+    return <PublicRouteRedirect pathname={pathname} href={href} />
   }
 
   return (

@@ -10,6 +10,7 @@ import {
   Search,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import {
@@ -73,6 +74,7 @@ export function FullBiblePage() {
   const search = useSearch({ from: '/bible/' })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { isPublicMode } = useAuth()
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
   const {
     isOpen: isAudioOpen,
@@ -96,14 +98,16 @@ export function FullBiblePage() {
 
   const isMobile = useIsMobileDrawer()
   const marginEditorHandleRef = useRef<MarginNotesEditorHandle | null>(null)
-  const [desktopNotesOpen, setDesktopNotesOpen] = useState<boolean>(
+  const [desktopNotesOpenState, setDesktopNotesOpen] = useState<boolean>(
     () => Boolean(search.notes) || loadDesktopNotesOpen(),
   )
+  const desktopNotesOpen = !isPublicMode && desktopNotesOpenState
   const [hasMountedDesktopNotes, setHasMountedDesktopNotes] = useState(desktopNotesOpen)
   if (desktopNotesOpen && !hasMountedDesktopNotes) {
     setHasMountedDesktopNotes(true)
   }
-  const [mobileNotesOpen, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
+  const [mobileNotesOpenState, setMobileNotesOpen] = useState<boolean>(() => Boolean(search.notes))
+  const mobileNotesOpen = !isPublicMode && mobileNotesOpenState
   const [mobileOpenedBySwipe, setMobileOpenedBySwipe] = useState(false)
   const touchStartRef = useRef<{
     x: number
@@ -143,7 +147,7 @@ export function FullBiblePage() {
   }
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobile || mobileNotesOpen || e.touches.length !== 1) {
+    if (isPublicMode || !isMobile || mobileNotesOpen || e.touches.length !== 1) {
       touchStartRef.current = null
       return
     }
@@ -245,7 +249,7 @@ export function FullBiblePage() {
   } = useBibleChapterQuery(book, chapter)
 
   useEffect(() => {
-    if (!chapterData) return
+    if (isPublicMode || !chapterData) return
 
     let remainingMs = VISIT_RECORD_DELAY_MS
     let startedAt: number | null = null
@@ -290,7 +294,7 @@ export function FullBiblePage() {
       stopTimer()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [chapterData, book.bookId, book.name, chapter, recordBibleVisit])
+  }, [isPublicMode, chapterData, book.bookId, book.name, chapter, recordBibleVisit])
 
   const errorCode = chapterError
     ? chapterError instanceof Error
@@ -551,6 +555,7 @@ export function FullBiblePage() {
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={readingSettings}
+            selectable={!isPublicMode}
             onFootnoteClick={highlightFootnote}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
@@ -573,31 +578,33 @@ export function FullBiblePage() {
                     <span className="hidden sm:inline">Search</span>
                   </Link>
                 </Button>
-                <Button
-                  type="button"
-                  variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                  onClick={handleToggleNotes}
-                  aria-label={
-                    !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                  }
-                  aria-pressed={!isMobile && desktopNotesOpen}
-                >
-                  <Feather
-                    className={cn(
-                      'h-3.5 w-3.5',
-                      hasNotes && 'text-primary sm:text-current',
-                    )}
-                  />
-                  <span className="hidden sm:inline">Notes</span>
-                  {hasNotes && !desktopNotesOpen && (
-                    <span
-                      aria-hidden="true"
-                      className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                {!isPublicMode && (
+                  <Button
+                    type="button"
+                    variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    onClick={handleToggleNotes}
+                    aria-label={
+                      !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                    }
+                    aria-pressed={!isMobile && desktopNotesOpen}
+                  >
+                    <Feather
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        hasNotes && 'text-primary sm:text-current',
+                      )}
                     />
-                  )}
-                </Button>
+                    <span className="hidden sm:inline">Notes</span>
+                    {hasNotes && !desktopNotesOpen && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                      />
+                    )}
+                  </Button>
+                )}
               </>
             }
             footer={
@@ -643,7 +650,7 @@ export function FullBiblePage() {
           />
         </div>
 
-        {!isMobile && (
+        {!isPublicMode && !isMobile && (
           <div
             aria-hidden={!desktopNotesOpen}
             inert={!desktopNotesOpen}
@@ -674,7 +681,7 @@ export function FullBiblePage() {
 
       <ReadingWatermark />
 
-      {isMobile && (
+      {!isPublicMode && isMobile && (
         <MobileMarginNotesDrawer
           open={mobileNotesOpen}
           openedBySwipe={mobileOpenedBySwipe}
@@ -700,8 +707,8 @@ export function FullBiblePage() {
         errorMessage={saveError}
         hasFloatingNav={false}
         returnTarget={contextReturnTarget}
-        onCreatePrayer={() => void createPrayerFromSelectedVerse()}
-        onAddToMarginNote={() => void addSelectedVerseToMarginNote()}
+        onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
+        onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}
         onClearSelection={clearSelection}
       />
     </div>

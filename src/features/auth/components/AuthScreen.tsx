@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { AmbientGradientBackdrop } from '@/components/shared/AmbientGradientBackdrop'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input, InputGroup } from '@/components/ui/input'
 import { useAuth } from '@/contexts/auth-context'
+import { hapticTap } from '@/lib/haptics'
 
 const HAS_VISITED_STORAGE_KEY = 'devo:has_visited'
 
@@ -60,9 +61,50 @@ function markHasVisited(): void {
   }
 }
 
+const PUBLIC_RETURN_PREFIXES = ['/read', '/bible']
+
+function resolvePublicReturnHref(redirect: string | undefined): string {
+  if (!redirect) return '/read'
+  const path = redirect.split('?')[0]?.split('#')[0] ?? ''
+  if (
+    PUBLIC_RETURN_PREFIXES.includes(path) ||
+    path === '/bible/' ||
+    path === '/bible/browse' ||
+    path === '/bible/search'
+  ) {
+    return redirect
+  }
+  return '/read'
+}
+
 export function AuthScreen() {
-  const { signInWithEmail, signUpWithEmail, signInWithGoogle, sendPasswordReset } = useAuth()
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(getInitialAuthMode)
+  const { user, isFirebaseConfigured, signInWithEmail, signUpWithEmail, signInWithGoogle, sendPasswordReset } =
+    useAuth()
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as { mode?: 'signin' | 'signup'; redirect?: string }
+  const requestedMode = search.mode
+  const redirectTarget =
+    search.redirect && search.redirect !== '/auth' && !search.redirect.startsWith('/auth?')
+      ? search.redirect
+      : '/read'
+  const publicReturnHref = resolvePublicReturnHref(search.redirect)
+
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(
+    () => requestedMode ?? getInitialAuthMode(),
+  )
+  const [prevRequestedMode, setPrevRequestedMode] = useState(requestedMode)
+  if (prevRequestedMode !== requestedMode) {
+    setPrevRequestedMode(requestedMode)
+    if (requestedMode) {
+      setMode(requestedMode)
+    }
+  }
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || user) {
+      void navigate({ href: redirectTarget, replace: true })
+    }
+  }, [isFirebaseConfigured, navigate, redirectTarget, user])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -357,6 +399,20 @@ export function AuthScreen() {
           )}
         </CardContent>
       </Card>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="mt-4 text-muted-foreground hover:text-foreground"
+        onClick={() => {
+          hapticTap()
+          void navigate({ href: publicReturnHref })
+        }}
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Continue without signing in</span>
+      </Button>
     </div>
   )
 }

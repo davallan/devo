@@ -278,7 +278,7 @@ function syncRootBackground(colorTheme: ConcreteColorTheme, isDark: boolean): vo
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading, isFirebaseConfigured } = useAuth()
+  const { user, loading: authLoading, isPublicMode } = useAuth()
   const queryClient = useQueryClient()
   const todayKey = useTodayDateKey()
 
@@ -292,10 +292,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [loadedUid, setLoadedUid] = useState<string | null>(null)
   const preferencesLoaded = !db || !user || loadedUid === user.uid
 
-  const readingSettingsRef = useRef(readingSettings)
+  const isGuestSession = !authLoading && isPublicMode
+  const effectiveTheme: ThemeMode = isGuestSession ? 'system' : theme
+  const effectiveReadingSettings: ReadingSettings = isGuestSession
+    ? DEFAULT_READING_SETTINGS
+    : readingSettings
+  const effectiveTimerGoalMinutes = isGuestSession ? DEFAULT_TIMER_GOAL_MINUTES : timerGoalMinutes
+  const effectiveOnboardingCompleted = isGuestSession ? true : onboardingCompleted
+
+  const readingSettingsRef = useRef(effectiveReadingSettings)
   useEffect(() => {
-    readingSettingsRef.current = readingSettings
-  }, [readingSettings])
+    readingSettingsRef.current = effectiveReadingSettings
+  }, [effectiveReadingSettings])
 
   // Reset in-memory state on sign-out so the next user never inherits prior-account values
   useEffect(() => {
@@ -313,13 +321,15 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
   // Apply light/dark/system theme class and color palette
   useEffect(() => {
-    saveLocalTheme(theme)
+    if (!isPublicMode) {
+      saveLocalTheme(effectiveTheme)
+    }
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
 
     const applyTheme = () => {
-      const isDark = theme === 'dark' || (theme === 'system' && media.matches)
-      const resolvedTheme = resolveEffectiveColorTheme(readingSettings.colorTheme, isDark)
+      const isDark = effectiveTheme === 'dark' || (effectiveTheme === 'system' && media.matches)
+      const resolvedTheme = resolveEffectiveColorTheme(effectiveReadingSettings.colorTheme, isDark)
       if (resolvedTheme === 'parchment') {
         delete root.dataset.colorTheme
       } else {
@@ -334,18 +344,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     applyTheme()
     media.addEventListener('change', applyTheme)
     return () => media.removeEventListener('change', applyTheme)
-  }, [theme, readingSettings.colorTheme])
+  }, [effectiveTheme, effectiveReadingSettings.colorTheme, isPublicMode])
 
   // Apply reading font and size dataset attributes
   useEffect(() => {
-    document.documentElement.dataset.readingFont = readingSettings.fontFamily
-    document.documentElement.dataset.readingSize = readingSettings.fontSize
-  }, [readingSettings.fontFamily, readingSettings.fontSize])
+    document.documentElement.dataset.readingFont = effectiveReadingSettings.fontFamily
+    document.documentElement.dataset.readingSize = effectiveReadingSettings.fontSize
+  }, [effectiveReadingSettings.fontFamily, effectiveReadingSettings.fontSize])
 
   // Keep global haptics preference synchronized with user settings
   useEffect(() => {
-    setHapticsEnabled(readingSettings.hapticsEnabled)
-  }, [readingSettings.hapticsEnabled])
+    setHapticsEnabled(effectiveReadingSettings.hapticsEnabled)
+  }, [effectiveReadingSettings.hapticsEnabled])
 
   // Single unified Firestore listener on users/{uid}/settings/preferences
   useEffect(() => {
@@ -450,30 +460,29 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
   // Prefetch today's reading passages once auth and preferences are ready
   useEffect(() => {
-    if (authLoading || !preferencesLoaded || (isFirebaseConfigured && !user)) return
+    if (authLoading || !preferencesLoaded) return
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/read')) {
       const urlDate = new URLSearchParams(window.location.search).get('date')
       if (urlDate && urlDate !== todayKey) return
     }
     rebuildDayReadingsCache(queryClient, parseDateKey(todayKey), {
-      showOt: readingSettings.showOt,
-      showWisdom: readingSettings.showWisdom,
-      showNt: readingSettings.showNt,
+      showOt: effectiveReadingSettings.showOt,
+      showWisdom: effectiveReadingSettings.showWisdom,
+      showNt: effectiveReadingSettings.showNt,
     })
   }, [
     authLoading,
     preferencesLoaded,
-    isFirebaseConfigured,
-    user,
     queryClient,
     todayKey,
-    readingSettings.showOt,
-    readingSettings.showWisdom,
-    readingSettings.showNt,
+    effectiveReadingSettings.showOt,
+    effectiveReadingSettings.showWisdom,
+    effectiveReadingSettings.showNt,
   ])
 
   const setTheme = useCallback(
     (nextTheme: ThemeMode) => {
+      if (isPublicMode) return
       setThemeState(nextTheme)
       saveLocalTheme(nextTheme)
       if (db && user) {
@@ -486,11 +495,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         })
       }
     },
-    [user],
+    [isPublicMode, user],
   )
 
   const updateReadingSettings = useCallback(
     async (patch: Partial<ReadingSettings>) => {
+      if (isPublicMode) return
       const next = mergeReadingSettings(readingSettingsRef.current, patch)
       readingSettingsRef.current = next
       setHapticsEnabled(next.hapticsEnabled)
@@ -509,11 +519,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         }
       }
     },
-    [user],
+    [isPublicMode, user],
   )
 
   const setTimerGoalMinutes = useCallback(
     async (minutes: number) => {
+      if (isPublicMode) return
       const clamped = clampGoalMinutes(minutes)
       setTimerGoalMinutesState(clamped)
       saveLocalGoalMinutes(clamped)
@@ -529,11 +540,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         }
       }
     },
-    [user],
+    [isPublicMode, user],
   )
 
   const setOnboardingCompleted = useCallback(
     async (completed: boolean) => {
+      if (isPublicMode) return
       setOnboardingCompletedState(completed)
       saveLocalOnboardingCompleted(completed)
       if (db && user) {
@@ -548,7 +560,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         }
       }
     },
-    [user],
+    [isPublicMode, user],
   )
 
   const setBiblePosition = useCallback(
@@ -559,6 +571,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           ? prev
           : normalized,
       )
+      if (isPublicMode) return
       saveLastBiblePosition(normalized.bookId, normalized.chapter)
       if (db && user) {
         void setDoc(
@@ -570,35 +583,35 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         })
       }
     },
-    [user],
+    [isPublicMode, user],
   )
 
-  const goalSeconds = Math.round((timerGoalMinutes * 60) / 3)
+  const goalSeconds = Math.round((effectiveTimerGoalMinutes * 60) / 3)
 
   const value = useMemo(
     () => ({
-      theme,
+      theme: effectiveTheme,
       setTheme,
-      readingSettings,
+      readingSettings: effectiveReadingSettings,
       updateReadingSettings,
-      timerGoalMinutes,
+      timerGoalMinutes: effectiveTimerGoalMinutes,
       setTimerGoalMinutes,
       goalSeconds,
-      onboardingCompleted,
+      onboardingCompleted: effectiveOnboardingCompleted,
       setOnboardingCompleted,
       biblePosition,
       setBiblePosition,
       preferencesLoaded,
     }),
     [
-      theme,
+      effectiveTheme,
       setTheme,
-      readingSettings,
+      effectiveReadingSettings,
       updateReadingSettings,
-      timerGoalMinutes,
+      effectiveTimerGoalMinutes,
       setTimerGoalMinutes,
       goalSeconds,
-      onboardingCompleted,
+      effectiveOnboardingCompleted,
       setOnboardingCompleted,
       biblePosition,
       setBiblePosition,

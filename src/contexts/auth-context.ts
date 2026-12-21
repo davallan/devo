@@ -5,6 +5,8 @@ export interface AuthContextValue {
   user: User | null
   loading: boolean
   isFirebaseConfigured: boolean
+  /** True when Firebase auth is active and no user is signed in (read-only public experience). */
+  isPublicMode: boolean
   signInWithEmail: (email: string, password: string) => Promise<void>
   signUpWithEmail: (email: string, password: string) => Promise<void>
   signInWithGoogle: () => Promise<void>

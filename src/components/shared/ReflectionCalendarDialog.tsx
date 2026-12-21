@@ -18,6 +18,7 @@ interface ReflectionCalendarDialogProps {
   selectedDateKey: string
   todayKey: string
   filledDateKeys: ReadonlySet<string>
+  showReflectionIndicators?: boolean
   onSelectDate: (dateKey: string) => void
 }
 
@@ -27,6 +28,7 @@ function CalendarMonthView({
   selectedDateKey,
   todayKey,
   filledDateKeys,
+  showReflectionIndicators = true,
   onSelectDate,
   onClose,
 }: Omit<ReflectionCalendarDialogProps, 'open' | 'onOpenChange'> & {
@@ -161,22 +163,31 @@ function CalendarMonthView({
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t pt-3 text-xs">
-        <span className="flex items-center gap-1.5 text-muted-foreground">
-          <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
-          <span>Has reflection</span>
-        </span>
+      {(showReflectionIndicators || showJumpToToday) && (
+        <div
+          className={cn(
+            'flex items-center gap-2 border-t pt-3 text-xs',
+            showReflectionIndicators ? 'justify-between' : 'justify-end',
+          )}
+        >
+          {showReflectionIndicators && (
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
+              <span>Has reflection</span>
+            </span>
+          )}
 
-        {showJumpToToday && (
-          <button
-            type="button"
-            onClick={() => handlePickDate(todayKey)}
-            className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Jump to Today
-          </button>
-        )}
-      </div>
+          {showJumpToToday && (
+            <button
+              type="button"
+              onClick={() => handlePickDate(todayKey)}
+              className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Jump to Today
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -187,6 +198,7 @@ export function ReflectionCalendarDialog({
   selectedDateKey,
   todayKey,
   filledDateKeys,
+  showReflectionIndicators = true,
   onSelectDate,
 }: ReflectionCalendarDialogProps) {
   return (
@@ -195,7 +207,9 @@ export function ReflectionCalendarDialog({
         <DialogHeader>
           <DialogTitle>Jump to Date</DialogTitle>
           <DialogDescription>
-            Dates with reflections are highlighted. Select any past day to view its reading and reflection.
+            {showReflectionIndicators
+              ? 'Dates with reflections are highlighted. Select any past day to view its reading and reflection.'
+              : 'Select any past day to view its daily reading.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -204,6 +218,7 @@ export function ReflectionCalendarDialog({
           selectedDateKey={selectedDateKey}
           todayKey={todayKey}
           filledDateKeys={filledDateKeys}
+          showReflectionIndicators={showReflectionIndicators}
           onSelectDate={onSelectDate}
           onClose={() => onOpenChange(false)}
         />
