@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { usePreferences } from '@/contexts/preferences-context'
 import { OfflineBibleControls } from '@/features/bible/components/OfflineBibleControls'
+import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
 import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
 import {
   BIBLE_BOOKS,
@@ -30,12 +31,6 @@ type SearchMode = 'keyword' | 'semantic'
 const SEARCH_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<SearchMode>> = [
   { value: 'keyword', label: 'Keyword', icon: Search },
   { value: 'semantic', label: 'Meaning', icon: Sparkles },
-]
-
-const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<SegmentedControlOption<TestamentFilter>> = [
-  { value: 'all', label: 'All' },
-  { value: 'OT', label: 'Old Testament' },
-  { value: 'NT', label: 'New Testament' },
 ]
 
 const EXAMPLE_QUERIES = [
@@ -270,19 +265,6 @@ export function BibleSearchPage() {
       />
 
       <div className="space-y-3">
-        <SegmentedControl
-          ariaLabel="Search mode"
-          options={SEARCH_MODE_OPTIONS}
-          value={searchMode}
-          onChange={(next) =>
-            updateFilters({
-              mode: next,
-              testament: search.testament,
-              book: search.book,
-            })
-          }
-        />
-
         <div className="relative">
           {searchMode === 'semantic' ? (
             <Sparkles className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-primary" />
@@ -301,8 +283,8 @@ export function BibleSearchPage() {
             }}
             placeholder={
               searchMode === 'semantic'
-                ? 'Describe a topic or question, e.g. peace in anxiety…'
-                : 'Search words, "exact phrase", or John 3:16…'
+                ? 'Search by topic…'
+                : 'Search by keyword…'
             }
             aria-label={
               searchMode === 'semantic'
@@ -326,6 +308,36 @@ export function BibleSearchPage() {
           )}
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl
+            layout="inline"
+            ariaLabel="Search mode"
+            options={SEARCH_MODE_OPTIONS}
+            value={searchMode}
+            onChange={(next) =>
+              updateFilters({
+                mode: next,
+                testament: search.testament,
+                book: search.book,
+              })
+            }
+          />
+
+          {isReady && (searchMode === 'keyword' || isSemanticDownloaded) && (
+            <SearchScopePicker
+              testament={search.testament}
+              scopedBook={scopedBook}
+              currentBook={currentBook}
+              onSelectScope={(next) =>
+                updateFilters({
+                  testament: next.testament,
+                  book: next.book,
+                })
+              }
+            />
+          )}
+        </div>
+
         {parsedReference && referenceLabel && (
           <button
             type="button"
@@ -337,59 +349,24 @@ export function BibleSearchPage() {
           </button>
         )}
 
-        {isReady && (searchMode === 'keyword' || isSemanticDownloaded) && (
-          <div className="space-y-2">
-            <SegmentedControl
-              ariaLabel="Testament scope"
-              options={TESTAMENT_FILTER_OPTIONS}
-              value={testamentFilter}
-              onChange={(next) =>
-                updateFilters({
-                  testament: next === 'all' ? undefined : next,
-                  book: undefined,
-                })
-              }
-            />
-
-            {scopedBook && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap()
-                    updateFilters({
-                      testament: search.testament,
-                      book: undefined,
-                    })
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                >
-                  <span>Book: {scopedBook.name}</span>
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            {searchMode === 'semantic' && semantic.needsUpdate && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-xs">
-                <span className="text-foreground">
-                  An improved semantic index is available for better search accuracy.
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 shrink-0 px-2.5 text-xs"
-                  onClick={() => {
-                    hapticTap()
-                    void semantic.rebuildIndex()
-                  }}
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Update
-                </Button>
-              </div>
-            )}
+        {isReady && searchMode === 'semantic' && isSemanticDownloaded && semantic.needsUpdate && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-xs">
+            <span className="text-foreground">
+              An improved semantic index is available for better search accuracy.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 shrink-0 px-2.5 text-xs"
+              onClick={() => {
+                hapticTap()
+                void semantic.rebuildIndex()
+              }}
+            >
+              <RefreshCw className="h-3 w-3" />
+              Update
+            </Button>
           </div>
         )}
       </div>
