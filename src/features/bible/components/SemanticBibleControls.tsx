@@ -36,13 +36,16 @@ export function SemanticBibleControls({
     engineReady,
     backend,
     isSupported,
-    isBusy,
+    isDownloading,
+    isClearing,
     sync,
     startDownload,
     rebuildIndex,
     cancelDownload,
     removeIndex,
   } = useSemanticBible()
+
+  const showProgressBar = isDownloading || isClearing
 
   let progressLabel = ''
   if (sync.phase === 'downloading-vectors') {
@@ -121,7 +124,7 @@ export function SemanticBibleControls({
         )}
       </div>
 
-      {isBusy && (
+      {showProgressBar && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
@@ -152,8 +155,8 @@ export function SemanticBibleControls({
 
       {isSupported && offlineBibleReady && !isLoadingSummary && (
         <div className="flex flex-wrap items-center gap-2">
-          {isBusy ? (
-            sync.phase !== 'clearing' && (
+          {showProgressBar ? (
+            !isClearing && (
               <Button
                 type="button"
                 variant="outline"

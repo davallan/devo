@@ -248,14 +248,9 @@ export function BibleSearchPage() {
         ? ' in the New Testament'
         : ''
 
-  const semanticPendingLabel =
-    semantic.sync.phase === 'loading-model'
-      ? 'Loading on-device model…'
-      : semantic.sync.phase === 'indexing'
-        ? 'Preparing vector index…'
-        : isSemanticBusy
-          ? 'Warming semantic search engine…'
-          : 'Searching by meaning…'
+  const semanticPendingLabel = semantic.isWarming
+    ? 'Warming on-device search…'
+    : 'Searching by meaning…'
 
   return (
     <div className="space-y-4">

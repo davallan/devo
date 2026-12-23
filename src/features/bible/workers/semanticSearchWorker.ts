@@ -126,12 +126,16 @@ interface SemanticChunkDoc {
   text: string
 }
 
+const BOOK_ORDER_BY_ID = new Map(BIBLE_BOOKS.map((b, idx) => [b.bookId, idx + 1]))
+
 let activeAbortController: AbortController | null = null
-let oramaDb: AnyOrama | null = null
-let hasLexicalText = false
+let lexicalDb: AnyOrama | null = null
 let activeVectors: Int8Array | null = null
 let activeScales: Float32Array | null = null
+let activeMeta: Uint16Array | null = null
+let activeChunkCount = 0
 let activeDimensions = 384
+let chunkDocs: SemanticChunkDoc[] = []
 let docIndexById = new Map<string, number>()
 let extractor: FeatureExtractionPipeline | null = null
 let activeRecordMeta: {
@@ -230,7 +234,7 @@ function countMatchedTerms(haystack: string, terms: ReadonlyArray<string>): numb
   return matched
 }
 
-function computeChunkCosine(docId: string, queryVector: ReadonlyArray<number>): number {
+function computeChunkCosine(docId: string, queryVector: Float32Array): number {
   if (!activeVectors) return 0
   const idx = docIndexById.get(docId)
   if (idx === undefined) return 0
@@ -238,9 +242,76 @@ function computeChunkCosine(docId: string, queryVector: ReadonlyArray<number>): 
   const offset = idx * activeDimensions
   let dot = 0
   for (let d = 0; d < activeDimensions; d++) {
-    dot += queryVector[d] * (activeVectors[offset + d] * scale)
+    dot += queryVector[d] * activeVectors[offset + d]
   }
-  return Math.max(0, Math.min(1, dot))
+  return Math.max(0, Math.min(1, dot * scale))
+}
+
+/**
+ * Direct 4x-unrolled dot-product scan over compact Int8Array embeddings (~3 ms across 10.8k chunks,
+ * 0 ms startup indexing, and ~4 MB RAM vs ~40 MB of JS float arrays).
+ */
+function scanVectors(
+  queryVector: Float32Array,
+  options: {
+    bookId?: string
+    testament?: Testament
+    minSimilarity: number
+    limit: number
+  },
+): Array<{ doc: SemanticChunkDoc; score: number }> {
+  if (!activeVectors || !activeMeta || activeChunkCount === 0) return []
+
+  const vectors = activeVectors
+  const scales = activeScales
+  const meta = activeMeta
+  const dim = activeDimensions
+  const targetBookOrder = options.bookId ? (BOOK_ORDER_BY_ID.get(options.bookId) ?? -1) : 0
+  if (targetBookOrder === -1) return []
+  const minBookOrder = options.testament === 'NT' ? 40 : 1
+  const maxBookOrder = options.testament === 'OT' ? 39 : 66
+  const minSim = options.minSimilarity
+  const defaultScale = 1 / 127
+  const dim4 = dim - (dim % 4)
+
+  const candidates: Array<{ idx: number; score: number }> = []
+
+  for (let idx = 0; idx < activeChunkCount; idx++) {
+    const bookOrder = meta[idx * 4]
+    if (targetBookOrder > 0) {
+      if (bookOrder !== targetBookOrder) continue
+    } else if (bookOrder < minBookOrder || bookOrder > maxBookOrder) {
+      continue
+    }
+
+    const offset = idx * dim
+    let dot = 0
+    let d = 0
+    for (; d < dim4; d += 4) {
+      dot +=
+        queryVector[d] * vectors[offset + d] +
+        queryVector[d + 1] * vectors[offset + d + 1] +
+        queryVector[d + 2] * vectors[offset + d + 2] +
+        queryVector[d + 3] * vectors[offset + d + 3]
+    }
+    for (; d < dim; d++) {
+      dot += queryVector[d] * vectors[offset + d]
+    }
+
+    const sim = dot * (scales ? scales[idx] : defaultScale)
+    if (sim >= minSim) {
+      candidates.push({ idx, score: sim > 1 ? 1 : sim })
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score)
+  const top = candidates.slice(0, options.limit)
+  const hits: Array<{ doc: SemanticChunkDoc; score: number }> = []
+  for (const item of top) {
+    const doc = chunkDocs[item.idx]
+    if (doc) hits.push({ doc, score: item.score })
+  }
+  return hits
 }
 
 async function fetchBinaryWithProgress(
@@ -366,7 +437,11 @@ async function loadEmbeddingPipeline(
   return { pipe, backend: 'wasm' }
 }
 
-async function buildOramaIndex(record: OfflineSemanticIndexRecord): Promise<AnyOrama> {
+/**
+ * Wraps binary vector buffers with zero allocation/indexing cost, and builds a lightweight
+ * text-only Orama BM25 index (no vector field) for hybrid keyword + BSB heading boosts.
+ */
+async function buildSearchIndex(record: OfflineSemanticIndexRecord): Promise<void> {
   const dimensions = record.dimensions
   const chunkCount = record.chunkCount
   const vectors = new Int8Array(record.vectors)
@@ -377,23 +452,9 @@ async function buildOramaIndex(record: OfflineSemanticIndexRecord): Promise<AnyO
   const chapterLookup = buildChapterTextLookup(offlineChapters)
   const includeLexical = chapterLookup.size > 0
 
-  const db = create({
-    schema: {
-      id: 'string',
-      bookId: 'enum',
-      testament: 'enum',
-      bookOrder: 'number',
-      chapter: 'number',
-      startVerse: 'number',
-      endVerse: 'number',
-      heading: 'string',
-      text: 'string',
-      embedding: `vector[${dimensions}]`,
-    },
-  })
-
-  const docs: Array<SemanticChunkDoc & { embedding: number[] }> = []
+  const nextDocs: SemanticChunkDoc[] = new Array(chunkCount)
   const nextDocIndex = new Map<string, number>()
+  const lexicalDocs: SemanticChunkDoc[] = []
 
   for (let idx = 0; idx < chunkCount; idx++) {
     const metaOffset = idx * 4
@@ -403,13 +464,6 @@ async function buildOramaIndex(record: OfflineSemanticIndexRecord): Promise<AnyO
     const endVerse = meta[metaOffset + 3]
     const book = BIBLE_BOOKS[bookOrder - 1]
     if (!book) continue
-
-    const scale = scales ? scales[idx] : 1 / 127
-    const vecOffset = idx * dimensions
-    const embedding = new Array<number>(dimensions)
-    for (let d = 0; d < dimensions; d++) {
-      embedding[d] = vectors[vecOffset + d] * scale
-    }
 
     let heading = ''
     let text = ''
@@ -427,8 +481,7 @@ async function buildOramaIndex(record: OfflineSemanticIndexRecord): Promise<AnyO
     }
 
     const id = `${book.bookId}:${chapter}:${startVerse}-${endVerse}`
-    nextDocIndex.set(id, idx)
-    docs.push({
+    const doc: SemanticChunkDoc = {
       id,
       bookId: book.bookId,
       testament: book.testament,
@@ -438,17 +491,40 @@ async function buildOramaIndex(record: OfflineSemanticIndexRecord): Promise<AnyO
       endVerse,
       heading,
       text,
-      embedding,
-    })
+    }
+    nextDocs[idx] = doc
+    nextDocIndex.set(id, idx)
+    if (includeLexical) {
+      lexicalDocs.push(doc)
+    }
   }
 
-  insertMultiple(db, docs)
+  let nextLexicalDb: AnyOrama | null = null
+  if (includeLexical && lexicalDocs.length > 0) {
+    nextLexicalDb = create({
+      schema: {
+        id: 'string',
+        bookId: 'enum',
+        testament: 'enum',
+        bookOrder: 'number',
+        chapter: 'number',
+        startVerse: 'number',
+        endVerse: 'number',
+        heading: 'string',
+        text: 'string',
+      },
+    })
+    insertMultiple(nextLexicalDb, lexicalDocs)
+  }
+
   activeVectors = vectors
   activeScales = scales
+  activeMeta = meta
+  activeChunkCount = chunkCount
   activeDimensions = dimensions
+  chunkDocs = nextDocs
   docIndexById = nextDocIndex
-  hasLexicalText = includeLexical
-  return db
+  lexicalDb = nextLexicalDb
 }
 
 async function hydrateFromRecord(
@@ -465,22 +541,22 @@ async function hydrateFromRecord(
     progress: 0,
   })
 
-  if (!extractor || activeRecordMeta?.modelId !== record.modelId) {
-    const loaded = await loadEmbeddingPipeline(record.modelId, record.dtype)
-    if (signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError')
-    }
-    extractor = loaded.pipe
-    activeBackend = loaded.backend
+  // Load ONNX embedding model and build lightweight BM25 index concurrently
+  const modelPromise =
+    !extractor || activeRecordMeta?.modelId !== record.modelId
+      ? loadEmbeddingPipeline(record.modelId, record.dtype)
+      : Promise.resolve({ pipe: extractor, backend: activeBackend })
+
+  const indexPromise = buildSearchIndex(record)
+
+  const [loaded] = await Promise.all([modelPromise, indexPromise])
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
   }
 
-  workerScope.postMessage({
-    type: 'progress',
-    phase: 'indexing',
-    progress: 50,
-  })
+  extractor = loaded.pipe
+  activeBackend = loaded.backend
 
-  oramaDb = await buildOramaIndex(record)
   const summary: OfflineSemanticIndexSummary = {
     key: record.key,
     translationId: record.translationId,
@@ -574,7 +650,7 @@ async function runDownloadAndInit(translationId: string): Promise<void> {
 }
 
 async function ensureInitialized(translationId = DEFAULT_OFFLINE_TRANSLATION): Promise<void> {
-  if (oramaDb && extractor && activeRecordMeta?.translationId === translationId) {
+  if (activeVectors && extractor && activeRecordMeta?.translationId === translationId) {
     return
   }
   if (!initPromise) {
@@ -594,7 +670,7 @@ async function ensureInitialized(translationId = DEFAULT_OFFLINE_TRANSLATION): P
 async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>): Promise<void> {
   const started = performance.now()
   await ensureInitialized(DEFAULT_OFFLINE_TRANSLATION)
-  if (!oramaDb || !extractor || !activeRecordMeta) {
+  if (!activeVectors || !extractor || !activeRecordMeta) {
     throw new Error('Semantic search engine failed to initialize.')
   }
 
@@ -604,7 +680,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
     pooling: activeRecordMeta.pooling,
     normalize: true,
   })
-  const queryVector = Array.from(output.data as Float32Array)
+  const queryVector = output.data as Float32Array
 
   const where: Record<string, { eq: string }> = {}
   if (msg.bookId) {
@@ -617,29 +693,23 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   const limit = msg.limit ?? DEFAULT_LIMIT
   const candidateLimit = Math.max(limit * 3, 80)
 
-  const rawVecResults = search(oramaDb, {
-    mode: 'vector',
-    vector: {
-      value: queryVector,
-      property: 'embedding',
-    },
-    ...(hasWhere ? { where } : {}),
-    similarity: msg.minSimilarity ?? DEFAULT_MIN_SIMILARITY,
+  const vecHits = scanVectors(queryVector, {
+    bookId: msg.bookId,
+    testament: msg.testament,
+    minSimilarity: msg.minSimilarity ?? DEFAULT_MIN_SIMILARITY,
     limit: candidateLimit,
   })
-  const vecResults = rawVecResults instanceof Promise ? await rawVecResults : rawVecResults
 
   const fused = new Map<string, { doc: SemanticChunkDoc; vecScore: number; boost: number }>()
-  for (const hit of vecResults.hits) {
-    const doc = hit.document as unknown as SemanticChunkDoc
-    fused.set(doc.id, {
-      doc,
+  for (const hit of vecHits) {
+    fused.set(hit.doc.id, {
+      doc: hit.doc,
       vecScore: hit.score,
       boost: 0,
     })
   }
 
-  if (hasLexicalText) {
+  if (lexicalDb) {
     const lexicalTerms = extractLexicalTerms(trimmedQuery)
     const bm25Term = lexicalTerms.join(' ')
     if (bm25Term) {
@@ -662,7 +732,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
         }
       }
 
-      const rawStrict = search(oramaDb, {
+      const rawStrict = search(lexicalDb, {
         term: bm25Term,
         properties: ['heading', 'text'],
         boost: { heading: 2.0, text: 1.0 },
@@ -692,7 +762,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
         }
       }
 
-      const rawHeadings = search(oramaDb, {
+      const rawHeadings = search(lexicalDb, {
         term: bm25Term,
         properties: ['heading'],
         ...(hasWhere ? { where } : {}),

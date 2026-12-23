@@ -20,7 +20,10 @@ export const SEMANTIC_BIBLE_META_QUERY_KEY = [
   DEFAULT_OFFLINE_TRANSLATION,
 ] as const
 
+export type SemanticSyncOperation = 'idle' | 'downloading' | 'warming' | 'clearing'
+
 export interface SemanticSyncState {
+  operation: SemanticSyncOperation
   phase:
     | 'idle'
     | 'downloading-vectors'
@@ -36,6 +39,7 @@ export interface SemanticSyncState {
 }
 
 const INITIAL_STATE: SemanticSyncState = {
+  operation: 'idle',
   phase: 'idle',
   progress: null,
   loadedBytes: 0,
@@ -132,6 +136,7 @@ function ensureWorker(): Worker {
 
     if (msg.type === 'ready') {
       setState({
+        operation: 'idle',
         phase: 'idle',
         progress: 100,
         engineReady: true,
@@ -178,6 +183,7 @@ function ensureWorker(): Worker {
     if (msg.type === 'error') {
       rejectAllPending(msg.message)
       setState({
+        operation: 'idle',
         phase: 'idle',
         progress: null,
         engineReady: false,
@@ -190,6 +196,7 @@ function ensureWorker(): Worker {
     const message = event.message || 'Semantic search worker failed unexpectedly.'
     terminateWorker()
     setState({
+      operation: 'idle',
       phase: 'idle',
       progress: null,
       engineReady: false,
@@ -256,6 +263,7 @@ export async function startSemanticIndexDownload(options?: { rebuild?: boolean }
   }
 
   setState({
+    operation: 'downloading',
     phase: 'downloading-vectors',
     progress: 0,
     loadedBytes: 0,
@@ -275,7 +283,13 @@ export async function startSemanticIndexDownload(options?: { rebuild?: boolean }
 
 /** Warms the semantic search worker from already-cached IndexedDB + Cache API data. */
 export function warmSemanticSearchEngine(): void {
-  if (!isSemanticSearchSupported() || state.engineReady || state.phase !== 'idle') return
+  if (!isSemanticSearchSupported() || state.engineReady || state.operation !== 'idle') return
+  setState({
+    operation: 'warming',
+    phase: 'loading-model',
+    progress: null,
+    error: null,
+  })
   const instance = ensureWorker()
   const request: SemanticWorkerRequest = {
     type: 'init',
@@ -296,10 +310,11 @@ export function cancelSemanticIndexDownload(): void {
 
 /** Deletes the stored semantic vector pack and ONNX model cache without touching Bible text. */
 export async function removeSemanticIndexData(): Promise<void> {
-  if (state.phase === 'clearing') return
+  if (state.operation === 'clearing') return
   terminateWorker()
   setState({
     ...INITIAL_STATE,
+    operation: 'clearing',
     phase: 'clearing',
   })
 
@@ -332,6 +347,15 @@ export async function searchSemanticBible(
       backend: state.backend ?? 'wasm',
       results: [],
     }
+  }
+
+  if (!state.engineReady && state.operation === 'idle') {
+    setState({
+      operation: 'warming',
+      phase: 'loading-model',
+      progress: null,
+      error: null,
+    })
   }
 
   const instance = ensureWorker()

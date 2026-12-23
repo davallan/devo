@@ -31,12 +31,11 @@ export function useSemanticBible() {
   })
 
   const summary = summaryQuery.data ?? null
-  const isBusy =
-    sync.phase === 'downloading-vectors' ||
-    sync.phase === 'loading-model' ||
-    sync.phase === 'indexing' ||
-    sync.phase === 'clearing'
-  const isDownloaded = !isBusy && summary !== null
+  const isDownloading = sync.operation === 'downloading'
+  const isWarming = sync.operation === 'warming'
+  const isClearing = sync.operation === 'clearing'
+  const isBusy = isDownloading || isWarming || isClearing
+  const isDownloaded = summary !== null && !isDownloading && !isClearing
   const needsUpdate = Boolean(isDownloaded && summary && summary.version < SEMANTIC_INDEX_VERSION)
   const isSupported = isSemanticSearchSupported()
 
@@ -48,6 +47,9 @@ export function useSemanticBible() {
     engineReady: sync.engineReady,
     backend: sync.backend,
     isSupported,
+    isDownloading,
+    isWarming,
+    isClearing,
     isBusy,
     sync,
     startDownload: () => startSemanticIndexDownload(),
