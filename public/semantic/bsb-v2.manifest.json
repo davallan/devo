@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "translationId": "BSB",
+  "modelId": "Xenova/bge-small-en-v1.5",
+  "dtype": "q8",
+  "pooling": "cls",
+  "queryPrefix": "Represent this sentence for searching relevant passages: ",
+  "dimensions": 384,
+  "chunkCount": 10859,
+  "vectorsFile": "bsb-v2.vec.bin",
+  "scalesFile": "bsb-v2.scales.bin",
+  "metaFile": "bsb-v2.meta.bin",
+  "vectorsByteLength": 4169856,
+  "scalesByteLength": 43436,
+  "metaByteLength": 86872,
+  "generatedAt": "2026-12-23T01:40:46.291Z"
+}
