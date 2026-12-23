@@ -3,6 +3,28 @@ import type { ChapterVerse } from 'free-use-bible-api'
 type VerseContentItem = ChapterVerse['content'][number]
 
 const STRONGS_TERM_RE = /^([hg])0*(\d+)$/i
+
+/** Extracts deduplicated uppercase Strong's codes (e.g. `G25`, `H2617`) from normalized query tokens. */
+export function extractStrongsCodesFromTokens(tokens: ReadonlyArray<string>): string[] {
+  const codes: string[] = []
+  const seen = new Set<string>()
+  for (const token of tokens) {
+    const match = STRONGS_TERM_RE.exec(token.trim())
+    if (!match) continue
+    const code = `${match[1].toUpperCase()}${Number.parseInt(match[2], 10)}`
+    if (!seen.has(code)) {
+      seen.add(code)
+      codes.push(code)
+    }
+  }
+  return codes
+}
+
+/** Parses any Strong's codes (`G26`, `H0430`, etc.) directly from a raw search string. */
+export function parseStrongsCodesFromQuery(rawQuery: string): string[] {
+  if (!rawQuery.trim()) return []
+  return extractStrongsCodesFromTokens(rawQuery.trim().split(SPLIT_RE))
+}
 const COMBINING_MARKS_RE = /[\u0300-\u036f]/g
 const CURLY_APOSTROPHE_RE = /[\u2018\u2019\u02bc]/g
 const SPLIT_RE = /[\s\u2014\u2013\-/]+/

@@ -1,10 +1,13 @@
 import type { Testament } from '@/features/bible/data/bibleBooks'
 import {
+  extractStrongsCodesFromTokens,
   matchesNormalizedPhrase,
   parseSearchQuery,
 } from '@/features/bible/lib/bibleSearchTokenizer'
 import {
+  getLexiconEntries,
   getOfflineBibleDb,
+  type OfflineLexiconRecord,
   type OfflineVerseRecord,
 } from '@/features/bible/lib/offlineBibleDb'
 
@@ -29,6 +32,8 @@ export interface BibleSearchMatch {
   verse: number
   ref: string
   text: string
+  /** Per-verse English words aligned to matched Strong's codes (used for snippet highlighting). */
+  strongsHighlightTerms?: string[]
 }
 
 export interface BookMatchCount {
@@ -47,10 +52,28 @@ export interface BibleSearchResponse {
   highlightTerms: string[]
   /** Top matching books sorted by hit count (populated when unscoped across multiple books). */
   bookCounts: BookMatchCount[]
+  /** Strong's lexicon definitions when the query includes Strong's codes (e.g. G26, H2617). */
+  strongsEntries: OfflineLexiconRecord[]
   results: BibleSearchMatch[]
 }
 
-function toSearchMatch(verse: OfflineVerseRecord): BibleSearchMatch {
+function toSearchMatch(
+  verse: OfflineVerseRecord,
+  strongsCodeSet: ReadonlySet<string>,
+): BibleSearchMatch {
+  let strongsHighlightTerms: string[] | undefined
+  if (strongsCodeSet.size > 0 && verse.words && verse.words.length > 0) {
+    const matched = new Set<string>()
+    for (const word of verse.words) {
+      if (word.s && word.s.some((code) => strongsCodeSet.has(code))) {
+        matched.add(word.w)
+      }
+    }
+    if (matched.size > 0) {
+      strongsHighlightTerms = Array.from(matched)
+    }
+  }
+
   return {
     id: verse.id,
     bookId: verse.bookId,
@@ -60,6 +83,7 @@ function toSearchMatch(verse: OfflineVerseRecord): BibleSearchMatch {
     verse: verse.verse,
     ref: verse.ref,
     text: verse.text,
+    ...(strongsHighlightTerms ? { strongsHighlightTerms } : {}),
   }
 }
 
@@ -133,8 +157,17 @@ export async function searchOfflineBible(
 ): Promise<BibleSearchResponse> {
   const parsed = parseSearchQuery(rawQuery)
   const limit = Math.max(1, filters.limit ?? DEFAULT_RESULT_LIMIT)
+  const strongsCodes = extractStrongsCodesFromTokens(parsed.requiredTokens)
+  const strongsCodeSet = new Set(strongsCodes)
+  const hasStrongsCodes = strongsCodes.length > 0
+  const nonStrongsHighlightTerms = hasStrongsCodes
+    ? parsed.highlightTerms.filter((t) => !strongsCodeSet.has(t.toUpperCase()))
+    : parsed.highlightTerms
 
-  const emptyResponse = (highlightTerms: string[] = []): BibleSearchResponse => ({
+  const emptyResponse = (
+    highlightTerms: string[] = [],
+    strongsEntries: OfflineLexiconRecord[] = [],
+  ): BibleSearchResponse => ({
     query: parsed.raw,
     totalCount: 0,
     totalCapped: false,
@@ -142,6 +175,7 @@ export async function searchOfflineBible(
     usedPrefixMatch: false,
     highlightTerms,
     bookCounts: [],
+    strongsEntries,
     results: [],
   })
 
@@ -151,8 +185,10 @@ export async function searchOfflineBible(
 
   const db = await getOfflineBibleDb()
   if (!db) {
-    return emptyResponse(parsed.highlightTerms)
+    return emptyResponse(nonStrongsHighlightTerms)
   }
+
+  const strongsEntries = hasStrongsCodes ? await getLexiconEntries(strongsCodes) : []
 
   const matchesExactVerse = (verse: OfflineVerseRecord): boolean => {
     if (!matchesScope(verse, filters)) return false
@@ -183,16 +219,17 @@ export async function searchOfflineBible(
       }
     }
 
-    if (exactMatches.length > 0 || parsed.phrases.length > 0) {
+    if (exactMatches.length > 0 || parsed.phrases.length > 0 || hasStrongsCodes) {
       return {
         query: parsed.raw,
         totalCount: exactMatches.length,
         totalCapped: false,
         hasMore: exactMatches.length > limit,
         usedPrefixMatch: false,
-        highlightTerms: parsed.highlightTerms,
+        highlightTerms: nonStrongsHighlightTerms,
         bookCounts: [],
-        results: exactMatches.slice(0, limit).map(toSearchMatch),
+        strongsEntries,
+        results: exactMatches.slice(0, limit).map((v) => toSearchMatch(v, strongsCodeSet)),
       }
     }
 
@@ -200,7 +237,7 @@ export async function searchOfflineBible(
     const stems = parsed.requiredTokens.map(buildStemPrefix)
     const hasPrefixable = stems.some((s) => s.length >= 3)
     if (!hasPrefixable) {
-      return emptyResponse(parsed.highlightTerms)
+      return emptyResponse(nonStrongsHighlightTerms, strongsEntries)
     }
 
     const stemMatches: OfflineVerseRecord[] = []
@@ -216,9 +253,10 @@ export async function searchOfflineBible(
       totalCapped: false,
       hasMore: stemMatches.length > limit,
       usedPrefixMatch: stemMatches.length > 0,
-      highlightTerms: stemMatches.length > 0 ? stems : parsed.highlightTerms,
+      highlightTerms: stemMatches.length > 0 ? stems : nonStrongsHighlightTerms,
       bookCounts: [],
-      results: stemMatches.slice(0, limit).map(toSearchMatch),
+      strongsEntries,
+      results: stemMatches.slice(0, limit).map((v) => toSearchMatch(v, strongsCodeSet)),
     }
   }
 
@@ -236,13 +274,13 @@ export async function searchOfflineBible(
 
   // Helper for stem/prefix fallback on unquoted queries when exact token lookup returns 0 hits
   const runStemPrefixFallback = async (): Promise<BibleSearchResponse> => {
-    if (parsed.phrases.length > 0) {
-      return emptyResponse(parsed.highlightTerms)
+    if (parsed.phrases.length > 0 || hasStrongsCodes) {
+      return emptyResponse(nonStrongsHighlightTerms, strongsEntries)
     }
     const stems = parsed.requiredTokens.map(buildStemPrefix)
     const anchorCandidates = stems.filter((s) => s.length >= 3)
     if (anchorCandidates.length === 0) {
-      return emptyResponse(parsed.highlightTerms)
+      return emptyResponse(nonStrongsHighlightTerms, strongsEntries)
     }
 
     // Pick the longest stem (most selective prefix) to drive the IndexedDB range cursor
@@ -285,9 +323,10 @@ export async function searchOfflineBible(
       totalCapped: capped,
       hasMore: sorted.length > limit || capped,
       usedPrefixMatch: sorted.length > 0,
-      highlightTerms: sorted.length > 0 ? stems : parsed.highlightTerms,
+      highlightTerms: sorted.length > 0 ? stems : nonStrongsHighlightTerms,
       bookCounts: summarizeBookCounts(countsByBook, false),
-      results: sorted.slice(0, limit).map(toSearchMatch),
+      strongsEntries,
+      results: sorted.slice(0, limit).map((v) => toSearchMatch(v, strongsCodeSet)),
     }
   }
 
@@ -336,9 +375,10 @@ export async function searchOfflineBible(
       totalCapped: false,
       hasMore: matched.length > limit,
       usedPrefixMatch: false,
-      highlightTerms: parsed.highlightTerms,
+      highlightTerms: nonStrongsHighlightTerms,
       bookCounts: summarizeBookCounts(countsByBook, false),
-      results: matched.slice(0, limit).map(toSearchMatch),
+      strongsEntries,
+      results: matched.slice(0, limit).map((v) => toSearchMatch(v, strongsCodeSet)),
     }
   }
 
@@ -357,7 +397,7 @@ export async function searchOfflineBible(
       totalMatched += 1
       recordBookCount(countsByBook, verse)
       if (results.length < limit) {
-        results.push(toSearchMatch(verse))
+        results.push(toSearchMatch(verse, strongsCodeSet))
       }
     }
     if (scanned >= MAX_CURSOR_SCAN && results.length >= limit) {
@@ -378,8 +418,9 @@ export async function searchOfflineBible(
     totalCapped: capped,
     hasMore: totalMatched > results.length || capped,
     usedPrefixMatch: false,
-    highlightTerms: parsed.highlightTerms,
+    highlightTerms: nonStrongsHighlightTerms,
     bookCounts: summarizeBookCounts(countsByBook, false),
+    strongsEntries,
     results,
   }
 }

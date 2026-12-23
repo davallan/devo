@@ -7,6 +7,7 @@ export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
 export const OFFLINE_BIBLE_DB_VERSION = 2
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
 export const SEMANTIC_INDEX_VERSION = 2
+export const STRONGS_INDEX_VERSION = 1
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
@@ -22,7 +23,23 @@ export interface OfflineTranslationMeta {
   verseCount: number
   downloadedAt: number | null
   strongsReady: boolean
+  strongsVersion?: number
+  strongsDownloadedAt?: number | null
+  strongsLexiconCount?: number
+  strongsByteLength?: number
   error?: string
+}
+
+export interface StrongsIndexManifest {
+  version: number
+  translationId: string
+  lexiconFile: string
+  versesFile: string
+  lexiconCount: number
+  verseCount: number
+  lexiconByteLength: number
+  versesByteLength: number
+  generatedAt: string
 }
 
 export interface OfflineChapterRecord {
@@ -415,6 +432,25 @@ export async function clearSemanticIndexData(
     }
   }
   await clearTransformersBrowserCache()
+}
+
+/** Fetches Strong's lexicon entries by normalized uppercase code (e.g. `G26`, `H2617`). */
+export async function getLexiconEntries(
+  codes: ReadonlyArray<string>,
+): Promise<OfflineLexiconRecord[]> {
+  if (codes.length === 0) return []
+  const db = await getOfflineBibleDb()
+  if (!db) return []
+
+  const uniqueCodes = Array.from(new Set(codes.map((c) => c.toUpperCase())))
+  try {
+    const tx = db.transaction('lexicon', 'readonly')
+    const results = await Promise.all(uniqueCodes.map((code) => tx.store.get(code)))
+    await tx.done
+    return results.filter((entry): entry is OfflineLexiconRecord => Boolean(entry))
+  } catch {
+    return []
+  }
 }
 
 /**

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "translationId": "BSB",
+  "lexiconFile": "bsb-strongs-v1.lexicon.json",
+  "versesFile": "bsb-strongs-v1.verses.json",
+  "lexiconCount": 14197,
+  "verseCount": 31085,
+  "lexiconByteLength": 1654335,
+  "versesByteLength": 8361997,
+  "generatedAt": "2026-12-23T05:33:14.070Z"
+}
