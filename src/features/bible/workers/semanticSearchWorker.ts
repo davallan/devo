@@ -23,6 +23,7 @@ export interface SemanticWorkerHit {
   chapter: number
   startVerse: number
   endVerse: number
+  heading?: string
   score: number
 }
 
@@ -667,6 +668,39 @@ async function ensureInitialized(translationId = DEFAULT_OFFLINE_TRANSLATION): P
   await initPromise
 }
 
+const MAX_QUERY_EMBEDDING_CACHE = 24
+const queryEmbeddingCache = new Map<string, Float32Array>()
+
+async function getOrEmbedQuery(
+  trimmedQuery: string,
+  meta: NonNullable<typeof activeRecordMeta>,
+  pipe: FeatureExtractionPipeline,
+): Promise<Float32Array> {
+  const cacheKey = `${meta.modelId}|${trimmedQuery.toLowerCase()}`
+  const cached = queryEmbeddingCache.get(cacheKey)
+  if (cached) {
+    // Refresh LRU order
+    queryEmbeddingCache.delete(cacheKey)
+    queryEmbeddingCache.set(cacheKey, cached)
+    return cached
+  }
+
+  const input = `${meta.queryPrefix}${trimmedQuery}`
+  const output = await pipe(input, {
+    pooling: meta.pooling,
+    normalize: true,
+  })
+  const vector = new Float32Array(output.data as Float32Array)
+  queryEmbeddingCache.set(cacheKey, vector)
+  if (queryEmbeddingCache.size > MAX_QUERY_EMBEDDING_CACHE) {
+    const oldestKey = queryEmbeddingCache.keys().next().value
+    if (oldestKey !== undefined) {
+      queryEmbeddingCache.delete(oldestKey)
+    }
+  }
+  return vector
+}
+
 async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>): Promise<void> {
   const started = performance.now()
   await ensureInitialized(DEFAULT_OFFLINE_TRANSLATION)
@@ -675,12 +709,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   }
 
   const trimmedQuery = msg.query.trim()
-  const input = `${activeRecordMeta.queryPrefix}${trimmedQuery}`
-  const output = await extractor(input, {
-    pooling: activeRecordMeta.pooling,
-    normalize: true,
-  })
-  const queryVector = output.data as Float32Array
+  const queryVector = await getOrEmbedQuery(trimmedQuery, activeRecordMeta, extractor)
 
   const where: Record<string, { eq: string }> = {}
   if (msg.bookId) {
@@ -691,7 +720,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   const hasWhere = Object.keys(where).length > 0
 
   const limit = msg.limit ?? DEFAULT_LIMIT
-  const candidateLimit = Math.max(limit * 3, 80)
+  const candidateLimit = Math.max(limit * 4, 100)
 
   const vecHits = scanVectors(queryVector, {
     bookId: msg.bookId,
@@ -787,15 +816,34 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
     }
   }
 
-  const ranked = Array.from(fused.values())
-    .sort((a, b) => b.vecScore + b.boost - (a.vecScore + a.boost))
-    .slice(0, limit)
+  const ranked = Array.from(fused.values()).sort(
+    (a, b) => b.vecScore + b.boost - (a.vecScore + a.boost),
+  )
 
+  // Deduplicate overlapping chunks in the same chapter (from 1-verse section overlap)
+  // so every returned passage is distinct while keeping the higher-ranked match.
+  const keptRangesByChapter = new Map<string, Array<{ start: number; end: number }>>()
   const hits: SemanticWorkerHit[] = []
   for (const entry of ranked) {
+    if (hits.length >= limit) break
     const doc = entry.doc
     const book = BIBLE_BOOKS[doc.bookOrder - 1]
     if (!book) continue
+
+    const chapterKey = `${doc.bookId}:${doc.chapter}`
+    const existingRanges = keptRangesByChapter.get(chapterKey)
+    if (
+      existingRanges &&
+      existingRanges.some((r) => doc.startVerse <= r.end && doc.endVerse >= r.start)
+    ) {
+      continue
+    }
+    if (existingRanges) {
+      existingRanges.push({ start: doc.startVerse, end: doc.endVerse })
+    } else {
+      keptRangesByChapter.set(chapterKey, [{ start: doc.startVerse, end: doc.endVerse }])
+    }
+
     hits.push({
       bookOrder: doc.bookOrder,
       bookId: doc.bookId,
@@ -804,6 +852,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
       chapter: doc.chapter,
       startVerse: doc.startVerse,
       endVerse: doc.endVerse,
+      ...(doc.heading ? { heading: doc.heading } : {}),
       score: Math.min(1, entry.vecScore + entry.boost),
     })
   }

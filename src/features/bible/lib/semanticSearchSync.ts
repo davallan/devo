@@ -64,6 +64,7 @@ export interface SemanticBibleMatch {
   startVerse: number
   endVerse: number
   ref: string
+  heading?: string
   text: string
   score: number
 }
@@ -405,6 +406,7 @@ export async function searchSemanticBible(
       startVerse: hit.startVerse,
       endVerse: hit.endVerse,
       ref,
+      ...(hit.heading ? { heading: hit.heading } : {}),
       text,
       score: hit.score,
     })

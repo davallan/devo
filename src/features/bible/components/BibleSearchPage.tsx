@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Clock, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,12 @@ import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticBibleSearchQuery } from '@/features/bible/hooks/useSemanticBibleSearch'
 import { splitHighlightSegments } from '@/features/bible/lib/bibleSearchEngine'
+import {
+  clearRecentBibleSearches,
+  loadRecentBibleSearches,
+  type RecentBibleSearch,
+  saveRecentBibleSearch,
+} from '@/features/bible/lib/recentSearches'
 import { hapticTap } from '@/lib/haptics'
 
 type TestamentFilter = 'all' | Testament
@@ -77,8 +83,17 @@ export function BibleSearchPage() {
 
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [semanticLimit, setSemanticLimit] = useState(SEMANTIC_PAGE_SIZE)
+  const [recentSearches, setRecentSearches] = useState<RecentBibleSearch[]>(() =>
+    loadRecentBibleSearches(),
+  )
   const testamentFilter: TestamentFilter = search.testament ?? 'all'
   const scopedBook = getBibleBook(search.book)
+
+  const recordRecentSearch = (query: string, mode: SearchMode) => {
+    const trimmed = query.trim()
+    if (trimmed.length < 2) return
+    setRecentSearches(saveRecentBibleSearch(trimmed, mode))
+  }
 
   const filterKey = `${searchMode}|${queryInput.trim()}|${testamentFilter}|${scopedBook?.bookId ?? ''}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
@@ -187,6 +202,7 @@ export function BibleSearchPage() {
 
   const jumpToReference = (ref: NonNullable<typeof parsedReference>) => {
     hapticTap()
+    recordRecentSearch(queryInput, searchMode)
     void navigate({
       to: '/bible',
       search: {
@@ -247,6 +263,55 @@ export function BibleSearchPage() {
     ? 'Warming on-device search…'
     : 'Searching by meaning…'
 
+  const renderRecentSearchesSection = () => {
+    if (recentSearches.length === 0) return null
+    return (
+      <div className="space-y-2 border-t border-border/60 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Recent</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap()
+              setRecentSearches(clearRecentBibleSearches())
+            }}
+            className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Clear
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {recentSearches.map((item) => (
+            <button
+              key={`${item.mode}:${item.query}`}
+              type="button"
+              onClick={() => {
+                hapticTap()
+                setQueryInput(item.query)
+                if (item.mode !== searchMode) {
+                  updateFilters({
+                    mode: item.mode,
+                    testament: search.testament,
+                    book: search.book,
+                  })
+                }
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              {item.mode === 'semantic' && (
+                <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+              )}
+              <span>{item.query}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -276,9 +341,13 @@ export function BibleSearchPage() {
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && parsedReference && !isReady) {
-                e.preventDefault()
-                jumpToReference(parsedReference)
+              if (e.key === 'Enter') {
+                if (parsedReference && !isReady) {
+                  e.preventDefault()
+                  jumpToReference(parsedReference)
+                } else if (queryInput.trim().length >= 2) {
+                  recordRecentSearch(queryInput, searchMode)
+                }
               }
             }}
             placeholder={
@@ -411,6 +480,7 @@ export function BibleSearchPage() {
                     onClick={() => {
                       hapticTap()
                       setQueryInput(example)
+                      recordRecentSearch(example, 'semantic')
                     }}
                     className="cursor-pointer rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                   >
@@ -418,6 +488,7 @@ export function BibleSearchPage() {
                   </button>
                 ))}
               </div>
+              {renderRecentSearchesSection()}
               {isSemanticBusy && (
                 <div className="flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
@@ -494,13 +565,23 @@ export function BibleSearchPage() {
                       ...(match.endVerse > match.startVerse ? { endVerse: match.endVerse } : {}),
                       ...activeSearchReferrer,
                     }}
-                    onClick={() => hapticTap()}
+                    onClick={() => {
+                      hapticTap()
+                      recordRecentSearch(trimmedQuery, 'semantic')
+                    }}
                     className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-serif text-sm font-semibold text-primary">
-                        {match.ref}
-                      </span>
+                      <div className="min-w-0 flex items-baseline gap-1.5">
+                        <span className="shrink-0 font-serif text-sm font-semibold text-primary">
+                          {match.ref}
+                        </span>
+                        {match.heading && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            · {match.heading}
+                          </span>
+                        )}
+                      </div>
                       <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
                         {Math.round(match.score * 100)}% match
                       </span>
@@ -545,6 +626,7 @@ export function BibleSearchPage() {
                   onClick={() => {
                     hapticTap()
                     setQueryInput(example)
+                    recordRecentSearch(example, 'keyword')
                   }}
                   className="cursor-pointer rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                 >
@@ -552,6 +634,7 @@ export function BibleSearchPage() {
                 </button>
               ))}
             </div>
+            {renderRecentSearchesSection()}
           </CardContent>
         </Card>
       ) : searchQuery.isPending ? (
@@ -570,11 +653,31 @@ export function BibleSearchPage() {
         </Card>
       ) : results.length === 0 ? (
         <Card>
-          <CardContent className="py-10 text-center">
+          <CardContent className="space-y-3 py-10 text-center">
             <p className="text-sm text-muted-foreground">
               No verses matched <span className="font-medium text-foreground">“{trimmedQuery}”</span>
               {scopeSuffix}.
             </p>
+            {semantic.isSupported && trimmedQuery.length >= 3 && (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    hapticTap()
+                    updateFilters({
+                      mode: 'semantic',
+                      testament: search.testament,
+                      book: search.book,
+                    })
+                  }}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  Try Meaning search
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -590,7 +693,7 @@ export function BibleSearchPage() {
             <div className="flex items-center gap-2">
               {response?.usedPrefixMatch && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
-                  Prefix match
+                  Word-form match
                 </span>
               )}
               {searchQuery.isFetching && (
@@ -598,6 +701,28 @@ export function BibleSearchPage() {
               )}
             </div>
           </div>
+
+          {!scopedBook && response && response.bookCounts.length >= 2 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {response.bookCounts.map((item) => (
+                <button
+                  key={item.bookId}
+                  type="button"
+                  onClick={() => {
+                    hapticTap()
+                    updateFilters({
+                      testament: undefined,
+                      book: item.bookId,
+                    })
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-card/70 px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/35 hover:bg-primary/10 hover:text-primary"
+                >
+                  <span>{item.bookName}</span>
+                  <span className="tabular-nums text-muted-foreground">{item.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <Card>
             <div className="divide-y divide-border">
@@ -617,7 +742,10 @@ export function BibleSearchPage() {
                       verse: match.verse,
                       ...activeSearchReferrer,
                     }}
-                    onClick={() => hapticTap()}
+                    onClick={() => {
+                      hapticTap()
+                      recordRecentSearch(trimmedQuery, 'keyword')
+                    }}
                     className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
                   >
                     <span className="block font-serif text-sm font-semibold text-primary">
