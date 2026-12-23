@@ -539,11 +539,17 @@ export function BibleSearchPage() {
                 {semanticResponse
                   ? ` · ${semanticResponse.elapsedMs} ms · ${
                       semanticResponse.backend === 'webgpu' ? 'WebGPU' : 'WASM'
-                    }`
+                    }${semanticResponse.reranked ? ' · Reranked' : ''}`
                   : ''}
               </span>
               <div className="flex items-center gap-2">
-                {semanticSearchQuery.isFetching && (
+                {semanticResponse?.isRefining && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                    <Loader2 className="h-3 w-3 animate-spin text-primary" aria-hidden="true" />
+                    Refining…
+                  </span>
+                )}
+                {semanticSearchQuery.isFetching && !semanticResponse?.isRefining && (
                   <Loader2
                     className="h-3.5 w-3.5 animate-spin text-primary"
                     aria-label="Updating semantic results"

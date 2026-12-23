@@ -7,6 +7,8 @@ import {
 } from '@/features/bible/lib/offlineBibleDb'
 import {
   cancelSemanticIndexDownload,
+  disableSemanticReranker,
+  enableSemanticReranker,
   getSemanticSyncState,
   isSemanticSearchSupported,
   removeSemanticIndexData,
@@ -46,6 +48,10 @@ export function useSemanticBible() {
     needsUpdate,
     engineReady: sync.engineReady,
     backend: sync.backend,
+    rerankerEnabled: sync.rerankerEnabled,
+    rerankerReady: sync.rerankerReady,
+    rerankerLoading: sync.rerankerLoading,
+    rerankerError: sync.rerankerError,
     isSupported,
     isDownloading,
     isWarming,
@@ -55,6 +61,8 @@ export function useSemanticBible() {
     startDownload: () => startSemanticIndexDownload(),
     rebuildIndex: () => startSemanticIndexDownload({ rebuild: true }),
     warmEngine: warmSemanticSearchEngine,
+    enableReranker: enableSemanticReranker,
+    disableReranker: disableSemanticReranker,
     cancelDownload: cancelSemanticIndexDownload,
     removeIndex: removeSemanticIndexData,
   }

@@ -12,7 +12,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { create, insertMultiple, search } from '@orama/orama'
-import { env, pipeline } from '@huggingface/transformers'
+import {
+  AutoModelForSequenceClassification,
+  AutoTokenizer,
+  env,
+  pipeline,
+} from '@huggingface/transformers'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
@@ -596,15 +601,21 @@ function parseArgs() {
   let mode = 'vector'
   let verbose = false
   let rrfK = 60
-  let lexicalWeight = 0.45
+  let lexicalWeight = 0.08
+  let rerankModel = null
+  let rerankTop = 25
+  let rerankBlend = 0.7
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--version' && args[i + 1]) version = Number(args[++i])
     else if (args[i] === '--mode' && args[i + 1]) mode = args[++i]
     else if (args[i] === '--rrf-k' && args[i + 1]) rrfK = Number(args[++i])
     else if (args[i] === '--lex-weight' && args[i + 1]) lexicalWeight = Number(args[++i])
+    else if (args[i] === '--rerank' && args[i + 1]) rerankModel = args[++i]
+    else if (args[i] === '--rerank-top' && args[i + 1]) rerankTop = Number(args[++i])
+    else if (args[i] === '--rerank-blend' && args[i + 1]) rerankBlend = Number(args[++i])
     else if (args[i] === '--verbose') verbose = true
   }
-  return { version, mode, verbose, rrfK, lexicalWeight }
+  return { version, mode, verbose, rrfK, lexicalWeight, rerankModel, rerankTop, rerankBlend }
 }
 
 async function resolveManifestPath(explicitVersion) {
@@ -743,7 +754,8 @@ function runHybridSearch(
 }
 
 async function main() {
-  const { version, mode, verbose, rrfK, lexicalWeight } = parseArgs()
+  const { version, mode, verbose, rrfK, lexicalWeight, rerankModel, rerankTop, rerankBlend } =
+    parseArgs()
   const manifestPath = await resolveManifestPath(version)
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
 
@@ -835,10 +847,20 @@ async function main() {
   }
 
   env.cacheDir = path.join(CACHE_DIR, 'hf-models')
-  env.allowRemoteModels = false
+  env.allowRemoteModels = Boolean(rerankModel)
   const extractor = await pipeline('feature-extraction', manifest.modelId, {
     dtype: manifest.dtype,
   })
+
+  let rerankTokenizer = null
+  let rerankNet = null
+  if (rerankModel) {
+    console.log(`Loading cross-encoder reranker ${rerankModel} (q8)…`)
+    rerankTokenizer = await AutoTokenizer.from_pretrained(rerankModel)
+    rerankNet = await AutoModelForSequenceClassification.from_pretrained(rerankModel, {
+      dtype: 'q8',
+    })
+  }
 
   let hit1 = 0
   let hit5 = 0
@@ -847,6 +869,7 @@ async function main() {
   let mrr10 = 0
   let jobBiasHits = 0
   let totalSearchMs = 0
+  let totalRerankMs = 0
   const byCategory = new Map()
 
   for (const tc of EVAL_CASES) {
@@ -858,11 +881,12 @@ async function main() {
     const queryVector = Array.from(output.data)
     const where = tc.testament ? { testament: { eq: tc.testament } } : undefined
 
+    const fetchLimit = rerankModel ? Math.max(rerankTop, 10) : 10
     let hits
     if (mode === 'hybrid') {
       hits = runHybridSearch(db, tc.query, queryVector, {
         where,
-        limit: 10,
+        limit: fetchLimit,
         rrfK,
         lexicalWeight,
         getCosine,
@@ -873,9 +897,32 @@ async function main() {
         vector: { value: queryVector, property: 'embedding' },
         ...(where ? { where } : {}),
         similarity: 0.4,
-        limit: 10,
+        limit: fetchLimit,
       })
       hits = res.hits.map((h) => ({ ...h.document, score: h.score }))
+    }
+
+    if (rerankModel && rerankTokenizer && rerankNet && hits.length > 0) {
+      const tr0 = performance.now()
+      const candidates = hits.slice(0, rerankTop)
+      const pairs = candidates.map((c) => (c.heading ? `${c.heading}: ${c.text}` : c.text))
+      const inputs = rerankTokenizer(new Array(pairs.length).fill(tc.query), {
+        text_pair: pairs,
+        padding: true,
+        truncation: true,
+        max_length: 256,
+      })
+      const rerankOut = await rerankNet(inputs)
+      const logits = rerankOut.logits.data
+      const rescored = candidates.map((hit, idx) => {
+        const logit = logits[idx]
+        const prob = 1 / (1 + Math.exp(-logit))
+        const combined = rerankBlend * prob + (1 - rerankBlend) * hit.score
+        return { ...hit, score: combined, rerankLogit: logit }
+      })
+      rescored.sort((a, b) => b.score - a.score)
+      hits = rescored.slice(0, 10)
+      totalRerankMs += performance.now() - tr0
     }
     totalSearchMs += performance.now() - t0
 
@@ -916,14 +963,16 @@ async function main() {
   }
 
   const n = EVAL_CASES.length
-  console.log(`\n=== Eval Summary (v${manifest.version}, mode=${mode}, chunks=${manifest.chunkCount}, indexMs=${indexMs}ms) ===`)
+  console.log(`\n=== Eval Summary (v${manifest.version}, mode=${mode}${rerankModel ? `, rerank=${rerankModel} top=${rerankTop} blend=${rerankBlend}` : ''}, chunks=${manifest.chunkCount}, indexMs=${indexMs}ms) ===`)
   console.log(`  Hit@1:      ${hit1}/${n} (${((hit1 / n) * 100).toFixed(1)}%)`)
   console.log(`  Recall@5:   ${hit5}/${n} (${((hit5 / n) * 100).toFixed(1)}%)`)
   console.log(`  Recall@10:  ${hit10}/${n} (${((hit10 / n) * 100).toFixed(1)}%)`)
   console.log(`  MRR@5:      ${(mrr5 / n).toFixed(3)}`)
   console.log(`  MRR@10:     ${(mrr10 / n).toFixed(3)}`)
   console.log(`  Job-bias in top 5 ("job and career"): ${jobBiasHits}/5`)
-  console.log(`  Avg search+embed: ${(totalSearchMs / n).toFixed(1)} ms/query`)
+  console.log(
+    `  Avg search+embed: ${(totalSearchMs / n).toFixed(1)} ms/query${rerankModel ? ` (rerank: ${(totalRerankMs / n).toFixed(1)} ms)` : ''}`,
+  )
   console.log('  By category:')
   for (const [cat, s] of byCategory) {
     console.log(

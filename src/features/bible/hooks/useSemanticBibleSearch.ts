@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getSemanticSyncState,
   searchSemanticBible,
+  subscribeSemanticSync,
   type SemanticBibleSearchFilters,
+  type SemanticBibleSearchResponse,
 } from '@/features/bible/lib/semanticSearchSync'
 
 const SEMANTIC_SEARCH_DEBOUNCE_MS = 280
@@ -13,6 +16,8 @@ export function useSemanticBibleSearchQuery(
   filters: SemanticBibleSearchFilters,
   enabled: boolean,
 ) {
+  const queryClient = useQueryClient()
+  const sync = useSyncExternalStore(subscribeSemanticSync, getSemanticSyncState)
   const [debouncedQuery, setDebouncedQuery] = useState(rawQuery.trim())
 
   useEffect(() => {
@@ -26,16 +31,23 @@ export function useSemanticBibleSearchQuery(
   }, [rawQuery])
 
   const hasQueryableInput = debouncedQuery.length >= 3
+  const queryKey = [
+    'bible-semantic-search',
+    debouncedQuery,
+    filters.testament ?? 'all',
+    filters.bookId ?? 'all',
+    filters.limit ?? 25,
+    sync.rerankerEnabled ? 'rerank' : 'base',
+  ] as const
 
   return useQuery({
-    queryKey: [
-      'bible-semantic-search',
-      debouncedQuery,
-      filters.testament ?? 'all',
-      filters.bookId ?? 'all',
-      filters.limit ?? 25,
-    ] as const,
-    queryFn: () => searchSemanticBible(debouncedQuery, filters),
+    queryKey,
+    queryFn: () =>
+      searchSemanticBible(debouncedQuery, filters, {
+        onRefined: (refined) => {
+          queryClient.setQueryData<SemanticBibleSearchResponse>(queryKey, refined)
+        },
+      }),
     enabled: enabled && hasQueryableInput,
     placeholderData: keepPreviousData,
     staleTime: Infinity,

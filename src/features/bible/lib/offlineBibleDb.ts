@@ -6,7 +6,7 @@ import type { ChapterRef } from '@/features/bible/data/readingPlan'
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
 export const OFFLINE_BIBLE_DB_VERSION = 2
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
-export const SEMANTIC_INDEX_VERSION = 2
+export const SEMANTIC_INDEX_VERSION = 3
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 

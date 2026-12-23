@@ -1,5 +1,13 @@
 import { create, insertMultiple, search, type AnyOrama } from '@orama/orama'
-import { env, pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers'
+import {
+  AutoModelForSequenceClassification,
+  AutoTokenizer,
+  env,
+  pipeline,
+  type FeatureExtractionPipeline,
+  type PreTrainedModel,
+  type PreTrainedTokenizer,
+} from '@huggingface/transformers'
 import { BIBLE_BOOKS, type Testament } from '@/features/bible/data/bibleBooks'
 import {
   DEFAULT_OFFLINE_TRANSLATION,
@@ -28,8 +36,10 @@ export interface SemanticWorkerHit {
 }
 
 export type SemanticWorkerRequest =
-  | { type: 'download'; translationId?: string; rebuild?: boolean }
-  | { type: 'init'; translationId?: string }
+  | { type: 'download'; translationId?: string; rebuild?: boolean; enableReranker?: boolean }
+  | { type: 'init'; translationId?: string; enableReranker?: boolean }
+  | { type: 'enable-reranker' }
+  | { type: 'disable-reranker' }
   | {
       type: 'search'
       requestId: number
@@ -38,13 +48,14 @@ export type SemanticWorkerRequest =
       bookId?: string
       limit?: number
       minSimilarity?: number
+      rerank?: boolean
     }
   | { type: 'cancel' }
 
 export type SemanticWorkerResponse =
   | {
       type: 'progress'
-      phase: 'downloading-vectors' | 'loading-model' | 'indexing'
+      phase: 'downloading-vectors' | 'loading-model' | 'loading-reranker' | 'indexing'
       progress: number | null
       loadedBytes?: number
       totalBytes?: number
@@ -54,12 +65,23 @@ export type SemanticWorkerResponse =
       type: 'ready'
       summary: OfflineSemanticIndexSummary
       backend: SemanticComputeBackend
+      rerankerReady: boolean
+    }
+  | {
+      type: 'reranker-ready'
+      backend: SemanticComputeBackend
+    }
+  | {
+      type: 'reranker-error'
+      message: string
     }
   | {
       type: 'search-result'
       requestId: number
       elapsedMs: number
       backend: SemanticComputeBackend
+      reranked: boolean
+      isRefining: boolean
       hits: SemanticWorkerHit[]
     }
   | {
@@ -88,6 +110,11 @@ const MANIFEST_URL = `/semantic/bsb-v${SEMANTIC_INDEX_VERSION}.manifest.json`
 const DEFAULT_MIN_SIMILARITY = 0.42
 const DEFAULT_LIMIT = 25
 const HYBRID_LEXICAL_WEIGHT = 0.08
+const RERANKER_MODEL_ID = 'Xenova/ms-marco-MiniLM-L-6-v2'
+const RERANKER_DTYPE = 'q8' as const
+const RERANKER_TOP_K = 18
+const RERANKER_MAX_LENGTH = 160
+const RERANKER_BLEND = 0.7
 const STRUCTURAL_HEADING_RE = /^(?:Book\s+(?:One|Two|Three|Four|Five)|Psalms?\s+\d+(?:[–-]\d+)?)$/i
 const NO_SPACE_AFTER_RE = /[“‘([\u2014]$/
 const NO_SPACE_BEFORE_RE = /^[,.;:?!’”)\]\u2014]/
@@ -139,6 +166,9 @@ let activeDimensions = 384
 let chunkDocs: SemanticChunkDoc[] = []
 let docIndexById = new Map<string, number>()
 let extractor: FeatureExtractionPipeline | null = null
+let rerankTokenizer: PreTrainedTokenizer | null = null
+let rerankModel: PreTrainedModel | null = null
+let rerankLoadPromise: Promise<void> | null = null
 let activeRecordMeta: {
   translationId: string
   version: number
@@ -151,6 +181,7 @@ let activeRecordMeta: {
 } | null = null
 let activeBackend: SemanticComputeBackend = 'wasm'
 let initPromise: Promise<void> | null = null
+let latestSearchRequestId = 0
 
 function needsSpaceBetween(prev: string, next: string): boolean {
   if (!prev || !next) return false
@@ -528,9 +559,91 @@ async function buildSearchIndex(record: OfflineSemanticIndexRecord): Promise<voi
   lexicalDb = nextLexicalDb
 }
 
+async function ensureRerankerLoaded(reportProgress = false): Promise<void> {
+  if (rerankTokenizer && rerankModel) return
+  if (!rerankLoadPromise) {
+    rerankLoadPromise = (async () => {
+      const fileProgress = new Map<string, { loaded: number; total: number }>()
+      const onProgress = reportProgress
+        ? (info: {
+            status?: string
+            file?: string
+            loaded?: number
+            total?: number
+          }) => {
+            if (
+              info.status === 'progress' &&
+              info.file &&
+              typeof info.total === 'number' &&
+              info.total > 0
+            ) {
+              fileProgress.set(info.file, {
+                loaded: typeof info.loaded === 'number' ? info.loaded : 0,
+                total: info.total,
+              })
+              let loadedSum = 0
+              let totalSum = 0
+              for (const entry of fileProgress.values()) {
+                loadedSum += entry.loaded
+                totalSum += entry.total
+              }
+              const pct = totalSum > 0 ? Math.min(99, Math.round((loadedSum / totalSum) * 100)) : null
+              workerScope.postMessage({
+                type: 'progress',
+                phase: 'loading-reranker',
+                progress: pct,
+                loadedBytes: loadedSum,
+                totalBytes: totalSum,
+              })
+            } else if (info.status === 'initiate' || info.status === 'download') {
+              workerScope.postMessage({
+                type: 'progress',
+                phase: 'loading-reranker',
+                progress: fileProgress.size === 0 ? 0 : null,
+              })
+            }
+          }
+        : undefined
+
+      const tokenizerPromise = AutoTokenizer.from_pretrained(RERANKER_MODEL_ID, {
+        progress_callback: onProgress,
+      })
+
+      const hasWebGpu = await detectWebGpuAvailable()
+      let model: PreTrainedModel | null = null
+      if (hasWebGpu) {
+        try {
+          model = await AutoModelForSequenceClassification.from_pretrained(RERANKER_MODEL_ID, {
+            dtype: RERANKER_DTYPE,
+            device: 'webgpu',
+            progress_callback: onProgress,
+          })
+        } catch {
+          model = null
+        }
+      }
+      if (!model) {
+        model = await AutoModelForSequenceClassification.from_pretrained(RERANKER_MODEL_ID, {
+          dtype: RERANKER_DTYPE,
+          device: 'wasm',
+          progress_callback: onProgress,
+        })
+      }
+
+      const tokenizer = await tokenizerPromise
+      rerankTokenizer = tokenizer
+      rerankModel = model
+    })().finally(() => {
+      rerankLoadPromise = null
+    })
+  }
+  await rerankLoadPromise
+}
+
 async function hydrateFromRecord(
   record: OfflineSemanticIndexRecord,
   signal?: AbortSignal,
+  enableReranker = false,
 ): Promise<void> {
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
@@ -542,15 +655,20 @@ async function hydrateFromRecord(
     progress: 0,
   })
 
-  // Load ONNX embedding model and build lightweight BM25 index concurrently
+  // Load ONNX embedding model, lightweight BM25 index, and optional reranker concurrently
   const modelPromise =
     !extractor || activeRecordMeta?.modelId !== record.modelId
       ? loadEmbeddingPipeline(record.modelId, record.dtype)
       : Promise.resolve({ pipe: extractor, backend: activeBackend })
 
   const indexPromise = buildSearchIndex(record)
+  const rerankerPromise = enableReranker
+    ? ensureRerankerLoaded(false).catch(() => {
+        // Non-fatal: search still works via bi-encoder + hybrid if reranker fails to warm
+      })
+    : Promise.resolve()
 
-  const [loaded] = await Promise.all([modelPromise, indexPromise])
+  const [loaded] = await Promise.all([modelPromise, indexPromise, rerankerPromise])
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
   }
@@ -583,10 +701,14 @@ async function hydrateFromRecord(
     type: 'ready',
     summary,
     backend: activeBackend,
+    rerankerReady: Boolean(rerankTokenizer && rerankModel),
   })
 }
 
-async function runDownloadAndInit(translationId: string): Promise<void> {
+async function runDownloadAndInit(
+  translationId: string,
+  enableReranker = false,
+): Promise<void> {
   activeAbortController?.abort()
   const controller = new AbortController()
   activeAbortController = controller
@@ -647,11 +769,17 @@ async function runDownloadAndInit(translationId: string): Promise<void> {
   }
 
   await putSemanticIndexRecord(record)
-  await hydrateFromRecord(record, signal)
+  await hydrateFromRecord(record, signal, enableReranker)
 }
 
-async function ensureInitialized(translationId = DEFAULT_OFFLINE_TRANSLATION): Promise<void> {
+async function ensureInitialized(
+  translationId = DEFAULT_OFFLINE_TRANSLATION,
+  enableReranker = false,
+): Promise<void> {
   if (activeVectors && extractor && activeRecordMeta?.translationId === translationId) {
+    if (enableReranker && (!rerankTokenizer || !rerankModel)) {
+      await ensureRerankerLoaded(false).catch(() => {})
+    }
     return
   }
   if (!initPromise) {
@@ -660,7 +788,7 @@ async function ensureInitialized(translationId = DEFAULT_OFFLINE_TRANSLATION): P
       if (!record) {
         throw new Error('Semantic search index has not been downloaded yet.')
       }
-      await hydrateFromRecord(record)
+      await hydrateFromRecord(record, undefined, enableReranker)
     })().finally(() => {
       initPromise = null
     })
@@ -703,7 +831,7 @@ async function getOrEmbedQuery(
 
 async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>): Promise<void> {
   const started = performance.now()
-  await ensureInitialized(DEFAULT_OFFLINE_TRANSLATION)
+  await ensureInitialized(DEFAULT_OFFLINE_TRANSLATION, Boolean(msg.rerank))
   if (!activeVectors || !extractor || !activeRecordMeta) {
     throw new Error('Semantic search engine failed to initialize.')
   }
@@ -821,11 +949,12 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   )
 
   // Deduplicate overlapping chunks in the same chapter (from 1-verse section overlap)
-  // so every returned passage is distinct while keeping the higher-ranked match.
+  // BEFORE optional cross-encoder reranking so every candidate slot is a distinct passage.
+  const poolLimit = msg.rerank ? Math.max(limit, RERANKER_TOP_K) : limit
   const keptRangesByChapter = new Map<string, Array<{ start: number; end: number }>>()
-  const hits: SemanticWorkerHit[] = []
+  const deduped: Array<{ doc: SemanticChunkDoc; baseScore: number }> = []
   for (const entry of ranked) {
-    if (hits.length >= limit) break
+    if (deduped.length >= poolLimit) break
     const doc = entry.doc
     const book = BIBLE_BOOKS[doc.bookOrder - 1]
     if (!book) continue
@@ -844,25 +973,110 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
       keptRangesByChapter.set(chapterKey, [{ start: doc.startVerse, end: doc.endVerse }])
     }
 
-    hits.push({
-      bookOrder: doc.bookOrder,
-      bookId: doc.bookId,
-      bookName: book.name,
-      testament: doc.testament,
-      chapter: doc.chapter,
-      startVerse: doc.startVerse,
-      endVerse: doc.endVerse,
-      ...(doc.heading ? { heading: doc.heading } : {}),
-      score: Math.min(1, entry.vecScore + entry.boost),
+    deduped.push({
+      doc,
+      baseScore: Math.min(1, entry.vecScore + entry.boost),
     })
   }
+
+  const toWorkerHits = (
+    items: ReadonlyArray<{ doc: SemanticChunkDoc; baseScore: number }>,
+  ): SemanticWorkerHit[] => {
+    const out: SemanticWorkerHit[] = []
+    for (const item of items.slice(0, limit)) {
+      const doc = item.doc
+      const book = BIBLE_BOOKS[doc.bookOrder - 1]
+      if (!book) continue
+      out.push({
+        bookOrder: doc.bookOrder,
+        bookId: doc.bookId,
+        bookName: book.name,
+        testament: doc.testament,
+        chapter: doc.chapter,
+        startVerse: doc.startVerse,
+        endVerse: doc.endVerse,
+        ...(doc.heading ? { heading: doc.heading } : {}),
+        score: Math.min(1, Math.max(0, item.baseScore)),
+      })
+    }
+    return out
+  }
+
+  const canRerank =
+    Boolean(msg.rerank) &&
+    Boolean(rerankTokenizer && rerankModel) &&
+    deduped.length > 1 &&
+    deduped.slice(0, RERANKER_TOP_K).some((item) => item.doc.text.length > 0)
+
+  // Phase 1: emit fast bi-encoder + hybrid results immediately (~10–20 ms)
+  workerScope.postMessage({
+    type: 'search-result',
+    requestId: msg.requestId,
+    elapsedMs: Math.round(performance.now() - started),
+    backend: activeBackend,
+    reranked: false,
+    isRefining: canRerank,
+    hits: toWorkerHits(deduped),
+  })
+
+  if (!canRerank || !rerankTokenizer || !rerankModel) {
+    return
+  }
+
+  // Phase 2: progressive cross-encoder reranking over top 18 candidates in 2 length-sorted
+  // micro-batches (short passages aren't padded to long passages), cancelling early if superseded.
+  const toRerank = deduped.slice(0, RERANKER_TOP_K)
+  const tail = deduped.slice(RERANKER_TOP_K)
+  const indexed = toRerank
+    .map((item, idx) => ({
+      idx,
+      item,
+      pairText: item.doc.heading ? `${item.doc.heading}: ${item.doc.text}` : item.doc.text,
+    }))
+    .sort((a, b) => a.pairText.length - b.pairText.length)
+
+  const mid = Math.ceil(indexed.length / 2)
+  const batches = [indexed.slice(0, mid), indexed.slice(mid)].filter((b) => b.length > 0)
+  const logitsByIdx = new Float32Array(toRerank.length)
+
+  for (const batch of batches) {
+    if (msg.requestId !== latestSearchRequestId) {
+      return
+    }
+    const inputs = rerankTokenizer(new Array<string>(batch.length).fill(trimmedQuery), {
+      text_pair: batch.map((b) => b.pairText),
+      padding: true,
+      truncation: true,
+      max_length: RERANKER_MAX_LENGTH,
+    })
+    const rerankOutput = (await rerankModel(inputs)) as { logits: { data: Float32Array } }
+    const batchLogits = rerankOutput.logits.data
+    for (let i = 0; i < batch.length; i++) {
+      logitsByIdx[batch[i].idx] = batchLogits[i]
+    }
+  }
+
+  if (msg.requestId !== latestSearchRequestId) {
+    return
+  }
+
+  const rescored = toRerank.map((item, idx) => {
+    const prob = 1 / (1 + Math.exp(-logitsByIdx[idx]))
+    return {
+      doc: item.doc,
+      baseScore: RERANKER_BLEND * prob + (1 - RERANKER_BLEND) * item.baseScore,
+    }
+  })
+  rescored.sort((a, b) => b.baseScore - a.baseScore)
 
   workerScope.postMessage({
     type: 'search-result',
     requestId: msg.requestId,
     elapsedMs: Math.round(performance.now() - started),
     backend: activeBackend,
-    hits,
+    reranked: true,
+    isRefining: false,
+    hits: toWorkerHits([...rescored, ...tail]),
   })
 }
 
@@ -877,7 +1091,7 @@ workerScope.addEventListener('message', (event) => {
 
   if (msg.type === 'download') {
     const translationId = msg.translationId ?? DEFAULT_OFFLINE_TRANSLATION
-    void runDownloadAndInit(translationId).catch((err) => {
+    void runDownloadAndInit(translationId, Boolean(msg.enableReranker)).catch((err) => {
       if (err instanceof DOMException && err.name === 'AbortError') {
         workerScope.postMessage({ type: 'cancelled' })
         return
@@ -892,7 +1106,7 @@ workerScope.addEventListener('message', (event) => {
 
   if (msg.type === 'init') {
     const translationId = msg.translationId ?? DEFAULT_OFFLINE_TRANSLATION
-    void ensureInitialized(translationId).catch((err) => {
+    void ensureInitialized(translationId, Boolean(msg.enableReranker)).catch((err) => {
       workerScope.postMessage({
         type: 'error',
         message: err instanceof Error ? err.message : 'Could not initialize semantic search.',
@@ -901,7 +1115,31 @@ workerScope.addEventListener('message', (event) => {
     return
   }
 
+  if (msg.type === 'enable-reranker') {
+    void ensureRerankerLoaded(true)
+      .then(() => {
+        workerScope.postMessage({
+          type: 'reranker-ready',
+          backend: activeBackend,
+        })
+      })
+      .catch((err) => {
+        workerScope.postMessage({
+          type: 'reranker-error',
+          message: err instanceof Error ? err.message : 'Failed to load precision reranker.',
+        })
+      })
+    return
+  }
+
+  if (msg.type === 'disable-reranker') {
+    rerankTokenizer = null
+    rerankModel = null
+    return
+  }
+
   if (msg.type === 'search') {
+    latestSearchRequestId = msg.requestId
     void runSearch(msg).catch((err) => {
       workerScope.postMessage({
         type: 'search-error',

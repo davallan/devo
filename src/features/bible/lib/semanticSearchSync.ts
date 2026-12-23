@@ -20,6 +20,30 @@ export const SEMANTIC_BIBLE_META_QUERY_KEY = [
   DEFAULT_OFFLINE_TRANSLATION,
 ] as const
 
+const RERANKER_PREF_KEY = 'devo.semantic.rerankerEnabled.v1'
+
+function readRerankerPreference(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(RERANKER_PREF_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeRerankerPreference(enabled: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (enabled) {
+      window.localStorage.setItem(RERANKER_PREF_KEY, '1')
+    } else {
+      window.localStorage.removeItem(RERANKER_PREF_KEY)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export type SemanticSyncOperation = 'idle' | 'downloading' | 'warming' | 'clearing'
 
 export interface SemanticSyncState {
@@ -28,6 +52,7 @@ export interface SemanticSyncState {
     | 'idle'
     | 'downloading-vectors'
     | 'loading-model'
+    | 'loading-reranker'
     | 'indexing'
     | 'clearing'
   progress: number | null
@@ -35,19 +60,31 @@ export interface SemanticSyncState {
   totalBytes: number | null
   engineReady: boolean
   backend: SemanticComputeBackend | null
+  rerankerEnabled: boolean
+  rerankerReady: boolean
+  rerankerLoading: boolean
+  rerankerError: string | null
   error: string | null
 }
 
-const INITIAL_STATE: SemanticSyncState = {
-  operation: 'idle',
-  phase: 'idle',
-  progress: null,
-  loadedBytes: 0,
-  totalBytes: null,
-  engineReady: false,
-  backend: null,
-  error: null,
+function createInitialState(rerankerEnabled = readRerankerPreference()): SemanticSyncState {
+  return {
+    operation: 'idle',
+    phase: 'idle',
+    progress: null,
+    loadedBytes: 0,
+    totalBytes: null,
+    engineReady: false,
+    backend: null,
+    rerankerEnabled,
+    rerankerReady: false,
+    rerankerLoading: false,
+    rerankerError: null,
+    error: null,
+  }
 }
+
+const INITIAL_STATE: SemanticSyncState = createInitialState()
 
 export interface SemanticBibleSearchFilters {
   testament?: Testament
@@ -73,7 +110,17 @@ export interface SemanticBibleSearchResponse {
   query: string
   elapsedMs: number
   backend: SemanticComputeBackend
+  reranked: boolean
+  isRefining: boolean
   results: SemanticBibleMatch[]
+}
+
+interface WorkerSearchPayload {
+  elapsedMs: number
+  backend: SemanticComputeBackend
+  reranked: boolean
+  isRefining: boolean
+  hits: SemanticWorkerHit[]
 }
 
 let state: SemanticSyncState = INITIAL_STATE
@@ -83,14 +130,11 @@ const listeners = new Set<() => void>()
 const pendingSearches = new Map<
   number,
   {
-    resolve: (result: {
-      elapsedMs: number
-      backend: SemanticComputeBackend
-      hits: SemanticWorkerHit[]
-    }) => void
+    resolve: (result: WorkerSearchPayload) => void
     reject: (err: Error) => void
   }
 >()
+const pendingRefinements = new Map<number, (result: WorkerSearchPayload) => void>()
 
 function setState(patch: Partial<SemanticSyncState>): void {
   state = { ...state, ...patch }
@@ -104,6 +148,7 @@ function rejectAllPending(message: string): void {
     pending.reject(new Error(message))
   }
   pendingSearches.clear()
+  pendingRefinements.clear()
 }
 
 function terminateWorker(): void {
@@ -142,6 +187,7 @@ function ensureWorker(): Worker {
         progress: 100,
         engineReady: true,
         backend: msg.backend,
+        rerankerReady: msg.rerankerReady,
         error: null,
       })
       queryClient.setQueryData<OfflineSemanticIndexSummary | null>(
@@ -152,20 +198,59 @@ function ensureWorker(): Worker {
       return
     }
 
+    if (msg.type === 'reranker-ready') {
+      writeRerankerPreference(true)
+      setState({
+        phase: state.phase === 'loading-reranker' ? 'idle' : state.phase,
+        progress: state.phase === 'loading-reranker' ? 100 : state.progress,
+        backend: msg.backend,
+        rerankerEnabled: true,
+        rerankerReady: true,
+        rerankerLoading: false,
+        rerankerError: null,
+      })
+      void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
+      return
+    }
+
+    if (msg.type === 'reranker-error') {
+      setState({
+        phase: state.phase === 'loading-reranker' ? 'idle' : state.phase,
+        progress: state.phase === 'loading-reranker' ? null : state.progress,
+        rerankerLoading: false,
+        rerankerReady: false,
+        rerankerError: msg.message,
+      })
+      return
+    }
+
     if (msg.type === 'search-result') {
+      const payload: WorkerSearchPayload = {
+        elapsedMs: msg.elapsedMs,
+        backend: msg.backend,
+        reranked: msg.reranked,
+        isRefining: msg.isRefining,
+        hits: msg.hits,
+      }
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
         pendingSearches.delete(msg.requestId)
-        pending.resolve({
-          elapsedMs: msg.elapsedMs,
-          backend: msg.backend,
-          hits: msg.hits,
-        })
+        if (!msg.isRefining) {
+          pendingRefinements.delete(msg.requestId)
+        }
+        pending.resolve(payload)
+        return
+      }
+      const onRefine = pendingRefinements.get(msg.requestId)
+      if (onRefine) {
+        pendingRefinements.delete(msg.requestId)
+        onRefine(payload)
       }
       return
     }
 
     if (msg.type === 'search-error') {
+      pendingRefinements.delete(msg.requestId)
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
         pendingSearches.delete(msg.requestId)
@@ -278,6 +363,7 @@ export async function startSemanticIndexDownload(options?: { rebuild?: boolean }
     type: 'download',
     translationId: DEFAULT_OFFLINE_TRANSLATION,
     rebuild: Boolean(options?.rebuild),
+    enableReranker: state.rerankerEnabled,
   }
   instance.postMessage(request)
 }
@@ -295,8 +381,41 @@ export function warmSemanticSearchEngine(): void {
   const request: SemanticWorkerRequest = {
     type: 'init',
     translationId: DEFAULT_OFFLINE_TRANSLATION,
+    enableReranker: state.rerankerEnabled,
   }
   instance.postMessage(request)
+}
+
+/** Downloads/loads the optional ONNX cross-encoder reranker (~22 MB q8) and enables reranking. */
+export async function enableSemanticReranker(): Promise<void> {
+  if (!isSemanticSearchSupported() || state.rerankerLoading) return
+  setState({
+    phase: 'loading-reranker',
+    progress: 0,
+    loadedBytes: 0,
+    totalBytes: null,
+    rerankerLoading: true,
+    rerankerError: null,
+  })
+  const instance = ensureWorker()
+  const request: SemanticWorkerRequest = { type: 'enable-reranker' }
+  instance.postMessage(request)
+}
+
+/** Disables cross-encoder reranking and releases its in-memory ONNX session. */
+export function disableSemanticReranker(): void {
+  writeRerankerPreference(false)
+  if (worker) {
+    const request: SemanticWorkerRequest = { type: 'disable-reranker' }
+    worker.postMessage(request)
+  }
+  setState({
+    rerankerEnabled: false,
+    rerankerReady: false,
+    rerankerLoading: false,
+    rerankerError: null,
+  })
+  void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
 }
 
 /** Cancels an active semantic download. */
@@ -305,7 +424,7 @@ export function cancelSemanticIndexDownload(): void {
     const request: SemanticWorkerRequest = { type: 'cancel' }
     worker.postMessage(request)
   } else {
-    setState(INITIAL_STATE)
+    setState(createInitialState())
   }
 }
 
@@ -313,15 +432,16 @@ export function cancelSemanticIndexDownload(): void {
 export async function removeSemanticIndexData(): Promise<void> {
   if (state.operation === 'clearing') return
   terminateWorker()
+  writeRerankerPreference(false)
   setState({
-    ...INITIAL_STATE,
+    ...createInitialState(false),
     operation: 'clearing',
     phase: 'clearing',
   })
 
   try {
     await clearSemanticIndexData(DEFAULT_OFFLINE_TRANSLATION)
-    setState(INITIAL_STATE)
+    setState(createInitialState(false))
     queryClient.setQueryData<OfflineSemanticIndexSummary | null>(
       SEMANTIC_BIBLE_META_QUERY_KEY,
       null,
@@ -329,62 +449,22 @@ export async function removeSemanticIndexData(): Promise<void> {
     void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
   } catch {
     setState({
-      ...INITIAL_STATE,
+      ...createInitialState(false),
       error: 'Could not remove semantic search data.',
     })
   }
 }
 
-/** Executes a client-side semantic vector query and hydrates matched passages from IndexedDB. */
-export async function searchSemanticBible(
-  rawQuery: string,
-  filters: SemanticBibleSearchFilters = {},
+async function hydrateWorkerSearchPayload(
+  query: string,
+  payload: WorkerSearchPayload,
 ): Promise<SemanticBibleSearchResponse> {
-  const query = rawQuery.trim()
-  if (!query) {
-    return {
-      query: '',
-      elapsedMs: 0,
-      backend: state.backend ?? 'wasm',
-      results: [],
-    }
-  }
-
-  if (!state.engineReady && state.operation === 'idle') {
-    setState({
-      operation: 'warming',
-      phase: 'loading-model',
-      progress: null,
-      error: null,
-    })
-  }
-
-  const instance = ensureWorker()
-  const requestId = nextRequestId++
-
-  const workerResult = await new Promise<{
-    elapsedMs: number
-    backend: SemanticComputeBackend
-    hits: SemanticWorkerHit[]
-  }>((resolve, reject) => {
-    pendingSearches.set(requestId, { resolve, reject })
-    const request: SemanticWorkerRequest = {
-      type: 'search',
-      requestId,
-      query,
-      testament: filters.testament,
-      bookId: filters.bookId,
-      limit: filters.limit ?? 25,
-    }
-    instance.postMessage(request)
-  })
-
   const chapterMap = await getOfflineVersesForChapters(
-    workerResult.hits.map((hit) => ({ bookId: hit.bookId, chapter: hit.chapter })),
+    payload.hits.map((hit) => ({ bookId: hit.bookId, chapter: hit.chapter })),
   )
 
   const results: SemanticBibleMatch[] = []
-  for (const hit of workerResult.hits) {
+  for (const hit of payload.hits) {
     const chapterVerses = chapterMap.get(`${hit.bookId}:${hit.chapter}`) ?? []
     const slice = chapterVerses.filter(
       (v) => v.verse >= hit.startVerse && v.verse <= hit.endVerse,
@@ -414,8 +494,70 @@ export async function searchSemanticBible(
 
   return {
     query,
-    elapsedMs: workerResult.elapsedMs,
-    backend: workerResult.backend,
+    elapsedMs: payload.elapsedMs,
+    backend: payload.backend,
+    reranked: payload.reranked,
+    isRefining: payload.isRefining,
     results,
   }
+}
+
+/**
+ * Executes a client-side semantic vector query and hydrates matched passages from IndexedDB.
+ * When cross-encoder reranking is enabled, resolves immediately with fast stage-1 results
+ * (`isRefining: true`) and invokes `onRefined` once the cross-encoder finishes re-ordering.
+ */
+export async function searchSemanticBible(
+  rawQuery: string,
+  filters: SemanticBibleSearchFilters = {},
+  options?: { onRefined?: (refined: SemanticBibleSearchResponse) => void },
+): Promise<SemanticBibleSearchResponse> {
+  const query = rawQuery.trim()
+  if (!query) {
+    return {
+      query: '',
+      elapsedMs: 0,
+      backend: state.backend ?? 'wasm',
+      reranked: false,
+      isRefining: false,
+      results: [],
+    }
+  }
+
+  if (!state.engineReady && state.operation === 'idle') {
+    setState({
+      operation: 'warming',
+      phase: 'loading-model',
+      progress: null,
+      error: null,
+    })
+  }
+
+  const instance = ensureWorker()
+  const requestId = nextRequestId++
+
+  // Drop any stale refinement listeners from older superseded queries
+  pendingRefinements.clear()
+  if (options?.onRefined) {
+    const callback = options.onRefined
+    pendingRefinements.set(requestId, (refinedPayload) => {
+      void hydrateWorkerSearchPayload(query, refinedPayload).then(callback)
+    })
+  }
+
+  const workerResult = await new Promise<WorkerSearchPayload>((resolve, reject) => {
+    pendingSearches.set(requestId, { resolve, reject })
+    const request: SemanticWorkerRequest = {
+      type: 'search',
+      requestId,
+      query,
+      testament: filters.testament,
+      bookId: filters.bookId,
+      limit: filters.limit ?? 25,
+      rerank: state.rerankerEnabled,
+    }
+    instance.postMessage(request)
+  })
+
+  return await hydrateWorkerSearchPayload(query, workerResult)
 }

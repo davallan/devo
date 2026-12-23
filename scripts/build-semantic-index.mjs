@@ -6,11 +6,15 @@
  * and writes compact binary artifacts to `public/semantic/`.
  */
 
+import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { create, insertMultiple, search } from '@orama/orama'
 import { env, pipeline } from '@huggingface/transformers'
+
+const execFileAsync = promisify(execFile)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
@@ -18,8 +22,9 @@ const CACHE_DIR = path.join(ROOT_DIR, 'node_modules', '.cache', 'devo-semantic')
 const OUTPUT_DIR = path.join(ROOT_DIR, 'public', 'semantic')
 
 const BSB_COMPLETE_URL = 'https://bible.helloao.org/api/BSB/complete.json'
+const OPENBIBLE_TOPICS_ZIP_URL = 'https://a.openbible.info/data/topic-scores.zip'
 const TRANSLATION_ID = 'BSB'
-const VERSION = 2
+const VERSION = 3
 const MODEL_ID = 'Xenova/bge-small-en-v1.5'
 const DTYPE = 'q8'
 const POOLING = 'cls'
@@ -31,6 +36,29 @@ const MIN_WORDS_FOR_BREAK = 45
 const MAX_WORDS_PER_CHUNK = 145
 const TINY_TAIL_WORDS = 22
 const STRUCTURAL_HEADING_RE = /^(?:Book\s+(?:One|Two|Three|Four|Five)|Psalms?\s+\d+(?:[–-]\d+)?)$/i
+
+const TOPIC_MIN_VERSES = 4
+const TOPIC_MIN_SCORE = 3
+const TOPIC_MAX_VERSES_PER_TOPIC = 10
+const TOPIC_MIN_COSINE = 0.5
+const MAX_TOPICS_PER_CHUNK = 4
+
+const OSIS_TO_BOOK_ID = {
+  Gen: 'GEN', Exod: 'EXO', Lev: 'LEV', Num: 'NUM', Deut: 'DEU',
+  Josh: 'JOS', Judg: 'JDG', Ruth: 'RUT', '1Sam': '1SA', '2Sam': '2SA',
+  '1Kgs': '1KI', '2Kgs': '2KI', '1Chr': '1CH', '2Chr': '2CH', Ezra: 'EZR',
+  Neh: 'NEH', Esth: 'EST', Job: 'JOB', Ps: 'PSA', Prov: 'PRO',
+  Eccl: 'ECC', Song: 'SNG', Isa: 'ISA', Jer: 'JER', Lam: 'LAM',
+  Ezek: 'EZK', Dan: 'DAN', Hos: 'HOS', Joel: 'JOL', Amos: 'AMO',
+  Obad: 'OBA', Jonah: 'JON', Mic: 'MIC', Nah: 'NAM', Hab: 'HAB',
+  Zeph: 'ZEP', Hag: 'HAG', Zech: 'ZEC', Mal: 'MAL',
+  Matt: 'MAT', Mark: 'MRK', Luke: 'LUK', John: 'JHN', Acts: 'ACT',
+  Rom: 'ROM', '1Cor': '1CO', '2Cor': '2CO', Gal: 'GAL', Eph: 'EPH',
+  Phil: 'PHP', Col: 'COL', '1Thess': '1TH', '2Thess': '2TH', '1Tim': '1TI',
+  '2Tim': '2TI', Titus: 'TIT', Phlm: 'PHM', Heb: 'HEB', Jas: 'JAS',
+  '1Pet': '1PE', '2Pet': '2PE', '1John': '1JN', '2John': '2JN', '3John': '3JN',
+  Jude: 'JUD', Rev: 'REV',
+}
 
 // Canonical 66-book order matching `src/features/bible/data/bibleBooks.ts`
 const BOOK_SPECS = [
@@ -300,6 +328,116 @@ function chunkChapter(bookMeta, chapterObj) {
   }))
 }
 
+async function loadOpenBibleTopics() {
+  await fs.mkdir(CACHE_DIR, { recursive: true })
+  const txtPath = path.join(CACHE_DIR, 'topic-scores.txt')
+  try {
+    return await fs.readFile(txtPath, 'utf8')
+  } catch {
+    // Download zip and extract
+  }
+
+  console.log(`Downloading ${OPENBIBLE_TOPICS_ZIP_URL}…`)
+  const res = await fetch(OPENBIBLE_TOPICS_ZIP_URL)
+  if (!res.ok) {
+    throw new Error(`Failed to fetch OpenBible topics (${res.status})`)
+  }
+  const zipPath = path.join(CACHE_DIR, 'topic-scores.zip')
+  await fs.writeFile(zipPath, Buffer.from(await res.arrayBuffer()))
+  await execFileAsync('unzip', ['-o', '-d', CACHE_DIR, zipPath])
+  return await fs.readFile(txtPath, 'utf8')
+}
+
+function parseOsisPart(part) {
+  const segs = part.trim().split('.')
+  if (segs.length !== 3) return null
+  const bookId = OSIS_TO_BOOK_ID[segs[0]]
+  const chapter = Number.parseInt(segs[1], 10)
+  const verse = Number.parseInt(segs[2], 10)
+  if (!bookId || !Number.isFinite(chapter) || !Number.isFinite(verse)) return null
+  return { bookId, chapter, verse }
+}
+
+function parseOsisRange(osis) {
+  const parts = osis.split('-')
+  const start = parseOsisPart(parts[0])
+  if (!start) return null
+  if (parts.length === 1) {
+    return { bookId: start.bookId, chapter: start.chapter, startVerse: start.verse, endVerse: start.verse }
+  }
+  const end = parseOsisPart(parts[1])
+  if (!end || end.bookId !== start.bookId || end.chapter !== start.chapter) {
+    return { bookId: start.bookId, chapter: start.chapter, startVerse: start.verse, endVerse: start.verse }
+  }
+  return {
+    bookId: start.bookId,
+    chapter: start.chapter,
+    startVerse: Math.min(start.verse, end.verse),
+    endVerse: Math.max(start.verse, end.verse),
+  }
+}
+
+/**
+ * Parses OpenBible.info `topic-scores.txt` (CC-BY) into candidate topics indexed by
+ * `bookId:chapter`, ready for semantic self-filtering against chunk base embeddings.
+ */
+function buildCandidateTopicsByChapter(topicsText) {
+  const byTopic = new Map()
+  const lines = topicsText.split(/\r?\n/)
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line) continue
+    const [rawTopic, osis, scoreStr] = line.split('\t')
+    const topic = (rawTopic || '').trim().toLowerCase()
+    const score = Number(scoreStr)
+    if (!topic || topic.length < 3 || /\d/.test(topic) || !osis || !Number.isFinite(score)) continue
+    if (score < TOPIC_MIN_SCORE) continue
+    const range = parseOsisRange(osis)
+    if (!range) continue
+    let arr = byTopic.get(topic)
+    if (!arr) {
+      arr = []
+      byTopic.set(topic, arr)
+    }
+    arr.push({ ...range, score })
+  }
+
+  /** @type {Map<string, Array<{ topic: string, startVerse: number, endVerse: number, weight: number }>>} */
+  const byChapter = new Map()
+  const uniqueTopics = new Set()
+
+  for (const [topic, rows] of byTopic) {
+    if (rows.length < TOPIC_MIN_VERSES) continue
+    rows.sort((a, b) => b.score - a.score)
+    const popularity = Math.min(25, rows.length)
+    const topRows = rows.slice(0, TOPIC_MAX_VERSES_PER_TOPIC)
+    uniqueTopics.add(topic)
+    for (const r of topRows) {
+      const key = `${r.bookId}:${r.chapter}`
+      let list = byChapter.get(key)
+      if (!list) {
+        list = []
+        byChapter.set(key, list)
+      }
+      list.push({
+        topic,
+        startVerse: r.startVerse,
+        endVerse: r.endVerse,
+        weight: r.score * Math.log2(1 + popularity),
+      })
+    }
+  }
+
+  return { byChapter, uniqueTopics: Array.from(uniqueTopics) }
+}
+
+function normalizeTopicKey(topic) {
+  return topic
+    .replace(/^(?:the|a|an|being|having)\s+/i, '')
+    .replace(/[^a-z\s]/g, '')
+    .trim()
+}
+
 async function createExtractor() {
   env.cacheDir = path.join(CACHE_DIR, 'hf-models')
   try {
@@ -383,7 +521,9 @@ async function runSanityBenchmark(extractor, chunks, quantizedVectors, scalesTab
 
 async function main() {
   const startTime = Date.now()
-  const complete = await loadBsbComplete()
+  const [complete, topicsText] = await Promise.all([loadBsbComplete(), loadOpenBibleTopics()])
+  const { byChapter: candidateTopicsByChapter, uniqueTopics } =
+    buildCandidateTopicsByChapter(topicsText)
 
   const canonicalBooks = complete.books
     .map((apiBook) => {
@@ -401,16 +541,14 @@ async function main() {
   }
 
   console.log(
-    `Prepared ${chunks.length.toLocaleString()} passage chunks across ${canonicalBooks.length} books.`,
+    `Prepared ${chunks.length.toLocaleString()} passage chunks across ${canonicalBooks.length} books (${uniqueTopics.length.toLocaleString()} OpenBible candidate topics).`,
   )
 
   console.log(`Loading embedding model ${MODEL_ID} (${DTYPE})…`)
   const extractor = await createExtractor()
 
-  const vectors = new Int8Array(chunks.length * DIMENSIONS)
-  const scalesTable = new Float32Array(chunks.length)
-  const metaTable = new Uint16Array(chunks.length * 4)
-
+  // Pass 1: Embed all base passage chunks into float32
+  const floatVectors = new Float32Array(chunks.length * DIMENSIONS)
   const embedStart = Date.now()
   for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
     const batch = chunks.slice(i, i + BATCH_SIZE)
@@ -420,41 +558,152 @@ async function main() {
       normalize: true,
     })
     const rawData = output.data
-
-    for (let b = 0; b < batch.length; b++) {
-      const chunkIdx = i + b
-      const srcOffset = b * DIMENSIONS
-      const dstOffset = chunkIdx * DIMENSIONS
-
-      // Per-vector max-abs scaling uses the full [-127, 127] int8 dynamic range
-      let maxAbs = 0
-      for (let d = 0; d < DIMENSIONS; d++) {
-        const a = Math.abs(rawData[srcOffset + d])
-        if (a > maxAbs) maxAbs = a
-      }
-      const scale = maxAbs > 0 ? maxAbs / 127 : 1 / 127
-      const invScale = maxAbs > 0 ? 127 / maxAbs : 127
-      scalesTable[chunkIdx] = scale
-
-      for (let d = 0; d < DIMENSIONS; d++) {
-        const val = rawData[srcOffset + d]
-        vectors[dstOffset + d] = Math.max(-127, Math.min(127, Math.round(val * invScale)))
-      }
-
-      const chunk = batch[b]
-      const metaOffset = chunkIdx * 4
-      metaTable[metaOffset] = chunk.bookOrder
-      metaTable[metaOffset + 1] = chunk.chapter
-      metaTable[metaOffset + 2] = chunk.startVerse
-      metaTable[metaOffset + 3] = chunk.endVerse
-    }
+    floatVectors.set(rawData.subarray(0, batch.length * DIMENSIONS), i * DIMENSIONS)
 
     const done = Math.min(chunks.length, i + batch.length)
     if (done % (BATCH_SIZE * 10) === 0 || done === chunks.length) {
       const elapsedSec = ((Date.now() - embedStart) / 1000).toFixed(1)
       const pct = Math.round((done / chunks.length) * 100)
-      console.log(`  Embedded ${done}/${chunks.length} (${pct}%) in ${elapsedSec}s`)
+      console.log(`  Pass 1 base embedded ${done}/${chunks.length} (${pct}%) in ${elapsedSec}s`)
     }
+  }
+
+  // Embed candidate OpenBible topics and self-filter against base chunk vectors
+  // to keep genuine thematic tags while automatically rejecting meme/off-topic tags.
+  console.log(`Embedding ${uniqueTopics.length.toLocaleString()} candidate topics for self-filtering…`)
+  const topicVectors = new Map()
+  const topicStart = Date.now()
+  for (let i = 0; i < uniqueTopics.length; i += 64) {
+    const batch = uniqueTopics.slice(i, i + 64)
+    const output = await extractor(
+      batch.map((t) => `${QUERY_PREFIX}${t}`),
+      { pooling: POOLING, normalize: true },
+    )
+    const rawData = output.data
+    for (let b = 0; b < batch.length; b++) {
+      const offset = b * DIMENSIONS
+      topicVectors.set(batch[b], rawData.slice(offset, offset + DIMENSIONS))
+    }
+  }
+  console.log(`  Embedded topics in ${((Date.now() - topicStart) / 1000).toFixed(1)}s.`)
+
+  /** @type {Array<{ idx: number, text: string, topics: string[] }>} */
+  const enrichedTargets = []
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const chunk = chunks[idx]
+    const chapterCandidates = candidateTopicsByChapter.get(`${chunk.bookId}:${chunk.chapter}`)
+    if (!chapterCandidates || chapterCandidates.length === 0) continue
+
+    const chunkOffset = idx * DIMENSIONS
+    const scored = []
+    for (const cand of chapterCandidates) {
+      if (cand.startVerse > chunk.endVerse || cand.endVerse < chunk.startVerse) continue
+      const tVec = topicVectors.get(cand.topic)
+      if (!tVec) continue
+      let dot = 0
+      for (let d = 0; d < DIMENSIONS; d++) {
+        dot += floatVectors[chunkOffset + d] * tVec[d]
+      }
+      if (dot >= TOPIC_MIN_COSINE) {
+        scored.push({
+          topic: cand.topic,
+          sim: dot,
+          rankScore: dot * Math.log2(1 + cand.weight),
+        })
+      }
+    }
+
+    if (scored.length === 0) continue
+    scored.sort((a, b) => b.rankScore - a.rankScore)
+
+    const chosen = []
+    const seenKeys = new Set()
+    for (const item of scored) {
+      const normKey = normalizeTopicKey(item.topic)
+      if (!normKey || seenKeys.has(normKey)) continue
+      seenKeys.add(normKey)
+      chosen.push(item.topic)
+      if (chosen.length >= MAX_TOPICS_PER_CHUNK) break
+    }
+
+    if (chosen.length > 0) {
+      enrichedTargets.push({
+        idx,
+        topics: chosen,
+        text: `${chunk.embedText}\nTopics: ${chosen.join(', ')}`,
+      })
+    }
+  }
+
+  console.log(
+    `Enriched ${enrichedTargets.length.toLocaleString()}/${chunks.length.toLocaleString()} chunks with verified OpenBible topics.`,
+  )
+
+  // Print sample verified topics to confirm noise/meme tags were rejected
+  for (const [bid, ch, v] of [
+    ['JHN', 3, 16],
+    ['PHP', 4, 6],
+    ['ISA', 41, 10],
+    ['LUK', 15, 11],
+    ['COL', 3, 23],
+    ['LAM', 3, 22],
+  ]) {
+    const hit = enrichedTargets.find((e) => {
+      const c = chunks[e.idx]
+      return c.bookId === bid && c.chapter === ch && c.startVerse <= v && c.endVerse >= v
+    })
+    console.log(`  Sample ${bid} ${ch}:${v} topics -> ${hit ? hit.topics.join(', ') : '(none)'}`)
+  }
+
+  // Pass 2: Re-embed only enriched chunks
+  const pass2Start = Date.now()
+  for (let i = 0; i < enrichedTargets.length; i += BATCH_SIZE) {
+    const batch = enrichedTargets.slice(i, i + BATCH_SIZE)
+    const output = await extractor(
+      batch.map((t) => t.text),
+      { pooling: POOLING, normalize: true },
+    )
+    const rawData = output.data
+    for (let b = 0; b < batch.length; b++) {
+      const srcOffset = b * DIMENSIONS
+      const dstOffset = batch[b].idx * DIMENSIONS
+      floatVectors.set(rawData.subarray(srcOffset, srcOffset + DIMENSIONS), dstOffset)
+    }
+    const done = Math.min(enrichedTargets.length, i + batch.length)
+    if (done % (BATCH_SIZE * 10) === 0 || done === enrichedTargets.length) {
+      const elapsedSec = ((Date.now() - pass2Start) / 1000).toFixed(1)
+      const pct = Math.round((done / enrichedTargets.length) * 100)
+      console.log(`  Pass 2 enriched ${done}/${enrichedTargets.length} (${pct}%) in ${elapsedSec}s`)
+    }
+  }
+
+  // Quantize all final float32 vectors to int8 with per-vector max-abs scaling
+  const vectors = new Int8Array(chunks.length * DIMENSIONS)
+  const scalesTable = new Float32Array(chunks.length)
+  const metaTable = new Uint16Array(chunks.length * 4)
+
+  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
+    const offset = chunkIdx * DIMENSIONS
+    let maxAbs = 0
+    for (let d = 0; d < DIMENSIONS; d++) {
+      const a = Math.abs(floatVectors[offset + d])
+      if (a > maxAbs) maxAbs = a
+    }
+    const scale = maxAbs > 0 ? maxAbs / 127 : 1 / 127
+    const invScale = maxAbs > 0 ? 127 / maxAbs : 127
+    scalesTable[chunkIdx] = scale
+
+    for (let d = 0; d < DIMENSIONS; d++) {
+      const val = floatVectors[offset + d]
+      vectors[offset + d] = Math.max(-127, Math.min(127, Math.round(val * invScale)))
+    }
+
+    const chunk = chunks[chunkIdx]
+    const metaOffset = chunkIdx * 4
+    metaTable[metaOffset] = chunk.bookOrder
+    metaTable[metaOffset + 1] = chunk.chapter
+    metaTable[metaOffset + 2] = chunk.startVerse
+    metaTable[metaOffset + 3] = chunk.endVerse
   }
 
   await fs.mkdir(OUTPUT_DIR, { recursive: true })

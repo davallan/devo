@@ -35,17 +35,22 @@ export function SemanticBibleControls({
     needsUpdate,
     engineReady,
     backend,
+    rerankerEnabled,
+    rerankerLoading,
+    rerankerError,
     isSupported,
     isDownloading,
     isClearing,
     sync,
     startDownload,
     rebuildIndex,
+    enableReranker,
+    disableReranker,
     cancelDownload,
     removeIndex,
   } = useSemanticBible()
 
-  const showProgressBar = isDownloading || isClearing
+  const showProgressBar = isDownloading || isClearing || rerankerLoading
 
   let progressLabel = ''
   if (sync.phase === 'downloading-vectors') {
@@ -59,6 +64,12 @@ export function SemanticBibleControls({
       progressLabel = `Loading on-device model… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
     } else {
       progressLabel = 'Loading on-device embedding model…'
+    }
+  } else if (sync.phase === 'loading-reranker') {
+    if (sync.totalBytes && sync.totalBytes > 0) {
+      progressLabel = `Loading precision reranker… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
+    } else {
+      progressLabel = 'Loading precision reranker model…'
     }
   } else if (sync.phase === 'indexing') {
     progressLabel = 'Preparing in-browser vector index…'
@@ -153,10 +164,17 @@ export function SemanticBibleControls({
         </p>
       )}
 
+      {rerankerError && (
+        <p role="alert" className="text-xs text-destructive">
+          {rerankerError}
+        </p>
+      )}
+
       {isSupported && offlineBibleReady && !isLoadingSummary && (
         <div className="flex flex-wrap items-center gap-2">
           {showProgressBar ? (
-            !isClearing && (
+            !isClearing &&
+            !rerankerLoading && (
               <Button
                 type="button"
                 variant="outline"
@@ -211,6 +229,50 @@ export function SemanticBibleControls({
               Enable Meaning Search
             </Button>
           )}
+        </div>
+      )}
+
+      {!compact && isSupported && offlineBibleReady && isDownloaded && !isDownloading && !isClearing && (
+        <div className="rounded-lg border border-border/70 bg-muted/25 p-3 space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-medium text-foreground">
+                  Precision Cross-Encoder Reranker
+                </span>
+                {rerankerEnabled && (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                    Active
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Progressively re-scores the top 18 passages using a local ONNX cross-encoder (~22
+                MB) for higher top-result accuracy.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant={rerankerEnabled ? 'outline' : 'default'}
+              size="sm"
+              disabled={rerankerLoading}
+              className="shrink-0"
+              onClick={() => {
+                hapticTap()
+                if (rerankerEnabled) {
+                  disableReranker()
+                } else {
+                  void enableReranker()
+                }
+              }}
+            >
+              {rerankerLoading
+                ? 'Loading…'
+                : rerankerEnabled
+                  ? 'Disable'
+                  : 'Enable'}
+            </Button>
+          </div>
         </div>
       )}
     </div>
