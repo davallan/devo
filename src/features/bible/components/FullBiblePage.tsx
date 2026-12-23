@@ -313,7 +313,8 @@ export function FullBiblePage() {
       search.fromVerse !== undefined ||
       search.fromSearch !== undefined ||
       search.fromSearchTestament !== undefined ||
-      search.fromSearchBook !== undefined
+      search.fromSearchBook !== undefined ||
+      search.fromSearchMode !== undefined
     if (!hasRefParams) return
     void navigate({
       to: '/bible',
@@ -335,6 +336,7 @@ export function FullBiblePage() {
     search.fromSearch,
     search.fromSearchTestament,
     search.fromSearchBook,
+    search.fromSearchMode,
   ])
 
   const {
@@ -444,6 +446,7 @@ export function FullBiblePage() {
             query: search.fromSearch,
             testament: search.fromSearchTestament,
             book: search.fromSearchBook,
+            mode: search.fromSearchMode,
           }
         : null
   const showReturnTarget = Boolean(returnTarget && (!isMobile || !mobileNotesOpen))
@@ -481,6 +484,7 @@ export function FullBiblePage() {
                   q: returnTarget.query,
                   ...(returnTarget.testament ? { testament: returnTarget.testament } : {}),
                   ...(returnTarget.book ? { book: returnTarget.book } : {}),
+                  ...(returnTarget.mode === 'semantic' ? { mode: returnTarget.mode } : {}),
                 },
               })
             },

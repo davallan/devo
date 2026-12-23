@@ -4,9 +4,11 @@ import type { Testament } from '@/features/bible/data/bibleBooks'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
-export const OFFLINE_BIBLE_DB_VERSION = 1
+export const OFFLINE_BIBLE_DB_VERSION = 2
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
+export const SEMANTIC_INDEX_VERSION = 1
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
+export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
 export type OfflineBibleStatus = 'idle' | 'downloading' | 'indexing' | 'ready' | 'error'
 
@@ -63,6 +65,49 @@ export interface OfflineLexiconRecord {
   definition: string
 }
 
+export interface SemanticIndexManifest {
+  version: number
+  translationId: string
+  modelId: string
+  dtype: 'q8' | 'fp16' | 'fp32'
+  pooling: 'cls' | 'mean'
+  queryPrefix: string
+  dimensions: number
+  chunkCount: number
+  vectorsFile: string
+  metaFile: string
+  vectorsByteLength: number
+  metaByteLength: number
+  generatedAt: string
+}
+
+export interface OfflineSemanticIndexRecord {
+  key: string
+  translationId: string
+  version: number
+  modelId: string
+  dtype: 'q8' | 'fp16' | 'fp32'
+  pooling: 'cls' | 'mean'
+  queryPrefix: string
+  dimensions: number
+  chunkCount: number
+  vectors: ArrayBuffer
+  meta: ArrayBuffer
+  byteLength: number
+  downloadedAt: number
+}
+
+export interface OfflineSemanticIndexSummary {
+  key: string
+  translationId: string
+  version: number
+  modelId: string
+  dimensions: number
+  chunkCount: number
+  byteLength: number
+  downloadedAt: number
+}
+
 export interface DevoBibleDB extends DBSchema {
   meta: {
     key: string
@@ -83,6 +128,10 @@ export interface DevoBibleDB extends DBSchema {
   lexicon: {
     key: string
     value: OfflineLexiconRecord
+  }
+  semantic: {
+    key: string
+    value: OfflineSemanticIndexRecord
   }
 }
 
@@ -146,6 +195,9 @@ export function getOfflineBibleDb(): Promise<IDBPDatabase<DevoBibleDB> | null> {
         }
         if (!db.objectStoreNames.contains('lexicon')) {
           db.createObjectStore('lexicon', { keyPath: 'code' })
+        }
+        if (!db.objectStoreNames.contains('semantic')) {
+          db.createObjectStore('semantic', { keyPath: 'key' })
         }
       },
       blocking(_currentVersion, _blockedVersion, event) {
@@ -271,23 +323,139 @@ export async function deleteOfflineBibleDatabase(): Promise<void> {
   }
 
   await deleteDB(OFFLINE_BIBLE_DB_NAME)
+  await clearTransformersBrowserCache()
 }
 
-/** Clears all offline chapters, verses, lexicon entries, and resets translation metadata. */
+/** Clears all offline chapters, verses, lexicon entries, semantic vectors, and resets metadata. */
 export async function clearOfflineBibleData(
   translationId = DEFAULT_OFFLINE_TRANSLATION,
 ): Promise<void> {
   const db = await getOfflineBibleDb()
   if (!db) return
 
-  const tx = db.transaction(['meta', 'chapters', 'verses', 'lexicon'], 'readwrite')
+  const tx = db.transaction(['meta', 'chapters', 'verses', 'lexicon', 'semantic'], 'readwrite')
   await Promise.all([
     tx.objectStore('chapters').clear(),
     tx.objectStore('verses').clear(),
     tx.objectStore('lexicon').clear(),
+    tx.objectStore('semantic').clear(),
     tx.objectStore('meta').put(createIdleOfflineMeta(translationId)),
   ])
   await tx.done
+  await clearTransformersBrowserCache()
+}
+
+/** Removes cached Transformers.js ONNX model weights from the Cache API. */
+export async function clearTransformersBrowserCache(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  try {
+    await caches.delete(TRANSFORMERS_CACHE_NAME)
+  } catch {
+    // Ignore cache API errors in restricted contexts
+  }
+}
+
+/** Reads lightweight metadata for the locally stored semantic vector index. */
+export async function getSemanticIndexSummary(
+  translationId = DEFAULT_OFFLINE_TRANSLATION,
+): Promise<OfflineSemanticIndexSummary | null> {
+  const db = await getOfflineBibleDb()
+  if (!db) return null
+  try {
+    const record = await db.get('semantic', translationId)
+    if (!record || record.chunkCount <= 0) return null
+    return {
+      key: record.key,
+      translationId: record.translationId,
+      version: record.version,
+      modelId: record.modelId,
+      dimensions: record.dimensions,
+      chunkCount: record.chunkCount,
+      byteLength: record.byteLength,
+      downloadedAt: record.downloadedAt,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Reads the full binary semantic index record from IndexedDB. */
+export async function getSemanticIndexRecord(
+  translationId = DEFAULT_OFFLINE_TRANSLATION,
+): Promise<OfflineSemanticIndexRecord | null> {
+  const db = await getOfflineBibleDb()
+  if (!db) return null
+  try {
+    return (await db.get('semantic', translationId)) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Persists a downloaded semantic vector index payload in IndexedDB. */
+export async function putSemanticIndexRecord(record: OfflineSemanticIndexRecord): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  await db.put('semantic', record)
+}
+
+/** Deletes the local semantic vector index and cached ONNX embedding model weights. */
+export async function clearSemanticIndexData(
+  translationId = DEFAULT_OFFLINE_TRANSLATION,
+): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (db) {
+    try {
+      await db.delete('semantic', translationId)
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  await clearTransformersBrowserCache()
+}
+
+/**
+ * Fetches plain verse records for multiple chapter keys (`bookId:chapter`) in a single
+ * readonly IndexedDB transaction for hydrating semantic passage search hits.
+ */
+export async function getOfflineVersesForChapters(
+  chapterKeys: ReadonlyArray<{ bookId: string; chapter: number }>,
+): Promise<Map<string, OfflineVerseRecord[]>> {
+  const map = new Map<string, OfflineVerseRecord[]>()
+  if (chapterKeys.length === 0) return map
+
+  const db = await getOfflineBibleDb()
+  if (!db) return map
+
+  const unique = new Map<string, { bookId: string; chapter: number }>()
+  for (const item of chapterKeys) {
+    const key = `${item.bookId}:${item.chapter}`
+    if (!unique.has(key)) {
+      unique.set(key, item)
+    }
+  }
+
+  try {
+    const tx = db.transaction('verses', 'readonly')
+    const byChapter = tx.store.index('by_book_chapter')
+    const entries = Array.from(unique.entries())
+    const results = await Promise.all(
+      entries.map(([, ref]) => byChapter.getAll(IDBKeyRange.only([ref.bookId, ref.chapter]))),
+    )
+    await tx.done
+
+    entries.forEach(([key], idx) => {
+      const verses = results[idx]
+      if (verses && verses.length > 0) {
+        verses.sort((a, b) => a.verse - b.verse)
+        map.set(key, verses)
+      }
+    })
+  } catch {
+    // Return partial/empty map on read error
+  }
+
+  return map
 }
 
 /** Returns current browser storage usage/quota estimate when supported. */

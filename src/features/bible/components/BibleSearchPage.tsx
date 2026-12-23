@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Loader2, Search, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Loader2, Search, Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { usePreferences } from '@/contexts/preferences-context'
 import { OfflineBibleControls } from '@/features/bible/components/OfflineBibleControls'
+import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
 import {
   BIBLE_BOOKS,
   clampChapter,
@@ -18,10 +19,18 @@ import {
 } from '@/features/bible/data/bibleBooks'
 import { useBibleSearchQuery } from '@/features/bible/hooks/useBibleSearch'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
+import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
+import { useSemanticBibleSearchQuery } from '@/features/bible/hooks/useSemanticBibleSearch'
 import { splitHighlightSegments } from '@/features/bible/lib/bibleSearchEngine'
 import { hapticTap } from '@/lib/haptics'
 
 type TestamentFilter = 'all' | Testament
+type SearchMode = 'keyword' | 'semantic'
+
+const SEARCH_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<SearchMode>> = [
+  { value: 'keyword', label: 'Keyword', icon: Search },
+  { value: 'semantic', label: 'Meaning', icon: Sparkles },
+]
 
 const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<SegmentedControlOption<TestamentFilter>> = [
   { value: 'all', label: 'All' },
@@ -36,7 +45,16 @@ const EXAMPLE_QUERIES = [
   'John 3:16',
 ] as const
 
+const SEMANTIC_EXAMPLE_QUERIES = [
+  'peace in anxiety',
+  'forgiving others',
+  'strength when weary',
+  'how to pray',
+] as const
+
 const PAGE_SIZE = 50
+const SEMANTIC_PAGE_SIZE = 25
+const SEMANTIC_MAX_RESULTS = 60
 
 export function BibleSearchPage() {
   const router = useRouter()
@@ -45,7 +63,9 @@ export function BibleSearchPage() {
   const search = useSearch({ from: '/bible/search' })
   const { biblePosition } = usePreferences()
   const { isReady, isLoadingMeta } = useOfflineBible()
+  const semantic = useSemanticBible()
 
+  const searchMode: SearchMode = search.mode === 'semantic' ? 'semantic' : 'keyword'
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
   const currentChapter = clampChapter(currentBook, biblePosition.chapter)
 
@@ -61,14 +81,16 @@ export function BibleSearchPage() {
   }
 
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [semanticLimit, setSemanticLimit] = useState(SEMANTIC_PAGE_SIZE)
   const testamentFilter: TestamentFilter = search.testament ?? 'all'
   const scopedBook = getBibleBook(search.book)
 
-  const filterKey = `${queryInput.trim()}|${testamentFilter}|${scopedBook?.bookId ?? ''}`
+  const filterKey = `${searchMode}|${queryInput.trim()}|${testamentFilter}|${scopedBook?.bookId ?? ''}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey)
     setLimit(PAGE_SIZE)
+    setSemanticLimit(SEMANTIC_PAGE_SIZE)
   }
 
   // Sync URL query param smoothly so Back from a verse restores exact search state
@@ -82,6 +104,7 @@ export function BibleSearchPage() {
         to: '/bible/search',
         search: {
           q: trimmed || undefined,
+          mode: search.mode,
           testament: search.testament,
           book: search.book,
         },
@@ -89,18 +112,62 @@ export function BibleSearchPage() {
       })
     }, 220)
     return () => window.clearTimeout(timer)
-  }, [queryInput, urlQ, search.testament, search.book, navigate])
+  }, [queryInput, urlQ, search.mode, search.testament, search.book, navigate])
+
+  // Pre-warm the semantic worker when entering Meaning mode with a downloaded index
+  const {
+    isDownloaded: isSemanticDownloaded,
+    engineReady: isSemanticEngineReady,
+    isBusy: isSemanticBusy,
+    warmEngine: warmSemanticEngine,
+  } = semantic
+  const semanticError = semantic.sync.error
+  useEffect(() => {
+    if (
+      searchMode === 'semantic' &&
+      isReady &&
+      isSemanticDownloaded &&
+      !isSemanticEngineReady &&
+      !isSemanticBusy &&
+      !semanticError
+    ) {
+      void warmSemanticEngine()
+    }
+  }, [
+    searchMode,
+    isReady,
+    isSemanticDownloaded,
+    isSemanticEngineReady,
+    isSemanticBusy,
+    semanticError,
+    warmSemanticEngine,
+  ])
 
   const parsedReference = useMemo(() => parseBibleReferenceQuery(queryInput), [queryInput])
+  const scopeTestament = scopedBook
+    ? undefined
+    : testamentFilter === 'all'
+      ? undefined
+      : testamentFilter
 
   const searchQuery = useBibleSearchQuery(
     queryInput,
     {
-      testament: scopedBook ? undefined : testamentFilter === 'all' ? undefined : testamentFilter,
+      testament: scopeTestament,
       bookId: scopedBook?.bookId,
       limit,
     },
-    isReady,
+    isReady && searchMode === 'keyword',
+  )
+
+  const semanticSearchQuery = useSemanticBibleSearchQuery(
+    queryInput,
+    {
+      testament: scopeTestament,
+      bookId: scopedBook?.bookId,
+      limit: semanticLimit,
+    },
+    isReady && searchMode === 'semantic' && isSemanticDownloaded,
   )
 
   const handleBack = () => {
@@ -117,6 +184,7 @@ export function BibleSearchPage() {
   const activeSearchReferrer = queryInput.trim()
     ? {
         fromSearch: queryInput.trim(),
+        ...(searchMode === 'semantic' ? { fromSearchMode: 'semantic' as const } : {}),
         ...(search.testament ? { fromSearchTestament: search.testament } : {}),
         ...(search.book ? { fromSearchBook: search.book } : {}),
       }
@@ -137,13 +205,19 @@ export function BibleSearchPage() {
     window.scrollTo({ top: 0 })
   }
 
-  const updateFilters = (patch: { testament?: Testament; book?: string }) => {
+  const updateFilters = (patch: {
+    mode?: SearchMode
+    testament?: Testament
+    book?: string
+  }) => {
     const trimmed = queryInput.trim()
     setLastSyncedUrlQ(trimmed)
+    const nextMode = 'mode' in patch ? patch.mode : search.mode
     void navigate({
       to: '/bible/search',
       search: {
         q: trimmed || undefined,
+        mode: nextMode === 'semantic' ? 'semantic' : undefined,
         testament: patch.testament,
         book: patch.book,
       },
@@ -154,6 +228,8 @@ export function BibleSearchPage() {
   const trimmedQuery = queryInput.trim()
   const response = searchQuery.data
   const results = response?.results ?? []
+  const semanticResponse = semanticSearchQuery.data
+  const semanticResults = semanticResponse?.results ?? []
   const referenceLabel = parsedReference
     ? `${parsedReference.book.name} ${parsedReference.chapter}${
         parsedReference.verse !== undefined
@@ -163,6 +239,23 @@ export function BibleSearchPage() {
           : ''
       }`
     : null
+
+  const scopeSuffix = scopedBook
+    ? ` in ${scopedBook.name}`
+    : testamentFilter === 'OT'
+      ? ' in the Old Testament'
+      : testamentFilter === 'NT'
+        ? ' in the New Testament'
+        : ''
+
+  const semanticPendingLabel =
+    semantic.sync.phase === 'loading-model'
+      ? 'Loading on-device model…'
+      : semantic.sync.phase === 'indexing'
+        ? 'Preparing vector index…'
+        : isSemanticBusy
+          ? 'Warming semantic search engine…'
+          : 'Searching by meaning…'
 
   return (
     <div className="space-y-4">
@@ -182,8 +275,25 @@ export function BibleSearchPage() {
       />
 
       <div className="space-y-3">
+        <SegmentedControl
+          ariaLabel="Search mode"
+          options={SEARCH_MODE_OPTIONS}
+          value={searchMode}
+          onChange={(next) =>
+            updateFilters({
+              mode: next,
+              testament: search.testament,
+              book: search.book,
+            })
+          }
+        />
+
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          {searchMode === 'semantic' ? (
+            <Sparkles className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-primary" />
+          ) : (
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          )}
           <Input
             type="search"
             value={queryInput}
@@ -194,8 +304,16 @@ export function BibleSearchPage() {
                 jumpToReference(parsedReference)
               }
             }}
-            placeholder='Search words, "exact phrase", or John 3:16…'
-            aria-label="Search Bible text or jump to a verse reference"
+            placeholder={
+              searchMode === 'semantic'
+                ? 'Describe a topic or question, e.g. peace in anxiety…'
+                : 'Search words, "exact phrase", or John 3:16…'
+            }
+            aria-label={
+              searchMode === 'semantic'
+                ? 'Search Bible passages by meaning or topic'
+                : 'Search Bible text or jump to a verse reference'
+            }
             className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {queryInput && (
@@ -224,7 +342,7 @@ export function BibleSearchPage() {
           </button>
         )}
 
-        {isReady && (
+        {isReady && (searchMode === 'keyword' || isSemanticDownloaded) && (
           <div className="space-y-2">
             <SegmentedControl
               ariaLabel="Testament scope"
@@ -272,6 +390,153 @@ export function BibleSearchPage() {
             <OfflineBibleControls compact />
           </CardContent>
         </Card>
+      ) : searchMode === 'semantic' ? (
+        semantic.isLoadingSummary ? (
+          <Card>
+            <CardContent className="py-10">
+              <LoadingSpinner label="Checking semantic search…" />
+            </CardContent>
+          </Card>
+        ) : !isSemanticDownloaded ? (
+          <Card>
+            <CardContent className="p-4 sm:p-5">
+              <SemanticBibleControls offlineBibleReady compact />
+            </CardContent>
+          </Card>
+        ) : !trimmedQuery ? (
+          <Card>
+            <CardContent className="space-y-3 p-4 sm:p-5">
+              <p className="text-sm text-muted-foreground">
+                Find passages by topic, theme, or question—even when they do not share your exact
+                words. Runs privately and offline on your device.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {SEMANTIC_EXAMPLE_QUERIES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => {
+                      hapticTap()
+                      setQueryInput(example)
+                    }}
+                    className="cursor-pointer rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+              {isSemanticBusy && (
+                <div className="flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+                  <span>{semanticPendingLabel}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ) : trimmedQuery.length < 3 ? (
+          <Card>
+            <CardContent className="py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                Enter at least 3 characters to search by meaning.
+              </p>
+            </CardContent>
+          </Card>
+        ) : semanticSearchQuery.isPending ? (
+          <Card>
+            <CardContent className="py-10">
+              <LoadingSpinner label={semanticPendingLabel} />
+            </CardContent>
+          </Card>
+        ) : semanticSearchQuery.isError ? (
+          <Card>
+            <CardContent className="py-8 text-center">
+              <p role="alert" className="text-sm text-destructive">
+                {semanticSearchQuery.error instanceof Error
+                  ? semanticSearchQuery.error.message
+                  : 'Could not run on-device meaning search. Please try again.'}
+              </p>
+            </CardContent>
+          </Card>
+        ) : semanticResults.length === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center">
+              <p className="text-sm text-muted-foreground">
+                No close passages found for{' '}
+                <span className="font-medium text-foreground">“{trimmedQuery}”</span>
+                {scopeSuffix}.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+              <span className="tabular-nums">
+                {semanticResults.length} {semanticResults.length === 1 ? 'passage' : 'passages'}
+                {semanticResponse
+                  ? ` · ${semanticResponse.elapsedMs} ms · ${
+                      semanticResponse.backend === 'webgpu' ? 'WebGPU' : 'WASM'
+                    }`
+                  : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                {semanticSearchQuery.isFetching && (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-primary"
+                    aria-label="Updating semantic results"
+                  />
+                )}
+              </div>
+            </div>
+
+            <Card>
+              <div className="divide-y divide-border">
+                {semanticResults.map((match) => (
+                  <Link
+                    key={match.id}
+                    to="/bible"
+                    search={{
+                      book: match.bookId,
+                      chapter: match.chapter,
+                      verse: match.startVerse,
+                      ...(match.endVerse > match.startVerse ? { endVerse: match.endVerse } : {}),
+                      ...activeSearchReferrer,
+                    }}
+                    onClick={() => hapticTap()}
+                    className="block space-y-1 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 sm:px-5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif text-sm font-semibold text-primary">
+                        {match.ref}
+                      </span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                        {Math.round(match.score * 100)}% match
+                      </span>
+                    </div>
+                    <p className="font-reading reading-size leading-relaxed text-foreground">
+                      {match.text}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+
+            {semanticResults.length >= semanticLimit && semanticLimit < SEMANTIC_MAX_RESULTS && (
+              <div className="flex justify-center pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    hapticTap()
+                    setSemanticLimit((prev) => Math.min(prev + SEMANTIC_PAGE_SIZE, SEMANTIC_MAX_RESULTS))
+                  }}
+                >
+                  Show more results
+                </Button>
+              </div>
+            )}
+          </div>
+        )
       ) : !trimmedQuery ? (
         <Card>
           <CardContent className="space-y-3 p-4 sm:p-5">
@@ -315,14 +580,7 @@ export function BibleSearchPage() {
           <CardContent className="py-10 text-center">
             <p className="text-sm text-muted-foreground">
               No verses matched <span className="font-medium text-foreground">“{trimmedQuery}”</span>
-              {scopedBook
-                ? ` in ${scopedBook.name}`
-                : testamentFilter === 'OT'
-                  ? ' in the Old Testament'
-                  : testamentFilter === 'NT'
-                    ? ' in the New Testament'
-                    : ''}
-              .
+              {scopeSuffix}.
             </p>
           </CardContent>
         </Card>
