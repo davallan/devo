@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Loader2, Search, Sparkles, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -372,6 +372,27 @@ export function BibleSearchPage() {
                   <span>Book: {scopedBook.name}</span>
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
+              </div>
+            )}
+
+            {searchMode === 'semantic' && semantic.needsUpdate && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-xs">
+                <span className="text-foreground">
+                  An improved semantic index is available for better search accuracy.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 shrink-0 px-2.5 text-xs"
+                  onClick={() => {
+                    hapticTap()
+                    void semantic.rebuildIndex()
+                  }}
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Update
+                </Button>
               </div>
             )}
           </div>

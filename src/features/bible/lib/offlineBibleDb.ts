@@ -6,7 +6,7 @@ import type { ChapterRef } from '@/features/bible/data/readingPlan'
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
 export const OFFLINE_BIBLE_DB_VERSION = 2
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
-export const SEMANTIC_INDEX_VERSION = 1
+export const SEMANTIC_INDEX_VERSION = 2
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
@@ -75,8 +75,10 @@ export interface SemanticIndexManifest {
   dimensions: number
   chunkCount: number
   vectorsFile: string
+  scalesFile?: string
   metaFile: string
   vectorsByteLength: number
+  scalesByteLength?: number
   metaByteLength: number
   generatedAt: string
 }
@@ -92,6 +94,7 @@ export interface OfflineSemanticIndexRecord {
   dimensions: number
   chunkCount: number
   vectors: ArrayBuffer
+  scales?: ArrayBuffer
   meta: ArrayBuffer
   byteLength: number
   downloadedAt: number
@@ -412,6 +415,26 @@ export async function clearSemanticIndexData(
     }
   }
   await clearTransformersBrowserCache()
+}
+
+/**
+ * Reads all cached offline chapters for a translation in a single readonly IndexedDB
+ * transaction so the semantic search worker can attach passage text and BSB headings
+ * for hybrid vector + BM25 search with zero extra downloads.
+ */
+export async function getAllOfflineChapters(
+  translationId = DEFAULT_OFFLINE_TRANSLATION,
+): Promise<OfflineChapterRecord[]> {
+  const db = await getOfflineBibleDb()
+  if (!db) return []
+  try {
+    const all = await db.getAll('chapters')
+    return all.filter(
+      (record) => record.translationId === translationId && Array.isArray(record.chapter?.content),
+    )
+  } catch {
+    return []
+  }
 }
 
 /**

@@ -19,7 +19,7 @@ const OUTPUT_DIR = path.join(ROOT_DIR, 'public', 'semantic')
 
 const BSB_COMPLETE_URL = 'https://bible.helloao.org/api/BSB/complete.json'
 const TRANSLATION_ID = 'BSB'
-const VERSION = 1
+const VERSION = 2
 const MODEL_ID = 'Xenova/bge-small-en-v1.5'
 const DTYPE = 'q8'
 const POOLING = 'cls'
@@ -30,6 +30,7 @@ const BATCH_SIZE = 32
 const MIN_WORDS_FOR_BREAK = 45
 const MAX_WORDS_PER_CHUNK = 145
 const TINY_TAIL_WORDS = 22
+const STRUCTURAL_HEADING_RE = /^(?:Book\s+(?:One|Two|Three|Four|Five)|Psalms?\s+\d+(?:[–-]\d+)?)$/i
 
 // Canonical 66-book order matching `src/features/bible/data/bibleBooks.ts`
 const BOOK_SPECS = [
@@ -168,17 +169,23 @@ async function loadBsbComplete() {
 }
 
 /**
- * Chunks a BSB chapter into paragraph/pericope chunks aligned to headings and
- * paragraph breaks, targeting ~45–145 words (roughly 2–6 verses) per chunk.
+ * Chunks a BSB chapter into semantically coherent passages:
+ * - Proverbs 10–29 (aphorism collections): 1 standalone proverb per chunk,
+ *   with chapter-opening headings scoped only to the immediately following proverb.
+ * - All other chapters: paragraph/pericope chunks (~45–145 words) aligned to
+ *   section headings and paragraph breaks, with a 1-verse overlap whenever a
+ *   long section is split mid-pericope due to length.
  */
 function chunkChapter(bookMeta, chapterObj) {
   const chapterNumber = chapterObj.number
+  const isAphorismChapter =
+    bookMeta.bookId === 'PRO' && chapterNumber >= 10 && chapterNumber <= 29
   const rawChunks = []
   let activeHeading = ''
   let currentVerses = []
   let currentWords = 0
 
-  const flush = (sectionHeading) => {
+  const flush = (sectionHeading, carryOverlap = false) => {
     if (currentVerses.length === 0) return
     const startVerse = currentVerses[0].number
     const endVerse = currentVerses[currentVerses.length - 1].number
@@ -195,15 +202,29 @@ function chunkChapter(bookMeta, chapterObj) {
       words: currentWords,
       bodyText,
     })
-    currentVerses = []
-    currentWords = 0
+
+    if (carryOverlap && !isAphorismChapter && currentVerses.length >= 3) {
+      const lastVerse = currentVerses[currentVerses.length - 1]
+      currentVerses = [lastVerse]
+      currentWords = countWords(lastVerse.text)
+    } else {
+      currentVerses = []
+      currentWords = 0
+    }
+
+    if (isAphorismChapter) {
+      // Proverbs 10–29 chapter headings only summarize the opening proverb
+      activeHeading = ''
+    }
   }
 
   for (const item of chapterObj.content ?? []) {
     if (item.type === 'heading') {
       flush(activeHeading)
       const text = Array.isArray(item.content) ? item.content.join(' ').trim() : ''
-      if (text) activeHeading = text
+      if (text && !STRUCTURAL_HEADING_RE.test(text)) {
+        activeHeading = text
+      }
       continue
     }
 
@@ -213,7 +234,7 @@ function chunkChapter(bookMeta, chapterObj) {
     }
 
     if (item.type === 'line_break') {
-      if (currentWords >= MIN_WORDS_FOR_BREAK) {
+      if (isAphorismChapter || currentWords >= MIN_WORDS_FOR_BREAK) {
         flush(activeHeading)
       }
       continue
@@ -231,8 +252,10 @@ function chunkChapter(bookMeta, chapterObj) {
         flush(activeHeading)
       }
 
-      if (currentVerses.length > 0 && currentWords + verseWords > MAX_WORDS_PER_CHUNK) {
+      if (isAphorismChapter && currentVerses.length > 0) {
         flush(activeHeading)
+      } else if (currentVerses.length > 0 && currentWords + verseWords > MAX_WORDS_PER_CHUNK) {
+        flush(activeHeading, true)
       }
 
       currentVerses.push({ number: item.number, text: plainText })
@@ -241,7 +264,7 @@ function chunkChapter(bookMeta, chapterObj) {
       const endsWithBreak = (item.content ?? []).some(
         (sub) => sub && typeof sub === 'object' && 'lineBreak' in sub,
       )
-      if (endsWithBreak && currentWords >= MIN_WORDS_FOR_BREAK) {
+      if (isAphorismChapter || (endsWithBreak && currentWords >= MIN_WORDS_FOR_BREAK)) {
         flush(activeHeading)
       }
     }
@@ -254,9 +277,11 @@ function chunkChapter(bookMeta, chapterObj) {
   for (const chunk of rawChunks) {
     const prev = merged[merged.length - 1]
     if (
+      !isAphorismChapter &&
       prev &&
       chunk.words < TINY_TAIL_WORDS &&
       prev.heading === chunk.heading &&
+      prev.endVerse < chunk.startVerse &&
       prev.words + chunk.words <= MAX_WORDS_PER_CHUNK + 40
     ) {
       prev.endVerse = chunk.endVerse
@@ -267,11 +292,11 @@ function chunkChapter(bookMeta, chapterObj) {
     }
   }
 
+  // Omit book name prefix so common English words ("Job", "Numbers", "Judges", "Acts")
+  // do not bias semantic embeddings; keep topical section headings when present.
   return merged.map((chunk) => ({
     ...chunk,
-    embedText: chunk.heading
-      ? `${chunk.bookName} — ${chunk.heading}: ${chunk.bodyText}`
-      : `${chunk.bookName}: ${chunk.bodyText}`,
+    embedText: chunk.heading ? `${chunk.heading}: ${chunk.bodyText}` : chunk.bodyText,
   }))
 }
 
@@ -290,7 +315,7 @@ async function createExtractor() {
   }
 }
 
-async function runSanityBenchmark(extractor, chunks, quantizedVectors) {
+async function runSanityBenchmark(extractor, chunks, quantizedVectors, scalesTable) {
   console.log('\nRunning Orama retrieval sanity benchmark…')
   const db = create({
     schema: {
@@ -305,9 +330,10 @@ async function runSanityBenchmark(extractor, chunks, quantizedVectors) {
 
   const docs = chunks.map((chunk, idx) => {
     const offset = idx * DIMENSIONS
+    const scale = scalesTable[idx]
     const vec = new Array(DIMENSIONS)
     for (let d = 0; d < DIMENSIONS; d++) {
-      vec[d] = quantizedVectors[offset + d] / 127
+      vec[d] = quantizedVectors[offset + d] * scale
     }
     const ref =
       chunk.startVerse === chunk.endVerse
@@ -382,6 +408,7 @@ async function main() {
   const extractor = await createExtractor()
 
   const vectors = new Int8Array(chunks.length * DIMENSIONS)
+  const scalesTable = new Float32Array(chunks.length)
   const metaTable = new Uint16Array(chunks.length * 4)
 
   const embedStart = Date.now()
@@ -398,9 +425,20 @@ async function main() {
       const chunkIdx = i + b
       const srcOffset = b * DIMENSIONS
       const dstOffset = chunkIdx * DIMENSIONS
+
+      // Per-vector max-abs scaling uses the full [-127, 127] int8 dynamic range
+      let maxAbs = 0
+      for (let d = 0; d < DIMENSIONS; d++) {
+        const a = Math.abs(rawData[srcOffset + d])
+        if (a > maxAbs) maxAbs = a
+      }
+      const scale = maxAbs > 0 ? maxAbs / 127 : 1 / 127
+      const invScale = maxAbs > 0 ? 127 / maxAbs : 127
+      scalesTable[chunkIdx] = scale
+
       for (let d = 0; d < DIMENSIONS; d++) {
         const val = rawData[srcOffset + d]
-        vectors[dstOffset + d] = Math.max(-127, Math.min(127, Math.round(val * 127)))
+        vectors[dstOffset + d] = Math.max(-127, Math.min(127, Math.round(val * invScale)))
       }
 
       const chunk = batch[b]
@@ -421,13 +459,16 @@ async function main() {
 
   await fs.mkdir(OUTPUT_DIR, { recursive: true })
   const vectorsFile = `bsb-v${VERSION}.vec.bin`
+  const scalesFile = `bsb-v${VERSION}.scales.bin`
   const metaFile = `bsb-v${VERSION}.meta.bin`
   const manifestFile = `bsb-v${VERSION}.manifest.json`
 
   const vecBuffer = Buffer.from(vectors.buffer, vectors.byteOffset, vectors.byteLength)
+  const scalesBuffer = Buffer.from(scalesTable.buffer, scalesTable.byteOffset, scalesTable.byteLength)
   const metaBuffer = Buffer.from(metaTable.buffer, metaTable.byteOffset, metaTable.byteLength)
 
   await fs.writeFile(path.join(OUTPUT_DIR, vectorsFile), vecBuffer)
+  await fs.writeFile(path.join(OUTPUT_DIR, scalesFile), scalesBuffer)
   await fs.writeFile(path.join(OUTPUT_DIR, metaFile), metaBuffer)
 
   const manifest = {
@@ -440,8 +481,10 @@ async function main() {
     dimensions: DIMENSIONS,
     chunkCount: chunks.length,
     vectorsFile,
+    scalesFile,
     metaFile,
     vectorsByteLength: vecBuffer.byteLength,
+    scalesByteLength: scalesBuffer.byteLength,
     metaByteLength: metaBuffer.byteLength,
     generatedAt: new Date().toISOString(),
   }
@@ -453,10 +496,10 @@ async function main() {
   )
 
   console.log(
-    `\nWrote ${vectorsFile} (${(vecBuffer.byteLength / 1024 / 1024).toFixed(2)} MB) and ${metaFile} (${(metaBuffer.byteLength / 1024).toFixed(1)} KB) to public/semantic/`,
+    `\nWrote ${vectorsFile} (${(vecBuffer.byteLength / 1024 / 1024).toFixed(2)} MB), ${scalesFile} (${(scalesBuffer.byteLength / 1024).toFixed(1)} KB), and ${metaFile} (${(metaBuffer.byteLength / 1024).toFixed(1)} KB) to public/semantic/`,
   )
 
-  await runSanityBenchmark(extractor, chunks, vectors)
+  await runSanityBenchmark(extractor, chunks, vectors, scalesTable)
 
   const totalSec = ((Date.now() - startTime) / 1000).toFixed(1)
   console.log(`\nDone in ${totalSec}s.`)
