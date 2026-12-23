@@ -107,6 +107,7 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
+        globIgnores: ['semantic/**', '**/semanticSearchWorker*.js', '**/ort-wasm*'],
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
@@ -117,6 +118,20 @@ export default defineConfig({
               expiration: {
                 maxEntries: 400,
                 maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            urlPattern: /\/assets\/(?:semanticSearchWorker-[^/]+\.js|ort-wasm[^/]+)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'semantic-worker-cache',
+              expiration: {
+                maxEntries: 8,
+                maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
               },
               cacheableResponse: {
                 statuses: [200],

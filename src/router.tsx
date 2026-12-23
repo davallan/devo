@@ -159,6 +159,7 @@ const validateBibleIndexSearch = (
   fromSearch?: string
   fromSearchTestament?: 'OT' | 'NT'
   fromSearchBook?: string
+  fromSearchMode?: 'keyword' | 'semantic'
   notes?: boolean
 } => {
   const base = validateBiblePositionSearch(search)
@@ -186,6 +187,10 @@ const validateBibleIndexSearch = (
     fromSearch && typeof search.fromSearchBook === 'string' && search.fromSearchBook.trim()
       ? search.fromSearchBook.trim().toUpperCase()
       : undefined
+  const fromSearchMode =
+    fromSearch && (search.fromSearchMode === 'keyword' || search.fromSearchMode === 'semantic')
+      ? search.fromSearchMode
+      : undefined
   return {
     ...base,
     verse,
@@ -196,6 +201,7 @@ const validateBibleIndexSearch = (
     fromSearch,
     fromSearchTestament,
     fromSearchBook,
+    fromSearchMode,
   }
 }
 
@@ -241,13 +247,20 @@ const bibleSearchRoute = createRoute({
   path: 'search',
   validateSearch: (
     search: Record<string, unknown>,
-  ): { q?: string; testament?: 'OT' | 'NT'; book?: string } => ({
+  ): {
+    q?: string
+    testament?: 'OT' | 'NT'
+    book?: string
+    mode?: 'keyword' | 'semantic'
+  } => ({
     q: typeof search.q === 'string' && search.q.trim() ? search.q : undefined,
     testament: search.testament === 'OT' || search.testament === 'NT' ? search.testament : undefined,
     book:
       typeof search.book === 'string' && search.book.trim()
         ? search.book.trim().toUpperCase()
         : undefined,
+    mode:
+      search.mode === 'semantic' || search.mode === 'keyword' ? search.mode : undefined,
   }),
   component: BibleSearchPage,
 })
