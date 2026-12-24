@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Feather, History, Search } from 'lucide-react'
+import { ArrowRight, Feather, Highlighter, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -166,13 +166,19 @@ export function BibleBrowsePage() {
             {!isPublicMode && (
               <>
                 <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-                  <Link to="/bible/notes">
+                  <Link to="/bible/highlights" aria-label="Highlights">
+                    <Highlighter className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Highlights</span>
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                  <Link to="/bible/notes" aria-label="Margin notes">
                     <Feather className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Notes</span>
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-                  <Link to="/bible/history">
+                  <Link to="/bible/history" aria-label="Reading history">
                     <History className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">History</span>
                   </Link>

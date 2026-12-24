@@ -8,7 +8,11 @@ import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/s
 import type { ReadingSettings } from '@/contexts/preferences-context'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
-import type { SpurgeonDayDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
+import {
+  splitDevotionalSentences,
+  type SpurgeonDayDevotional,
+} from '@/features/bible/hooks/useSpurgeonDevotional'
+import { makeDevoHighlightKey } from '@/features/bible/lib/highlights'
 import { cn } from '@/lib/utils'
 
 export type DevotionalTime = 'am' | 'pm'
@@ -22,6 +26,7 @@ interface DevotionalCardProps {
   readingSettings: ReadingSettings
   timeOfDay?: DevotionalTime
   onTimeOfDayChange?: (next: DevotionalTime) => void
+  highlightedDevoKeys?: ReadonlySet<string>
   passageContainerRef?: React.RefObject<HTMLDivElement | null>
   onMouseMove?: React.MouseEventHandler<HTMLDivElement>
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
@@ -35,14 +40,6 @@ const TIME_OPTIONS: ReadonlyArray<SegmentedControlOption<DevotionalTime>> = [
   { value: 'pm', label: 'Evening', icon: Moon },
 ]
 
-function splitIntoSentences(text: string): string[] {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-    const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' })
-    return Array.from(segmenter.segment(text), (s) => s.segment).filter(Boolean)
-  }
-  return text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text]
-}
-
 export function DevotionalCard({
   dateKey,
   devotional,
@@ -52,6 +49,7 @@ export function DevotionalCard({
   readingSettings,
   timeOfDay: controlledTimeOfDay,
   onTimeOfDayChange,
+  highlightedDevoKeys,
   passageContainerRef,
   onMouseMove,
   onMouseLeave,
@@ -74,7 +72,7 @@ export function DevotionalCard({
     if (!reading) return []
     let nextIndex = 1
     return reading.paragraphs.map((paragraph) =>
-      splitIntoSentences(paragraph).map((sentence) => ({
+      splitDevotionalSentences(paragraph).map((sentence) => ({
         index: nextIndex++,
         text: sentence,
       })),
@@ -128,7 +126,15 @@ export function DevotionalCard({
               )}
             >
               <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground">
-                <span data-devo-sentence={0} data-devo-ref={devoRef}>
+                <span
+                  data-devo-sentence={0}
+                  data-devo-ref={devoRef}
+                  data-highlight={
+                    highlightedDevoKeys?.has(makeDevoHighlightKey(dateKey, timeOfDay, 0))
+                      ? 'default'
+                      : undefined
+                  }
+                >
                   {reading.keyverse}
                 </span>
               </blockquote>
@@ -140,6 +146,13 @@ export function DevotionalCard({
                       key={sentence.index}
                       data-devo-sentence={sentence.index}
                       data-devo-ref={devoRef}
+                      data-highlight={
+                        highlightedDevoKeys?.has(
+                          makeDevoHighlightKey(dateKey, timeOfDay, sentence.index),
+                        )
+                          ? 'default'
+                          : undefined
+                      }
                     >
                       {sentence.text}
                     </span>

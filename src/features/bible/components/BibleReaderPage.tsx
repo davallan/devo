@@ -15,18 +15,25 @@ import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
-import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
+import { VerseContextMenu, type VerseHighlightControl } from '@/features/bible/components/VerseContextMenu'
 import { getCustomPlanStatus, getDailyReading } from '@/features/bible/data/readingPlan'
 import {
   bsbPassageQueryKey,
   rebuildDayReadingsCache,
   usePassageQuery,
 } from '@/features/bible/hooks/useDayReadings'
+import { useHighlights } from '@/features/bible/hooks/useHighlights'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useHighlightedFootnote } from '@/features/bible/hooks/useHighlightedFootnote'
 import { useSpurgeonDevotional } from '@/features/bible/hooks/useSpurgeonDevotional'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import {
+  makeBibleHighlightKey,
+  makeDevoHighlightKey,
+  resolveBibleSelectionHighlightState,
+  resolveDevoSelectionHighlightState,
+} from '@/features/bible/lib/highlights'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
@@ -154,9 +161,32 @@ export function BibleReaderPage() {
     readingSettings.customReadingPlan,
   ])
 
-  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(() =>
-    new Date().getHours() >= 12 ? 'pm' : 'am',
+  const {
+    categories: highlightCategories,
+    bibleHighlights,
+    bibleHighlightColorMap,
+    devoHighlightSet,
+    setBibleHighlights,
+    removeBibleHighlights,
+    setDevoHighlights,
+    removeDevoHighlights,
+    createCategory,
+  } = useHighlights()
+  const validCategoryIds = useMemo(
+    () => new Set(highlightCategories.map((c) => c.id)),
+    [highlightCategories],
   )
+
+  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(
+    () => search.devoTime ?? (new Date().getHours() >= 12 ? 'pm' : 'am'),
+  )
+  const [prevSearchDevoTime, setPrevSearchDevoTime] = useState(search.devoTime)
+  if (prevSearchDevoTime !== search.devoTime) {
+    setPrevSearchDevoTime(search.devoTime)
+    if (search.devoTime) {
+      setDevotionalTime(search.devoTime)
+    }
+  }
 
   const {
     passageContainerRef,
@@ -200,6 +230,58 @@ export function BibleReaderPage() {
     selectedVerse,
     selectVerseRange,
   })
+
+  const highlightControl: VerseHighlightControl | null = useMemo(() => {
+    if (isPublicMode || !selectedVerse) return null
+
+    if (selectedVerse.book === 'devo') {
+      const devoKeys = selectedVerse.items.map((item) =>
+        makeDevoHighlightKey(dateKey, devotionalTime, item.verse),
+      )
+      return {
+        allowCategories: false,
+        categories: [],
+        activeState: resolveDevoSelectionHighlightState(devoKeys, devoHighlightSet),
+        onHighlight: () => setDevoHighlights(devoKeys),
+        onRemoveHighlight: () => removeDevoHighlights(devoKeys),
+      }
+    }
+
+    const bibleKeys = selectedVerse.items
+      .filter((item) => item.bookId)
+      .map((item) => makeBibleHighlightKey(item.bookId, item.chapter, item.verse))
+    if (bibleKeys.length === 0) return null
+
+    return {
+      allowCategories: true,
+      categories: highlightCategories,
+      activeState: resolveBibleSelectionHighlightState(
+        bibleKeys,
+        bibleHighlights,
+        validCategoryIds,
+      ),
+      onHighlight: (categoryId) => setBibleHighlights(bibleKeys, categoryId),
+      onRemoveHighlight: () => removeBibleHighlights(bibleKeys),
+      onCreateCategory: async (name, color) => {
+        const created = await createCategory(name, color)
+        await setBibleHighlights(bibleKeys, created.id)
+      },
+    }
+  }, [
+    isPublicMode,
+    selectedVerse,
+    dateKey,
+    devotionalTime,
+    devoHighlightSet,
+    setDevoHighlights,
+    removeDevoHighlights,
+    highlightCategories,
+    bibleHighlights,
+    validCategoryIds,
+    setBibleHighlights,
+    removeBibleHighlights,
+    createCategory,
+  ])
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
@@ -357,6 +439,7 @@ export function BibleReaderPage() {
           readingSettings={readingSettings}
           timeOfDay={devotionalTime}
           onTimeOfDayChange={setDevotionalTime}
+          highlightedDevoKeys={isPublicMode ? undefined : devoHighlightSet}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}
@@ -378,6 +461,7 @@ export function BibleReaderPage() {
           errorCode={errorCode}
           readingSettings={readingSettings}
           selectable={!isPublicMode}
+          highlightedVerses={isPublicMode ? undefined : bibleHighlightColorMap}
           onFootnoteClick={highlightFootnote}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
@@ -420,6 +504,7 @@ export function BibleReaderPage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         hasFloatingNav={!isPublicMode}
+        highlightControl={highlightControl}
         onCopy={() => void copySelectedVerse()}
         onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}

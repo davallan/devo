@@ -1,6 +1,14 @@
+export interface ExtractedVerseItem {
+  bookId: string
+  book: string
+  chapter: number
+  verse: number
+}
+
 export interface ExtractedVerseGroup {
   reference: string
   text: string
+  bookId: string
   book: string
   chapter: number
   verse: number
@@ -10,9 +18,11 @@ export interface ExtractedVerse {
   reference: string
   text: string
   groups: ExtractedVerseGroup[]
+  items: ExtractedVerseItem[]
   keys: string[]
   nodes: Text[]
   elements: HTMLElement[]
+  bookId: string
   book: string
   chapter: number
   verse: number
@@ -41,6 +51,7 @@ function getTargetNodeFromPoint(clientX: number, clientY: number, fallback: Node
 }
 
 interface ParsedVerseSegment {
+  bookId: string
   book: string
   chapter: number
   verse: number
@@ -87,6 +98,7 @@ function collectVerseSegments(
   const verseEls = container.querySelectorAll<HTMLElement>(SEGMENT_SELECTOR)
 
   for (const el of verseEls) {
+    let bookId: string
     let book: string
     let chapter: number
     let verse: number
@@ -95,6 +107,7 @@ function collectVerseSegments(
     if (el.dataset.devoSentence !== undefined) {
       const sentenceIdx = Number.parseInt(el.dataset.devoSentence, 10)
       if (!Number.isFinite(sentenceIdx)) continue
+      bookId = 'DEVO'
       book = 'devo'
       chapter = 1
       verse = sentenceIdx
@@ -104,6 +117,7 @@ function collectVerseSegments(
       chapter = Number.parseInt(el.dataset.chapter ?? '', 10)
       verse = Number.parseInt(el.dataset.verse ?? '', 10)
       if (!parsedBook || !Number.isFinite(chapter) || !Number.isFinite(verse)) continue
+      bookId = el.dataset.bookId ?? ''
       book = parsedBook
     }
 
@@ -111,6 +125,7 @@ function collectVerseSegments(
     let segment = byKey.get(key)
     if (!segment) {
       segment = {
+        bookId,
         book,
         chapter,
         verse,
@@ -259,6 +274,15 @@ export function extractVerseAtPoint(
       {
         reference,
         text: cleanText,
+        bookId: hit.bookId,
+        book: hit.book,
+        chapter: hit.chapter,
+        verse: hit.verse,
+      },
+    ],
+    items: [
+      {
+        bookId: hit.bookId,
         book: hit.book,
         chapter: hit.chapter,
         verse: hit.verse,
@@ -267,6 +291,7 @@ export function extractVerseAtPoint(
     keys: [key],
     nodes: hit.nodes,
     elements: hit.elements,
+    bookId: hit.bookId,
     book: hit.book,
     chapter: hit.chapter,
     verse: hit.verse,
@@ -312,6 +337,7 @@ export function extractSelectedSegments(
   }
 
   const groups: ExtractedVerseGroup[] = []
+  const items: ExtractedVerseItem[] = []
   const referencePairs: Array<{ first: ParsedVerseSegment; last: ParsedVerseSegment }> = []
   const allNodes: Text[] = []
   const allElements: HTMLElement[] = []
@@ -329,12 +355,19 @@ export function extractSelectedSegments(
     groups.push({
       reference: formatVerseRangeReference(first, last),
       text: groupText,
+      bookId: first.bookId,
       book: first.book,
       chapter: first.chapter,
       verse: first.verse,
     })
     referencePairs.push({ first, last })
     for (const seg of run.slice) {
+      items.push({
+        bookId: seg.bookId,
+        book: seg.book,
+        chapter: seg.chapter,
+        verse: seg.verse,
+      })
       allNodes.push(...seg.nodes)
       allElements.push(...seg.elements)
       allKeys.push(getSegmentKey(seg))
@@ -353,9 +386,11 @@ export function extractSelectedSegments(
     reference,
     text: groups.map((g) => g.text).join('\n\n'),
     groups,
+    items,
     keys: allKeys,
     nodes: allNodes,
     elements: allElements,
+    bookId: firstGroup.bookId,
     book: firstGroup.book,
     chapter: firstGroup.chapter,
     verse: firstGroup.verse,
@@ -400,14 +435,22 @@ export function extractVerseRange(
       {
         reference: firstRef,
         text: cleanText,
+        bookId: first.bookId,
         book: first.book,
         chapter: first.chapter,
         verse: first.verse,
       },
     ],
+    items: slice.map((s) => ({
+      bookId: s.bookId,
+      book: s.book,
+      chapter: s.chapter,
+      verse: s.verse,
+    })),
     keys: slice.map(getSegmentKey),
     nodes: slice.flatMap((s) => s.nodes),
     elements: slice.flatMap((s) => s.elements),
+    bookId: first.bookId,
     book: first.book,
     chapter: first.chapter,
     verse: first.verse,

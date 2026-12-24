@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -20,7 +20,7 @@ import {
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
-import { VerseContextMenu } from '@/features/bible/components/VerseContextMenu'
+import { VerseContextMenu, type VerseHighlightControl } from '@/features/bible/components/VerseContextMenu'
 import {
   BIBLE_BOOKS,
   type BibleBook,
@@ -34,10 +34,15 @@ import {
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
+import { useHighlights } from '@/features/bible/hooks/useHighlights'
 import { useHighlightedFootnote } from '@/features/bible/hooks/useHighlightedFootnote'
 import { useMarginNotes } from '@/features/bible/hooks/useMarginNotes'
 import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import {
+  makeBibleHighlightKey,
+  resolveBibleSelectionHighlightState,
+} from '@/features/bible/lib/highlights'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { hapticTap } from '@/lib/haptics'
@@ -97,6 +102,19 @@ export function FullBiblePage() {
     syncError: marginNoteSyncError,
     saveMarginNote,
   } = useMarginNotes(marginPassageKey)
+
+  const {
+    categories: highlightCategories,
+    bibleHighlights,
+    bibleHighlightColorMap,
+    setBibleHighlights,
+    removeBibleHighlights,
+    createCategory,
+  } = useHighlights()
+  const validCategoryIds = useMemo(
+    () => new Set(highlightCategories.map((c) => c.id)),
+    [highlightCategories],
+  )
 
   const isMobile = useIsMobileDrawer()
   const marginEditorHandleRef = useRef<MarginNotesEditorHandle | null>(null)
@@ -388,6 +406,39 @@ export function FullBiblePage() {
     selectVerseRange,
   })
 
+  const highlightControl: VerseHighlightControl | null = useMemo(() => {
+    if (isPublicMode || !selectedVerse) return null
+    const bibleKeys = selectedVerse.items
+      .filter((item) => item.bookId)
+      .map((item) => makeBibleHighlightKey(item.bookId, item.chapter, item.verse))
+    if (bibleKeys.length === 0) return null
+
+    return {
+      allowCategories: true,
+      categories: highlightCategories,
+      activeState: resolveBibleSelectionHighlightState(
+        bibleKeys,
+        bibleHighlights,
+        validCategoryIds,
+      ),
+      onHighlight: (categoryId) => setBibleHighlights(bibleKeys, categoryId),
+      onRemoveHighlight: () => removeBibleHighlights(bibleKeys),
+      onCreateCategory: async (name, color) => {
+        const created = await createCategory(name, color)
+        await setBibleHighlights(bibleKeys, created.id)
+      },
+    }
+  }, [
+    isPublicMode,
+    selectedVerse,
+    highlightCategories,
+    bibleHighlights,
+    validCategoryIds,
+    setBibleHighlights,
+    removeBibleHighlights,
+    createCategory,
+  ])
+
   const referencedVerseStart =
     search.verse !== undefined &&
     (!searchBook || searchBook.bookId === book.bookId) &&
@@ -617,6 +668,7 @@ export function FullBiblePage() {
             errorCode={errorCode}
             readingSettings={readingSettings}
             selectable={!isPublicMode}
+            highlightedVerses={isPublicMode ? undefined : bibleHighlightColorMap}
             onFootnoteClick={highlightFootnote}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
@@ -769,6 +821,7 @@ export function FullBiblePage() {
         hasFloatingNav={false}
         desktopMarginNotesOpen={desktopNotesOpen}
         returnTarget={contextReturnTarget}
+        highlightControl={highlightControl}
         onCopy={() => void copySelectedVerse()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}

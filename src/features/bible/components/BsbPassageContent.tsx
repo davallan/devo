@@ -7,9 +7,11 @@ import type {
 } from 'free-use-bible-api'
 import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { getFootnoteMarkerMap } from '@/features/bible/lib/footnoteRefs'
+import { makeBibleHighlightKey, type ResolvedHighlightColor } from '@/features/bible/lib/highlights'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
+  highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>
   onFootnoteClick?: (noteId: number) => void
 }
 
@@ -253,18 +255,24 @@ function renderVerseSlices(
   slices: VerseSlice[],
   ch: BsbChapterData,
   footnoteMarkers: Map<number, string>,
+  highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>,
   onFootnoteClick?: (noteId: number) => void,
 ) {
-  return slices.map((slice, idx) => (
-    <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
-      {idx > 0 && ' '}
-      <span
-        className="bible-verse"
-        data-book={ch.bookName}
-        data-book-id={ch.bookId}
-        data-chapter={ch.chapterNumber}
-        data-verse={slice.verseNumber}
-      >
+  return slices.map((slice, idx) => {
+    const highlightColor = highlightedVerses?.get(
+      makeBibleHighlightKey(ch.bookId, ch.chapterNumber, slice.verseNumber),
+    )
+    return (
+      <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
+        {idx > 0 && ' '}
+        <span
+          className="bible-verse"
+          data-book={ch.bookName}
+          data-book-id={ch.bookId}
+          data-chapter={ch.chapterNumber}
+          data-verse={slice.verseNumber}
+          data-highlight={highlightColor}
+        >
         {slice.isFirstSliceOfVerse &&
           (slice.verseNumber === 1 ? (
             <span className="chapter-num">{ch.chapterNumber}</span>
@@ -300,12 +308,14 @@ function renderVerseSlices(
         })}
       </span>
     </Fragment>
-  ))
+    )
+  })
 }
 
 /** Renders structured BSB chapters with prose, poetry, headings, red-letter text, and verse spans. */
 export const BsbPassageContent = memo(function BsbPassageContent({
   passage,
+  highlightedVerses,
   onFootnoteClick,
 }: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
@@ -347,13 +357,25 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                 case 'prose':
                   return (
                     <p key={key}>
-                      {renderVerseSlices(block.verses, ch, footnoteMarkers, onFootnoteClick)}
+                      {renderVerseSlices(
+                        block.verses,
+                        ch,
+                        footnoteMarkers,
+                        highlightedVerses,
+                        onFootnoteClick,
+                      )}
                     </p>
                   )
                 case 'poem':
                   return (
                     <p key={key} className="bible-poem" data-poem-level={block.level}>
-                      {renderVerseSlices(block.verses, ch, footnoteMarkers, onFootnoteClick)}
+                      {renderVerseSlices(
+                        block.verses,
+                        ch,
+                        footnoteMarkers,
+                        highlightedVerses,
+                        onFootnoteClick,
+                      )}
                     </p>
                   )
               }
