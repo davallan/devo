@@ -1,6 +1,19 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Bookmark,
+  Check,
+  Copy,
+  Eraser,
+  Feather,
+  HeartHandshake,
+  Highlighter,
+  Loader2,
+  NotebookPen,
+  Plus,
+  X,
+} from 'lucide-react'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -8,12 +21,41 @@ import {
   BottomDrawerTitle,
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
+import { HighlightCategoryDialog } from '@/features/bible/components/HighlightCategoryDialog'
 import { VerseFootnotesList } from '@/features/bible/components/VerseFootnotesList'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { collectSelectedVerseFootnotes } from '@/features/bible/lib/footnoteRefs'
+import {
+  getHighlightSwatchClass,
+  type HighlightCategory,
+  type HighlightColorKey,
+} from '@/features/bible/lib/highlights'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+
+export type SelectedHighlightState =
+  | { kind: 'none' }
+  | { kind: 'mixed' }
+  | { kind: 'default' }
+  | { kind: 'category'; categoryId: string }
+
+export interface VerseHighlightControl {
+  allowCategories: boolean
+  categories: readonly HighlightCategory[]
+  activeState: SelectedHighlightState
+  onHighlight: (categoryId: string | null) => Promise<void> | void
+  onRemoveHighlight: () => Promise<void> | void
+  onCreateCategory?: (name: string, color: HighlightColorKey) => Promise<void>
+}
+
+export interface VerseBookmarkControl {
+  bookmarked: boolean
+  /** Exact verse reference that will be bookmarked (always the first verse of a range). */
+  reference: string
+  onToggle: () => Promise<void> | void
+}
 
 export interface VerseContextReturnTarget {
   label: string
@@ -33,6 +75,9 @@ interface VerseContextMenuProps {
   hasFloatingNav?: boolean
   desktopMarginNotesOpen?: boolean
   returnTarget?: VerseContextReturnTarget | null
+  highlightControl?: VerseHighlightControl | null
+  bookmarkControl?: VerseBookmarkControl | null
+  onCopy?: () => void
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
   onCreatePrayer?: () => void
@@ -50,12 +95,16 @@ export function VerseContextMenu({
   hasFloatingNav = true,
   desktopMarginNotesOpen = false,
   returnTarget = null,
+  highlightControl = null,
+  bookmarkControl = null,
+  onCopy,
   onAddToReflection,
   onAddToMarginNote,
   onCreatePrayer,
   onClearSelection,
 }: VerseContextMenuProps) {
   const isMobile = useIsMobile()
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const bottomOffsetClass = hasFloatingNav
     ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
     : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
@@ -83,6 +132,152 @@ export function VerseContextMenu({
       : selectedVerse?.book === 'devo'
         ? 'Tap sentences to select or deselect'
         : 'Tap verses to select or deselect'
+
+  const highlightBar = highlightControl ? (
+    highlightControl.allowCategories ? (
+      <div
+        role="group"
+        aria-label="Highlight selection"
+        className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <button
+          type="button"
+          disabled={savingQuote}
+          aria-pressed={highlightControl.activeState.kind === 'default'}
+          onClick={() => {
+            hapticTap()
+            if (highlightControl.activeState.kind === 'default') {
+              void highlightControl.onRemoveHighlight()
+            } else {
+              void highlightControl.onHighlight(null)
+            }
+          }}
+          className={cn(
+            'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+            highlightControl.activeState.kind === 'default'
+              ? 'border-primary bg-primary/15 font-medium text-foreground'
+              : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass('default'))}
+          />
+          <span>{highlightControl.categories.length > 0 ? 'Default' : 'Highlight'}</span>
+        </button>
+
+        {highlightControl.categories.map((cat) => {
+          const isActive =
+            highlightControl.activeState.kind === 'category' &&
+            highlightControl.activeState.categoryId === cat.id
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              disabled={savingQuote}
+              aria-pressed={isActive}
+              onClick={() => {
+                hapticTap()
+                if (isActive) {
+                  void highlightControl.onRemoveHighlight()
+                } else {
+                  void highlightControl.onHighlight(cat.id)
+                }
+              }}
+              className={cn(
+                'inline-flex h-7 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+                isActive
+                  ? 'border-primary bg-primary/15 font-medium text-foreground'
+                  : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass(cat.color))}
+              />
+              <span className="truncate">{cat.name}</span>
+            </button>
+          )
+        })}
+
+        {highlightControl.activeState.kind !== 'none' && (
+          <button
+            type="button"
+            disabled={savingQuote}
+            onClick={() => {
+              hapticTap()
+              void highlightControl.onRemoveHighlight()
+            }}
+            aria-label="Remove highlight"
+            title="Remove highlight"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Eraser className="h-3 w-3" aria-hidden="true" />
+            <span>Clear</span>
+          </button>
+        )}
+
+        {highlightControl.onCreateCategory && (
+          <button
+            type="button"
+            disabled={savingQuote}
+            onClick={() => {
+              hapticTap()
+              setCategoryDialogOpen(true)
+            }}
+            aria-label="New highlight category"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>Category</span>
+          </button>
+        )}
+      </div>
+    ) : (
+      <div role="group" aria-label="Highlight selection" className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={savingQuote}
+          aria-pressed={highlightControl.activeState.kind === 'default'}
+          onClick={() => {
+            hapticTap()
+            if (highlightControl.activeState.kind === 'default') {
+              void highlightControl.onRemoveHighlight()
+            } else {
+              void highlightControl.onHighlight(null)
+            }
+          }}
+          className={cn(
+            'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+            highlightControl.activeState.kind === 'default'
+              ? 'border-primary bg-primary/15 font-medium text-foreground'
+              : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+          )}
+        >
+          <Highlighter className="h-3 w-3 text-primary" aria-hidden="true" />
+          <span>
+            {highlightControl.activeState.kind === 'default' ? 'Highlighted' : 'Highlight'}
+          </span>
+        </button>
+
+        {highlightControl.activeState.kind === 'mixed' && (
+          <button
+            type="button"
+            disabled={savingQuote}
+            onClick={() => {
+              hapticTap()
+              void highlightControl.onRemoveHighlight()
+            }}
+            aria-label="Remove highlight"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Eraser className="h-3 w-3" aria-hidden="true" />
+            <span>Clear</span>
+          </button>
+        )}
+      </div>
+    )
+  ) : null
 
   const actionButtons =
     actionCount > 0 ? (
@@ -182,19 +377,75 @@ export function VerseContextMenu({
               }}
             >
               <div className="flex min-h-0 flex-1 flex-col gap-3">
-                <div className="shrink-0">
-                  <BottomDrawerTitle className="truncate">
-                    {selectedVerse.reference}
-                  </BottomDrawerTitle>
-                  {errorMessage ? (
-                    <p role="alert" className="mt-0.5 text-xs text-destructive">
-                      {errorMessage}
-                    </p>
-                  ) : hintText ? (
-                    <BottomDrawerDescription className="mt-0.5">
-                      {hintText}
-                    </BottomDrawerDescription>
-                  ) : null}
+                <div className="flex shrink-0 items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <BottomDrawerTitle className="truncate">
+                      {selectedVerse.reference}
+                    </BottomDrawerTitle>
+                    {errorMessage ? (
+                      <p role="alert" className="mt-0.5 text-xs text-destructive">
+                        {errorMessage}
+                      </p>
+                    ) : hintText ? (
+                      <BottomDrawerDescription className="mt-0.5">
+                        {hintText}
+                      </BottomDrawerDescription>
+                    ) : null}
+                  </div>
+                  {(bookmarkControl || onCopy) && (
+                    <div className="-mr-1 -mt-0.5 flex shrink-0 items-center gap-0.5">
+                      {bookmarkControl && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={savingQuote}
+                          aria-pressed={bookmarkControl.bookmarked}
+                          aria-label={
+                            bookmarkControl.bookmarked
+                              ? `Remove bookmark for ${bookmarkControl.reference}`
+                              : `Bookmark ${bookmarkControl.reference}`
+                          }
+                          title={
+                            bookmarkControl.bookmarked
+                              ? `Remove bookmark (${bookmarkControl.reference})`
+                              : `Bookmark ${bookmarkControl.reference}`
+                          }
+                          onClick={() => {
+                            hapticTap()
+                            void bookmarkControl.onToggle()
+                          }}
+                          className={cn(
+                            'h-8 w-8 shrink-0',
+                            bookmarkControl.bookmarked
+                              ? 'text-primary hover:text-primary'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          <Bookmark
+                            className={cn(
+                              'h-4 w-4',
+                              bookmarkControl.bookmarked && 'fill-current',
+                            )}
+                          />
+                        </Button>
+                      )}
+                      {onCopy && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={savingQuote}
+                          onClick={onCopy}
+                          aria-label={`Copy ${selectedVerse.reference}`}
+                          title="Copy quote"
+                          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <VerseFootnotesList
@@ -203,8 +454,9 @@ export function VerseContextMenu({
                   enableReferrerReturn={enableFootnoteReferrerReturn}
                 />
 
-                {(actionButtons || returnButton) && (
+                {(highlightBar || actionButtons || returnButton) && (
                   <div className="shrink-0 space-y-2">
+                    {highlightBar}
                     {actionButtons}
                     {returnButton}
                   </div>
@@ -237,17 +489,69 @@ export function VerseContextMenu({
                   <p className="text-xs text-muted-foreground">{hintText}</p>
                 ) : null}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={savingQuote}
-                onClick={onClearSelection}
-                aria-label="Cancel selection"
-                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
-              >
-                <X className="h-4 w-4" />
-              </Button>
+              <div className="-mr-1 -mt-1 flex shrink-0 items-center gap-0.5">
+                {bookmarkControl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={savingQuote}
+                    aria-pressed={bookmarkControl.bookmarked}
+                    aria-label={
+                      bookmarkControl.bookmarked
+                        ? `Remove bookmark for ${bookmarkControl.reference}`
+                        : `Bookmark ${bookmarkControl.reference}`
+                    }
+                    title={
+                      bookmarkControl.bookmarked
+                        ? `Remove bookmark (${bookmarkControl.reference})`
+                        : `Bookmark ${bookmarkControl.reference}`
+                    }
+                    onClick={() => {
+                      hapticTap()
+                      void bookmarkControl.onToggle()
+                    }}
+                    className={cn(
+                      'h-7 w-7',
+                      bookmarkControl.bookmarked
+                        ? 'text-primary hover:text-primary'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Bookmark
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        bookmarkControl.bookmarked && 'fill-current',
+                      )}
+                    />
+                  </Button>
+                )}
+                {onCopy && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={savingQuote}
+                    onClick={onCopy}
+                    aria-label={`Copy ${selectedVerse.reference}`}
+                    title="Copy quote"
+                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={savingQuote}
+                  onClick={onClearSelection}
+                  aria-label="Cancel selection"
+                  className="h-7 w-7 text-muted-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
 
             <VerseFootnotesList
@@ -256,8 +560,9 @@ export function VerseContextMenu({
               enableReferrerReturn={enableFootnoteReferrerReturn}
             />
 
-            {(actionButtons || returnButton) && (
+            {(highlightBar || actionButtons || returnButton) && (
               <div className="shrink-0 space-y-2">
+                {highlightBar}
                 {actionButtons}
                 {returnButton}
               </div>
@@ -265,6 +570,14 @@ export function VerseContextMenu({
           </div>,
           document.body,
         )
+      )}
+
+      {highlightControl?.allowCategories && highlightControl.onCreateCategory && (
+        <HighlightCategoryDialog
+          open={categoryDialogOpen}
+          onOpenChange={setCategoryDialogOpen}
+          onSave={highlightControl.onCreateCategory}
+        />
       )}
 
       {addedFeedback &&
@@ -278,7 +591,7 @@ export function VerseContextMenu({
             )}
           >
             <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">Added {addedFeedback}</span>
+            <span className="truncate">{addedFeedback}</span>
           </div>,
           document.body,
         )}

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Feather, History, Search } from 'lucide-react'
+import { ArrowRight, Bookmark, Feather, Highlighter, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -156,32 +156,51 @@ export function BibleBrowsePage() {
         onBack={handleBack}
         backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
         actions={
-          <div className="flex items-center gap-1.5">
-            <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-              <Link to="/bible/search">
-                <Search className="h-3.5 w-3.5" />
-                <span>Search</span>
-              </Link>
-            </Button>
-            {!isPublicMode && (
-              <>
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-                  <Link to="/bible/notes">
-                    <Feather className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Notes</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-                  <Link to="/bible/history">
-                    <History className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">History</span>
-                  </Link>
-                </Button>
-              </>
-            )}
-          </div>
+          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+            <Link to="/bible/search">
+              <Search className="h-3.5 w-3.5" />
+              <span>Search</span>
+            </Link>
+          </Button>
         }
       />
+
+      {!isPublicMode && !trimmedQuery && (
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+          <Link
+            to="/bible/bookmarks"
+            onClick={() => hapticTap()}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+          >
+            <Bookmark className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">Bookmarks</span>
+          </Link>
+          <Link
+            to="/bible/highlights"
+            onClick={() => hapticTap()}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+          >
+            <Highlighter className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">Highlights</span>
+          </Link>
+          <Link
+            to="/bible/notes"
+            onClick={() => hapticTap()}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+          >
+            <Feather className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">Notes</span>
+          </Link>
+          <Link
+            to="/bible/history"
+            onClick={() => hapticTap()}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+          >
+            <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">History</span>
+          </Link>
+        </div>
+      )}
 
       <div className="space-y-3">
         <div className="relative">

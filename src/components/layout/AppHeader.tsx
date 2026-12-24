@@ -2,11 +2,13 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
+  Bookmark,
   BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
   HeartHandshake,
+  Highlighter,
   Menu,
   NotebookPen,
   Settings,
@@ -545,6 +547,38 @@ export function AppHeader() {
                     <span>Bible</span>
                   </Link>
                 )}
+
+                <Link
+                  to="/bible/bookmarks"
+                  role="menuitem"
+                  onClick={() => {
+                    hapticTap()
+                    setMenuOpen(false)
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
+                    pathname === '/bible/bookmarks' && 'bg-accent/70 font-medium text-primary',
+                  )}
+                >
+                  <Bookmark className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Bookmarks</span>
+                </Link>
+
+                <Link
+                  to="/bible/highlights"
+                  role="menuitem"
+                  onClick={() => {
+                    hapticTap()
+                    setMenuOpen(false)
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
+                    pathname === '/bible/highlights' && 'bg-accent/70 font-medium text-primary',
+                  )}
+                >
+                  <Highlighter className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Highlights</span>
+                </Link>
 
                 <Link
                   to="/settings"

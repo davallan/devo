@@ -27,6 +27,69 @@ function formatSelectionQuote(selectedVerse: ExtractedVerse): string {
     .join('\n\n')
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function formatSelectionHtmlQuote(selectedVerse: ExtractedVerse): string {
+  if (selectedVerse.book === 'devo') {
+    const paragraphs = selectedVerse.groups
+      .map((g) => `<p>${escapeHtml(g.text)}</p>`)
+      .join('')
+    return `<blockquote>${paragraphs}<p>— <strong>${escapeHtml(selectedVerse.reference)}</strong></p></blockquote>`
+  }
+  return selectedVerse.groups
+    .map(
+      (g) =>
+        `<blockquote><p>${escapeHtml(g.text)}<br />— <strong>${escapeHtml(g.reference)} (BSB)</strong></p></blockquote>`,
+    )
+    .join('')
+}
+
+async function copyFormattedQuoteToClipboard(plainMarkdown: string, html: string): Promise<void> {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/plain': new Blob([plainMarkdown], { type: 'text/plain' }),
+          'text/html': new Blob([html], { type: 'text/html' }),
+        }),
+      ])
+      return
+    } catch {
+      // Fall back to plain-text clipboard write when rich ClipboardItem is blocked or unsupported
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(plainMarkdown)
+    return
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = plainMarkdown
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const ok = document.execCommand('copy')
+  document.body.removeChild(textarea)
+  if (!ok) {
+    throw new Error('Copy command failed')
+  }
+}
+
 interface SelectionState {
   passageRef: string
   keys: string[]
@@ -188,7 +251,7 @@ export function useVerseSelection({
       const quote = formatSelectionQuote(selectedVerse)
       await handler(quote)
       hapticSuccess()
-      setAddedFeedback(`${selectedVerse.reference} ${destinationLabel}`)
+      setAddedFeedback(`Added ${selectedVerse.reference} ${destinationLabel}`)
       setSelectionState(null)
     } catch {
       setSaveError(errorFallback)
@@ -212,6 +275,22 @@ export function useVerseSelection({
       'to margin notes',
       'Could not save verse to margin notes. Please try again.',
     )
+
+  const copySelectedVerse = async () => {
+    if (!selectedVerse || savingQuote) return
+    setSaveError(null)
+    try {
+      const plain = formatSelectionQuote(selectedVerse)
+      const html = formatSelectionHtmlQuote(selectedVerse)
+      await copyFormattedQuoteToClipboard(plain, html)
+      hapticSuccess()
+      setAddedFeedback(`Copied ${selectedVerse.reference}`)
+      setSelectionState(null)
+      onSelectionDismissedRef.current?.()
+    } catch {
+      setSaveError('Could not copy selection. Please try again.')
+    }
+  }
 
   const createPrayerFromSelectedVerse = async () => {
     if (!selectedVerse || !onCreatePrayer || savingQuote) return
@@ -271,6 +350,7 @@ export function useVerseSelection({
     selectVerseRange,
     addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
+    copySelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection: () => {
       setSaveError(null)

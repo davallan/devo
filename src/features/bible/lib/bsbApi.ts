@@ -179,3 +179,48 @@ export async function fetchBsbPassage(
     chapters: mapped,
   }
 }
+
+function needsSpaceBetweenChunks(prev: string, next: string): boolean {
+  if (!prev || !next) return false
+  if (/\s$/.test(prev) || /^\s/.test(next)) return false
+  if (/[“‘([\u2014]$/.test(prev)) return false
+  if (/^[,.;:?!’”)\]\u2014]/.test(next)) return false
+  return true
+}
+
+/**
+ * Extracts clean plain text for a verse or contiguous verse range from a loaded BSB chapter.
+ */
+export function extractChapterVerseText(
+  chapterData: BsbChapterData,
+  fromVerse: number,
+  toVerse: number = fromVerse,
+): string {
+  const parts: string[] = []
+  for (const item of chapterData.chapter.content) {
+    if (item.type !== 'verse') continue
+    if (item.number < fromVerse || item.number > toVerse) continue
+
+    let verseText = ''
+    for (const rawSub of item.content) {
+      let chunk = ''
+      if (typeof rawSub === 'string') {
+        chunk = rawSub
+      } else if (typeof rawSub === 'object' && rawSub !== null && 'text' in rawSub) {
+        if ('descriptive' in rawSub && (rawSub as { descriptive?: boolean }).descriptive) continue
+        chunk = rawSub.text
+      }
+      if (!chunk) continue
+      if (needsSpaceBetweenChunks(verseText, chunk)) {
+        verseText += ' '
+      }
+      verseText += chunk
+    }
+
+    const cleaned = verseText.replace(/\s+/g, ' ').trim()
+    if (cleaned) {
+      parts.push(cleaned)
+    }
+  }
+  return parts.join(' ')
+}

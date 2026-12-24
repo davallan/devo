@@ -32,6 +32,14 @@ const BibleHistoryPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleHistoryPage'),
   'BibleHistoryPage',
 )
+const BibleHighlightsPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleHighlightsPage'),
+  'BibleHighlightsPage',
+)
+const BibleBookmarksPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleBookmarksPage'),
+  'BibleBookmarksPage',
+)
 const BibleMarginNotesPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleMarginNotesPage'),
   'BibleMarginNotesPage',
@@ -116,9 +124,12 @@ const indexRoute = createRoute({
 const readRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/read',
-  validateSearch: (search: Record<string, unknown>): { date?: string; passage?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { date?: string; passage?: string; devoTime?: 'am' | 'pm' } => ({
     date: isValidDateKey(search.date) ? search.date : undefined,
     passage: typeof search.passage === 'string' && search.passage ? search.passage : undefined,
+    devoTime: search.devoTime === 'am' || search.devoTime === 'pm' ? search.devoTime : undefined,
   }),
   component: BibleReaderPage,
 })
@@ -234,6 +245,18 @@ const bibleHistoryRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: 'history',
   component: BibleHistoryPage,
+})
+
+const bibleHighlightsRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'highlights',
+  component: BibleHighlightsPage,
+})
+
+const bibleBookmarksRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'bookmarks',
+  component: BibleBookmarksPage,
 })
 
 const bibleNotesRoute = createRoute({
@@ -422,6 +445,8 @@ const routeTree = rootRoute.addChildren([
     bibleIndexRoute,
     bibleBrowseRoute,
     bibleHistoryRoute,
+    bibleHighlightsRoute,
+    bibleBookmarksRoute,
     bibleNotesRoute,
     bibleSearchRoute,
   ]),
