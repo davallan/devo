@@ -7,6 +7,7 @@ import { PullToUpdate } from '@/components/shared/PullToUpdate'
 import { PwaInstallPrompt } from '@/components/shared/PwaInstallPrompt'
 import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { Toaster } from '@/contexts/ToastContext'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
 import { cn } from '@/lib/utils'
@@ -83,6 +84,7 @@ export function AppShell() {
       </main>
 
       {!hideFloatingNav && <PrimaryNavTabs variant="floating" />}
+      <Toaster hasFloatingNav={!hideFloatingNav} />
       <AmbientAudioOverlay />
     </div>
   )

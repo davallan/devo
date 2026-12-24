@@ -24,6 +24,23 @@ function findScrollableAncestor(target: EventTarget | null, boundary: HTMLElemen
   return null
 }
 
+function findHorizontalScrollableAncestor(
+  target: EventTarget | null,
+  boundary: HTMLElement,
+): HTMLElement | null {
+  let node = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  while (node && node !== boundary) {
+    if (node instanceof HTMLElement && node.scrollWidth > node.clientWidth + 1) {
+      const overflowX = window.getComputedStyle(node).overflowX
+      if (OVERFLOW_SCROLL_VALUES.has(overflowX)) {
+        return node
+      }
+    }
+    node = node.parentElement
+  }
+  return null
+}
+
 const BottomDrawerContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -43,9 +60,12 @@ const BottomDrawerContent = React.forwardRef<
 }, ref) => {
   const closeBtnRef = React.useRef<HTMLButtonElement | null>(null)
   const dragStartRef = React.useRef<{
+    x: number
     y: number
     time: number
     scrollable: HTMLElement | null
+    horizontalScrollable: HTMLElement | null
+    axisLocked: 'none' | 'vertical'
   } | null>(null)
   const dragYRef = React.useRef(0)
   const [dragY, setDragY] = React.useState(0)
@@ -59,16 +79,43 @@ const BottomDrawerContent = React.forwardRef<
       dragStartRef.current = null
       return
     }
-    dragStartRef.current = { y: e.touches[0].clientY, time: Date.now(), scrollable }
+    const horizontalScrollable = findHorizontalScrollableAncestor(e.target, e.currentTarget)
+    dragStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      time: Date.now(),
+      scrollable,
+      horizontalScrollable,
+      axisLocked: horizontalScrollable ? 'none' : 'vertical',
+    }
     dragYRef.current = 0
-    setIsDragging(true)
+    setIsDragging(!horizontalScrollable)
   }
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     onTouchMove?.(e)
     const start = dragStartRef.current
     if (!start || e.touches.length !== 1) return
+    const deltaX = e.touches[0].clientX - start.x
     const delta = e.touches[0].clientY - start.y
+
+    if (start.axisLocked === 'none') {
+      if (Math.abs(deltaX) > 6 && Math.abs(deltaX) >= Math.abs(delta)) {
+        // Yield to horizontal scrolling (e.g., highlight category chip strip)
+        dragStartRef.current = null
+        dragYRef.current = 0
+        setIsDragging(false)
+        setDragY(0)
+        return
+      }
+      if (Math.abs(delta) > 8 && Math.abs(delta) > Math.abs(deltaX) * 1.2) {
+        start.axisLocked = 'vertical'
+        setIsDragging(true)
+      } else {
+        return
+      }
+    }
+
     if (start.scrollable && (delta <= 0 || start.scrollable.scrollTop > 0)) {
       dragStartRef.current = null
       dragYRef.current = 0

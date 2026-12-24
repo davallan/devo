@@ -22,6 +22,7 @@ interface PassageCardProps {
   readingSettings: ReadingSettings
   selectable?: boolean
   highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>
+  bookmarkedVerses?: ReadonlySet<string>
   onFootnoteClick?: (noteId: number) => void
   passageContainerRef: React.RefObject<HTMLDivElement | null>
   onMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void
@@ -29,6 +30,7 @@ interface PassageCardProps {
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void
   onRetry: () => void
   headerActions?: React.ReactNode
+  stickyHeaderActions?: React.ReactNode
   footer?: React.ReactNode
 }
 
@@ -41,6 +43,7 @@ export function PassageCard({
   readingSettings,
   selectable = true,
   highlightedVerses,
+  bookmarkedVerses,
   onFootnoteClick,
   passageContainerRef,
   onMouseMove,
@@ -48,6 +51,7 @@ export function PassageCard({
   onClick,
   onRetry,
   headerActions,
+  stickyHeaderActions,
   footer,
 }: PassageCardProps) {
   const {
@@ -107,10 +111,10 @@ export function PassageCard({
     }
   }, [passageData])
 
-  const actionButtons =
-    hasAudio || headerActions ? (
-      <div className="flex shrink-0 items-center gap-1.5">
-        {headerActions}
+  const renderActionButtons = (customActions: React.ReactNode, compact = false) =>
+    hasAudio || customActions ? (
+      <div className={cn('flex shrink-0 items-center', compact ? 'gap-1 sm:gap-1.5' : 'gap-1.5')}>
+        {customActions}
         {hasAudio && (
           <Button
             type="button"
@@ -138,6 +142,12 @@ export function PassageCard({
       </div>
     ) : null
 
+  const actionButtons = renderActionButtons(headerActions)
+  const stickyActions = renderActionButtons(
+    stickyHeaderActions !== undefined ? stickyHeaderActions : headerActions,
+    true,
+  )
+
   return (
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
       <CardContent className="px-4 py-5 sm:p-7">
@@ -160,14 +170,14 @@ export function PassageCard({
               <div
                 aria-hidden={!isStickyFloating}
                 className={cn(
-                  'flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/95 px-4 py-2 shadow-xs backdrop-blur-md transition-opacity duration-150 dark:border-foreground/15',
+                  'flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-xs backdrop-blur-md transition-opacity duration-150 dark:border-foreground/15 sm:gap-3 sm:px-4 sm:py-2',
                   isStickyFloating ? 'opacity-100' : 'invisible pointer-events-none opacity-0',
                 )}
               >
                 <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
                   {passageData.canonical}
                 </span>
-                {actionButtons}
+                {stickyActions}
               </div>
             </div>
 
@@ -220,6 +230,7 @@ export function PassageCard({
               <BsbPassageContent
                 passage={passageData}
                 highlightedVerses={highlightedVerses}
+                bookmarkedVerses={bookmarkedVerses}
                 onFootnoteClick={readingSettings.showFootnotes ? onFootnoteClick : undefined}
               />
             </div>

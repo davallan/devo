@@ -10,6 +10,7 @@ import { useActiveDate } from '@/contexts/active-date-context'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { useToast } from '@/contexts/toast-context'
 import { DevotionalCard, type DevotionalTime } from '@/features/bible/components/DevotionalCard'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
@@ -35,9 +36,7 @@ import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import {
   makeBibleHighlightKey,
-  makeDevoHighlightKey,
   resolveBibleSelectionHighlightState,
-  resolveDevoSelectionHighlightState,
 } from '@/features/bible/lib/highlights'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
@@ -67,6 +66,7 @@ export function BibleReaderPage() {
 
   const { isPublicMode } = useAuth()
   const { readingSettings } = usePreferences()
+  const { showToast } = useToast()
   useIdleWakeLock(true)
   const {
     isOpen: isAudioOpen,
@@ -166,17 +166,15 @@ export function BibleReaderPage() {
     readingSettings.customReadingPlan,
   ])
 
-  const { isBookmarked, toggleBookmark } = useBookmarks()
+  const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
 
   const {
     categories: highlightCategories,
+    categoryMap: highlightCategoryMap,
     bibleHighlights,
     bibleHighlightColorMap,
-    devoHighlightSet,
     setBibleHighlights,
     removeBibleHighlights,
-    setDevoHighlights,
-    removeDevoHighlights,
     createCategory,
   } = useHighlights()
   const validCategoryIds = useMemo(
@@ -184,22 +182,14 @@ export function BibleReaderPage() {
     [highlightCategories],
   )
 
-  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(
-    () => search.devoTime ?? (new Date().getHours() >= 12 ? 'pm' : 'am'),
+  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(() =>
+    new Date().getHours() >= 12 ? 'pm' : 'am',
   )
-  const [prevSearchDevoTime, setPrevSearchDevoTime] = useState(search.devoTime)
-  if (prevSearchDevoTime !== search.devoTime) {
-    setPrevSearchDevoTime(search.devoTime)
-    if (search.devoTime) {
-      setDevotionalTime(search.devoTime)
-    }
-  }
 
   const {
     passageContainerRef,
     selectedVerse,
     savingQuote,
-    addedFeedback,
     saveError,
     clearHoverHighlight,
     handlePassageMouseMove,
@@ -239,20 +229,7 @@ export function BibleReaderPage() {
   })
 
   const highlightControl: VerseHighlightControl | null = useMemo(() => {
-    if (isPublicMode || !selectedVerse) return null
-
-    if (selectedVerse.book === 'devo') {
-      const devoKeys = selectedVerse.items.map((item) =>
-        makeDevoHighlightKey(dateKey, devotionalTime, item.verse),
-      )
-      return {
-        allowCategories: false,
-        categories: [],
-        activeState: resolveDevoSelectionHighlightState(devoKeys, devoHighlightSet),
-        onHighlight: () => setDevoHighlights(devoKeys),
-        onRemoveHighlight: () => removeDevoHighlights(devoKeys),
-      }
-    }
+    if (isPublicMode || !selectedVerse || selectedVerse.book === 'devo') return null
 
     const bibleKeys = selectedVerse.items
       .filter((item) => item.bookId)
@@ -260,34 +237,42 @@ export function BibleReaderPage() {
     if (bibleKeys.length === 0) return null
 
     return {
-      allowCategories: true,
       categories: highlightCategories,
       activeState: resolveBibleSelectionHighlightState(
         bibleKeys,
         bibleHighlights,
         validCategoryIds,
       ),
-      onHighlight: (categoryId) => setBibleHighlights(bibleKeys, categoryId),
-      onRemoveHighlight: () => removeBibleHighlights(bibleKeys),
+      onHighlight: async (categoryId) => {
+        await setBibleHighlights(bibleKeys, categoryId)
+        const catName = categoryId ? highlightCategoryMap.get(categoryId)?.name : null
+        showToast({
+          message: catName
+            ? `Highlighted ${selectedVerse.reference} in ${catName}`
+            : `Highlighted ${selectedVerse.reference}`,
+        })
+      },
+      onRemoveHighlight: async () => {
+        await removeBibleHighlights(bibleKeys)
+        showToast({ message: `Removed highlight for ${selectedVerse.reference}` })
+      },
       onCreateCategory: async (name, color) => {
         const created = await createCategory(name, color)
         await setBibleHighlights(bibleKeys, created.id)
+        showToast({ message: `Highlighted ${selectedVerse.reference} in ${created.name}` })
       },
     }
   }, [
     isPublicMode,
     selectedVerse,
-    dateKey,
-    devotionalTime,
-    devoHighlightSet,
-    setDevoHighlights,
-    removeDevoHighlights,
     highlightCategories,
+    highlightCategoryMap,
     bibleHighlights,
     validCategoryIds,
     setBibleHighlights,
     removeBibleHighlights,
     createCategory,
+    showToast,
   ])
 
   const bookmarkControl: VerseBookmarkControl | null = useMemo(() => {
@@ -299,10 +284,13 @@ export function BibleReaderPage() {
       bookmarked: isBookmarked(firstVerse.bookId, firstVerse.chapter, firstVerse.verse),
       reference,
       onToggle: async () => {
-        await toggleBookmark(firstVerse.bookId, firstVerse.chapter, firstVerse.verse)
+        const added = await toggleBookmark(firstVerse.bookId, firstVerse.chapter, firstVerse.verse)
+        showToast({
+          message: added ? `Bookmarked ${reference}` : `Removed bookmark ${reference}`,
+        })
       },
     }
-  }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark])
+  }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark, showToast])
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
@@ -460,7 +448,6 @@ export function BibleReaderPage() {
           readingSettings={readingSettings}
           timeOfDay={devotionalTime}
           onTimeOfDayChange={setDevotionalTime}
-          highlightedDevoKeys={isPublicMode ? undefined : devoHighlightSet}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}
@@ -483,6 +470,7 @@ export function BibleReaderPage() {
           readingSettings={readingSettings}
           selectable={!isPublicMode}
           highlightedVerses={isPublicMode ? undefined : bibleHighlightColorMap}
+          bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
           onFootnoteClick={highlightFootnote}
           passageContainerRef={passageContainerRef}
           onMouseMove={handlePassageMouseMove}
@@ -522,9 +510,7 @@ export function BibleReaderPage() {
         passageData={activePassageData}
         highlightedFootnoteId={highlightedFootnoteId}
         savingQuote={savingQuote}
-        addedFeedback={addedFeedback}
         errorMessage={saveError}
-        hasFloatingNav={!isPublicMode}
         highlightControl={highlightControl}
         bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}

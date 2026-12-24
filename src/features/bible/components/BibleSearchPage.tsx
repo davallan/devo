@@ -338,11 +338,12 @@ export function BibleSearchPage() {
           )}
           <Input
             type="search"
+            autoFocus={!urlQ}
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                if (parsedReference && !isReady) {
+                if (parsedReference) {
                   e.preventDefault()
                   jumpToReference(parsedReference)
                 } else if (queryInput.trim().length >= 2) {
@@ -536,11 +537,6 @@ export function BibleSearchPage() {
             <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
               <span className="tabular-nums">
                 {semanticResults.length} {semanticResults.length === 1 ? 'passage' : 'passages'}
-                {semanticResponse
-                  ? ` · ${semanticResponse.elapsedMs} ms · ${
-                      semanticResponse.backend === 'webgpu' ? 'WebGPU' : 'WASM'
-                    }${semanticResponse.reranked ? ' · Reranked' : ''}`
-                  : ''}
               </span>
               <div className="flex items-center gap-2">
                 {semanticResponse?.isRefining && (
@@ -707,28 +703,6 @@ export function BibleSearchPage() {
               )}
             </div>
           </div>
-
-          {!scopedBook && response && response.bookCounts.length >= 2 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {response.bookCounts.map((item) => (
-                <button
-                  key={item.bookId}
-                  type="button"
-                  onClick={() => {
-                    hapticTap()
-                    updateFilters({
-                      testament: undefined,
-                      book: item.bookId,
-                    })
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-card/70 px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/35 hover:bg-primary/10 hover:text-primary"
-                >
-                  <span>{item.bookName}</span>
-                  <span className="tabular-nums text-muted-foreground">{item.count}</span>
-                </button>
-              ))}
-            </div>
-          )}
 
           <Card>
             <div className="divide-y divide-border">

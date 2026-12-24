@@ -1,4 +1,5 @@
 import { Fragment, memo, useMemo } from 'react'
+import { Bookmark } from 'lucide-react'
 import type {
   ChapterContent,
   ChapterHebrewSubtitle,
@@ -6,12 +7,14 @@ import type {
   FormattedText,
 } from 'free-use-bible-api'
 import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbApi'
+import { makeBookmarkKey } from '@/features/bible/lib/bookmarks'
 import { getFootnoteMarkerMap } from '@/features/bible/lib/footnoteRefs'
 import { makeBibleHighlightKey, type ResolvedHighlightColor } from '@/features/bible/lib/highlights'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
   highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>
+  bookmarkedVerses?: ReadonlySet<string>
   onFootnoteClick?: (noteId: number) => void
 }
 
@@ -256,12 +259,16 @@ function renderVerseSlices(
   ch: BsbChapterData,
   footnoteMarkers: Map<number, string>,
   highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>,
+  bookmarkedVerses?: ReadonlySet<string>,
   onFootnoteClick?: (noteId: number) => void,
 ) {
   return slices.map((slice, idx) => {
     const highlightColor = highlightedVerses?.get(
       makeBibleHighlightKey(ch.bookId, ch.chapterNumber, slice.verseNumber),
     )
+    const isBookmarked =
+      slice.isFirstSliceOfVerse &&
+      Boolean(bookmarkedVerses?.has(makeBookmarkKey(ch.bookId, ch.chapterNumber, slice.verseNumber)))
     return (
       <Fragment key={`${ch.bookId}-${ch.chapterNumber}-${slice.verseNumber}-${idx}`}>
         {idx > 0 && ' '}
@@ -279,6 +286,11 @@ function renderVerseSlices(
           ) : (
             <span className="verse-num">{slice.verseNumber}</span>
           ))}
+        {isBookmarked && (
+          <span className="verse-bookmark-mark" aria-label="Bookmarked" title="Bookmarked">
+            <Bookmark className="h-[0.75em] w-[0.75em] fill-current" aria-hidden="true" />
+          </span>
+        )}
         {slice.runs.map((run, runIdx) => {
           if (run.kind === 'footnote') {
             const marker = footnoteMarkers.get(run.noteId)
@@ -316,6 +328,7 @@ function renderVerseSlices(
 export const BsbPassageContent = memo(function BsbPassageContent({
   passage,
   highlightedVerses,
+  bookmarkedVerses,
   onFootnoteClick,
 }: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
@@ -362,6 +375,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                         ch,
                         footnoteMarkers,
                         highlightedVerses,
+                        bookmarkedVerses,
                         onFootnoteClick,
                       )}
                     </p>
@@ -374,6 +388,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                         ch,
                         footnoteMarkers,
                         highlightedVerses,
+                        bookmarkedVerses,
                         onFootnoteClick,
                       )}
                     </p>

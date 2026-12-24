@@ -43,22 +43,6 @@ export function parseSpurgeonEntry(entry: SpurgeonRawEntry | undefined): Spurgeo
   }
 }
 
-/**
- * Returns a deterministic map of `sentenceIndex -> text` matching `DevotionalCard`'s rendering:
- * `0` is the key verse, and `1..N` are the sentences across `reading.paragraphs`.
- */
-export function getDevotionalSentenceMap(reading: SpurgeonReading): Map<number, string> {
-  const map = new Map<number, string>()
-  map.set(0, reading.keyverse)
-  let nextIndex = 1
-  for (const paragraph of reading.paragraphs) {
-    for (const sentence of splitDevotionalSentences(paragraph)) {
-      map.set(nextIndex++, sentence.trim())
-    }
-  }
-  return map
-}
-
 async function loadSpurgeonEntries(): Promise<SpurgeonRawEntry[]> {
   const mod = await import('@/features/bible/data/spurgeon/m_e.json')
   return mod.default as SpurgeonRawEntry[]
@@ -87,15 +71,5 @@ export function useSpurgeonDevotional(date: Date, enabled: boolean) {
     staleTime: Infinity,
     gcTime: Infinity,
     select,
-  })
-}
-
-export function useAllSpurgeonDevotionals(enabled: boolean) {
-  return useQuery({
-    queryKey: ['spurgeon-morning-evening'],
-    queryFn: loadSpurgeonEntries,
-    enabled,
-    staleTime: Infinity,
-    gcTime: Infinity,
   })
 }

@@ -1,14 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   Bookmark,
-  Check,
   Copy,
   Eraser,
   Feather,
   HeartHandshake,
-  Highlighter,
   Loader2,
   NotebookPen,
   Plus,
@@ -42,7 +40,6 @@ export type SelectedHighlightState =
   | { kind: 'category'; categoryId: string }
 
 export interface VerseHighlightControl {
-  allowCategories: boolean
   categories: readonly HighlightCategory[]
   activeState: SelectedHighlightState
   onHighlight: (categoryId: string | null) => Promise<void> | void
@@ -70,9 +67,7 @@ interface VerseContextMenuProps {
   highlightedFootnoteId?: number | null
   enableFootnoteReferrerReturn?: boolean
   savingQuote: boolean
-  addedFeedback: string | null
   errorMessage?: string | null
-  hasFloatingNav?: boolean
   desktopMarginNotesOpen?: boolean
   returnTarget?: VerseContextReturnTarget | null
   highlightControl?: VerseHighlightControl | null
@@ -90,9 +85,7 @@ export function VerseContextMenu({
   highlightedFootnoteId = null,
   enableFootnoteReferrerReturn = false,
   savingQuote,
-  addedFeedback,
   errorMessage,
-  hasFloatingNav = true,
   desktopMarginNotesOpen = false,
   returnTarget = null,
   highlightControl = null,
@@ -105,9 +98,17 @@ export function VerseContextMenu({
 }: VerseContextMenuProps) {
   const isMobile = useIsMobile()
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
-  const bottomOffsetClass = hasFloatingNav
-    ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
-    : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+  const isOpen = Boolean(selectedVerse)
+
+  // Add bottom reading clearance and reposition toasts on mobile while the drawer is open.
+  useEffect(() => {
+    if (!isMobile || !isOpen || typeof document === 'undefined') return
+    document.body.dataset.verseDrawerOpen = 'true'
+    return () => {
+      delete document.body.dataset.verseDrawerOpen
+    }
+  }, [isMobile, isOpen])
+
   const desktopCenterClass = cn(
     'left-1/2 md:transition-[left] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
     desktopMarginNotesOpen &&
@@ -134,149 +135,104 @@ export function VerseContextMenu({
         : 'Tap verses to select or deselect'
 
   const highlightBar = highlightControl ? (
-    highlightControl.allowCategories ? (
-      <div
-        role="group"
-        aria-label="Highlight selection"
-        className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <div
+      role="group"
+      aria-label="Highlight selection"
+      className="flex items-center gap-1.5 overflow-x-auto py-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <button
+        type="button"
+        disabled={savingQuote}
+        aria-pressed={highlightControl.activeState.kind === 'default'}
+        onClick={() => {
+          hapticTap()
+          if (highlightControl.activeState.kind === 'default') {
+            void highlightControl.onRemoveHighlight()
+          } else {
+            void highlightControl.onHighlight(null)
+          }
+        }}
+        className={cn(
+          'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+          highlightControl.activeState.kind === 'default'
+            ? 'border-primary bg-primary/15 font-medium text-foreground'
+            : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+        )}
       >
+        <span
+          aria-hidden="true"
+          className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass('default'))}
+        />
+        <span>{highlightControl.categories.length > 0 ? 'Default' : 'Highlight'}</span>
+      </button>
+
+      {highlightControl.categories.map((cat) => {
+        const isActive =
+          highlightControl.activeState.kind === 'category' &&
+          highlightControl.activeState.categoryId === cat.id
+        return (
+          <button
+            key={cat.id}
+            type="button"
+            disabled={savingQuote}
+            aria-pressed={isActive}
+            onClick={() => {
+              hapticTap()
+              if (isActive) {
+                void highlightControl.onRemoveHighlight()
+              } else {
+                void highlightControl.onHighlight(cat.id)
+              }
+            }}
+            className={cn(
+              'inline-flex h-7 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+              isActive
+                ? 'border-primary bg-primary/15 font-medium text-foreground'
+                : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass(cat.color))}
+            />
+            <span className="truncate">{cat.name}</span>
+          </button>
+        )
+      })}
+
+      {highlightControl.activeState.kind !== 'none' && (
         <button
           type="button"
           disabled={savingQuote}
-          aria-pressed={highlightControl.activeState.kind === 'default'}
           onClick={() => {
             hapticTap()
-            if (highlightControl.activeState.kind === 'default') {
-              void highlightControl.onRemoveHighlight()
-            } else {
-              void highlightControl.onHighlight(null)
-            }
+            void highlightControl.onRemoveHighlight()
           }}
-          className={cn(
-            'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-            highlightControl.activeState.kind === 'default'
-              ? 'border-primary bg-primary/15 font-medium text-foreground'
-              : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-          )}
+          aria-label="Remove highlight"
+          title="Remove highlight"
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <span
-            aria-hidden="true"
-            className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass('default'))}
-          />
-          <span>{highlightControl.categories.length > 0 ? 'Default' : 'Highlight'}</span>
+          <Eraser className="h-3 w-3" aria-hidden="true" />
+          <span>Clear</span>
         </button>
+      )}
 
-        {highlightControl.categories.map((cat) => {
-          const isActive =
-            highlightControl.activeState.kind === 'category' &&
-            highlightControl.activeState.categoryId === cat.id
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              disabled={savingQuote}
-              aria-pressed={isActive}
-              onClick={() => {
-                hapticTap()
-                if (isActive) {
-                  void highlightControl.onRemoveHighlight()
-                } else {
-                  void highlightControl.onHighlight(cat.id)
-                }
-              }}
-              className={cn(
-                'inline-flex h-7 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-                isActive
-                  ? 'border-primary bg-primary/15 font-medium text-foreground'
-                  : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass(cat.color))}
-              />
-              <span className="truncate">{cat.name}</span>
-            </button>
-          )
-        })}
-
-        {highlightControl.activeState.kind !== 'none' && (
-          <button
-            type="button"
-            disabled={savingQuote}
-            onClick={() => {
-              hapticTap()
-              void highlightControl.onRemoveHighlight()
-            }}
-            aria-label="Remove highlight"
-            title="Remove highlight"
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <Eraser className="h-3 w-3" aria-hidden="true" />
-            <span>Clear</span>
-          </button>
-        )}
-
-        {highlightControl.onCreateCategory && (
-          <button
-            type="button"
-            disabled={savingQuote}
-            onClick={() => {
-              hapticTap()
-              setCategoryDialogOpen(true)
-            }}
-            aria-label="New highlight category"
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
-          >
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>Category</span>
-          </button>
-        )}
-      </div>
-    ) : (
-      <div role="group" aria-label="Highlight selection" className="flex items-center gap-1.5">
+      {highlightControl.onCreateCategory && (
         <button
           type="button"
           disabled={savingQuote}
-          aria-pressed={highlightControl.activeState.kind === 'default'}
           onClick={() => {
             hapticTap()
-            if (highlightControl.activeState.kind === 'default') {
-              void highlightControl.onRemoveHighlight()
-            } else {
-              void highlightControl.onHighlight(null)
-            }
+            setCategoryDialogOpen(true)
           }}
-          className={cn(
-            'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-            highlightControl.activeState.kind === 'default'
-              ? 'border-primary bg-primary/15 font-medium text-foreground'
-              : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-          )}
+          aria-label="New highlight category"
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
         >
-          <Highlighter className="h-3 w-3 text-primary" aria-hidden="true" />
-          <span>
-            {highlightControl.activeState.kind === 'default' ? 'Highlighted' : 'Highlight'}
-          </span>
+          <Plus className="h-3 w-3" aria-hidden="true" />
+          <span>Category</span>
         </button>
-
-        {highlightControl.activeState.kind === 'mixed' && (
-          <button
-            type="button"
-            disabled={savingQuote}
-            onClick={() => {
-              hapticTap()
-              void highlightControl.onRemoveHighlight()
-            }}
-            aria-label="Remove highlight"
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <Eraser className="h-3 w-3" aria-hidden="true" />
-            <span>Clear</span>
-          </button>
-        )}
-      </div>
-    )
+      )}
+    </div>
   ) : null
 
   const actionButtons =
@@ -331,7 +287,6 @@ export function VerseContextMenu({
       </div>
     ) : null
 
-  const isOpen = Boolean(selectedVerse)
   const drawerAriaLabel = selectedVerse ? `Selected ${selectedVerse.reference}` : 'Verse actions'
 
   const returnButtonLabel = returnTarget
@@ -572,29 +527,13 @@ export function VerseContextMenu({
         )
       )}
 
-      {highlightControl?.allowCategories && highlightControl.onCreateCategory && (
+      {highlightControl?.onCreateCategory && (
         <HighlightCategoryDialog
           open={categoryDialogOpen}
           onOpenChange={setCategoryDialogOpen}
           onSave={highlightControl.onCreateCategory}
         />
       )}
-
-      {addedFeedback &&
-        createPortal(
-          <div
-            role="status"
-            className={cn(
-              'fixed z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-md sm:bottom-6',
-              desktopCenterClass,
-              bottomOffsetClass,
-            )}
-          >
-            <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{addedFeedback}</span>
-          </div>,
-          document.body,
-        )}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { NotebookPen } from 'lucide-react'
+import { ChevronRight, Library, NotebookPen } from 'lucide-react'
 import { DateNavigator } from '@/components/shared/DateNavigator'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
@@ -134,6 +134,30 @@ export function ReflectJournalPage() {
           )}
         </CardContent>
       </Card>
+
+      {!loading && recentEntries.length > 0 && (
+        <Link
+          to="/reflect/archive"
+          onClick={() => hapticTap()}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/50"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Library className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-serif text-sm font-semibold text-foreground">
+                Browse all reflections
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Search across {recentEntries.length}{' '}
+                {recentEntries.length === 1 ? 'saved reflection' : 'saved reflections'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      )}
 
       <ReflectionCalendarDialog
         open={calendarOpen}

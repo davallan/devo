@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { useToast } from '@/contexts/toast-context'
 import { PrayerFormFields } from '@/features/prayers/components/PrayerFormFields'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
 import { clearNewPrayerDraft, readNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
@@ -34,6 +35,7 @@ function PrayerFormContent({
   onDelete,
   onCancel,
 }: PrayerFormContentProps) {
+  const { showToast } = useToast()
   const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(initialBody)
   const [saving, setSaving] = useState(false)
@@ -50,6 +52,7 @@ function PrayerFormContent({
     try {
       await onSave(title, body)
       hapticSuccess()
+      showToast({ message: isEdit ? 'Prayer saved' : 'Prayer added' })
       onCancel()
     } catch {
       setError('Could not save prayer. Please try again.')
@@ -96,6 +99,7 @@ function PrayerFormContent({
                     setDeleting(true)
                     try {
                       await onDelete()
+                      showToast({ message: 'Prayer deleted' })
                       onCancel()
                     } catch {
                       setDeleting(false)

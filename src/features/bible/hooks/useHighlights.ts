@@ -7,7 +7,6 @@ import {
   type HighlightColorKey,
   isHighlightColorKey,
   parseBibleHighlightKey,
-  parseDevoHighlightKey,
   type ResolvedHighlightColor,
 } from '@/features/bible/lib/highlights'
 import { db } from '@/lib/firebase'
@@ -26,13 +25,11 @@ interface StoredBibleHighlight {
 interface HighlightsStoreState {
   categories: HighlightCategory[]
   bible: Record<string, BibleHighlightRecord>
-  devo: Record<string, number>
 }
 
 const EMPTY_STATE: HighlightsStoreState = {
   categories: [],
   bible: {},
-  devo: {},
 }
 
 const LOCAL_STORAGE_KEY = 'devo:highlights:v1'
@@ -40,7 +37,6 @@ const LOCAL_UPDATED_EVENT = 'devo:highlights-updated'
 
 function toEpochMillis(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return Date.now()
-  // Stored compactly as epoch seconds; convert to ms for UI formatting.
   return raw < 10_000_000_000 ? raw * 1000 : raw
 }
 
@@ -79,16 +75,7 @@ function normalizeHighlightsDoc(raw: unknown): HighlightsStoreState {
     }
   }
 
-  const devo: Record<string, number> = {}
-  if (obj.devo && typeof obj.devo === 'object' && !Array.isArray(obj.devo)) {
-    for (const [rawKey, val] of Object.entries(obj.devo as Record<string, unknown>)) {
-      const parsed = parseDevoHighlightKey(rawKey)
-      if (!parsed) continue
-      devo[parsed.key] = toEpochMillis(val)
-    }
-  }
-
-  return { categories, bible, devo }
+  return { categories, bible }
 }
 
 function serializeLocalState(state: HighlightsStoreState): Record<string, unknown> {
@@ -102,11 +89,7 @@ function serializeLocalState(state: HighlightsStoreState): Record<string, unknow
       ? { c: rec.categoryId, t: Math.floor(rec.updatedAt / 1000) }
       : { t: Math.floor(rec.updatedAt / 1000) }
   }
-  const devo: Record<string, number> = {}
-  for (const [key, ts] of Object.entries(state.devo)) {
-    devo[key] = Math.floor(ts / 1000)
-  }
-  return { cats, bible, devo }
+  return { cats, bible }
 }
 
 function loadLocalHighlights(): HighlightsStoreState {
@@ -138,9 +121,8 @@ function generateCategoryId(): string {
 }
 
 /**
- * Syncs compact Bible verse highlights, Spurgeon devotional sentence highlights,
- * and user-defined Scripture highlight categories via a single Firestore document
- * (`users/{uid}/study/highlights`) with localStorage fallback.
+ * Syncs compact Scripture verse highlights and user-defined highlight categories
+ * via a single Firestore document (`users/{uid}/study/highlights`) with localStorage fallback.
  */
 export function useHighlights() {
   const { user, isPublicMode } = useAuth()
@@ -227,8 +209,6 @@ export function useHighlights() {
     return map
   }, [state.bible, categoryMap])
 
-  const devoHighlightSet = useMemo(() => new Set(Object.keys(state.devo)), [state.devo])
-
   const applyOptimisticUpdate = useCallback(
     async (
       updater: (prev: HighlightsStoreState) => HighlightsStoreState,
@@ -267,17 +247,38 @@ export function useHighlights() {
     [isLocalOnly, isPublicMode, user],
   )
 
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+
   const setBibleHighlights = useCallback(
-    async (keys: string[], categoryId: string | null) => {
+    async (
+      keys: string[],
+      categoryId: string | null,
+      options?: { timestampsMs?: ReadonlyMap<string, number> },
+    ) => {
       const normalizedKeys = keys
         .map((k) => parseBibleHighlightKey(k)?.key)
         .filter((k): k is string => Boolean(k))
       if (normalizedKeys.length === 0) return
 
-      const tsSec = nowEpochSeconds()
-      const tsMs = tsSec * 1000
+      const currentBible = stateRef.current.bible
+      const fallbackNowSec = nowEpochSeconds()
+      const resolvedSecByKey = new Map<string, number>()
       const biblePatch: Record<string, { c: string | FieldValue; t: number }> = {}
+
       for (const key of normalizedKeys) {
+        // Preserve original creation timestamp when recategorizing or overlapping existing highlights.
+        const explicitMs = options?.timestampsMs?.get(key)
+        const existingMs = currentBible[key]?.updatedAt
+        const tsSec =
+          explicitMs !== undefined
+            ? Math.floor(explicitMs / 1000)
+            : existingMs !== undefined
+              ? Math.floor(existingMs / 1000)
+              : fallbackNowSec
+        resolvedSecByKey.set(key, tsSec)
         biblePatch[key] = {
           c: categoryId ?? deleteField(),
           t: tsSec,
@@ -288,7 +289,8 @@ export function useHighlights() {
         (prev) => {
           const nextBible = { ...prev.bible }
           for (const key of normalizedKeys) {
-            nextBible[key] = { categoryId, updatedAt: tsMs }
+            const tsSec = resolvedSecByKey.get(key) ?? fallbackNowSec
+            nextBible[key] = { categoryId, updatedAt: tsSec * 1000 }
           }
           return { ...prev, bible: nextBible }
         },
@@ -319,60 +321,6 @@ export function useHighlights() {
           return { ...prev, bible: nextBible }
         },
         { bible: biblePatch },
-      )
-    },
-    [applyOptimisticUpdate],
-  )
-
-  const setDevoHighlights = useCallback(
-    async (keys: string[]) => {
-      const normalizedKeys = keys
-        .map((k) => parseDevoHighlightKey(k)?.key)
-        .filter((k): k is string => Boolean(k))
-      if (normalizedKeys.length === 0) return
-
-      const tsSec = nowEpochSeconds()
-      const tsMs = tsSec * 1000
-      const devoPatch: Record<string, number> = {}
-      for (const key of normalizedKeys) {
-        devoPatch[key] = tsSec
-      }
-
-      await applyOptimisticUpdate(
-        (prev) => {
-          const nextDevo = { ...prev.devo }
-          for (const key of normalizedKeys) {
-            nextDevo[key] = tsMs
-          }
-          return { ...prev, devo: nextDevo }
-        },
-        { devo: devoPatch },
-      )
-    },
-    [applyOptimisticUpdate],
-  )
-
-  const removeDevoHighlights = useCallback(
-    async (keys: string[]) => {
-      const normalizedKeys = keys
-        .map((k) => parseDevoHighlightKey(k)?.key)
-        .filter((k): k is string => Boolean(k))
-      if (normalizedKeys.length === 0) return
-
-      const devoPatch: Record<string, FieldValue> = {}
-      for (const key of normalizedKeys) {
-        devoPatch[key] = deleteField()
-      }
-
-      await applyOptimisticUpdate(
-        (prev) => {
-          const nextDevo = { ...prev.devo }
-          for (const key of normalizedKeys) {
-            delete nextDevo[key]
-          }
-          return { ...prev, devo: nextDevo }
-        },
-        { devo: devoPatch },
       )
     },
     [applyOptimisticUpdate],
@@ -458,15 +406,11 @@ export function useHighlights() {
     categories: state.categories,
     categoryMap,
     bibleHighlights: state.bible,
-    devoHighlights: state.devo,
     bibleHighlightColorMap,
-    devoHighlightSet,
     loading,
     error,
     setBibleHighlights,
     removeBibleHighlights,
-    setDevoHighlights,
-    removeDevoHighlights,
     createCategory,
     updateCategory,
     deleteCategory,

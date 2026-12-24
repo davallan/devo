@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { TitledMarkdownFields } from '@/components/shared/TitledMarkdownFields'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
+import { useToast } from '@/contexts/toast-context'
 import {
   formatDefaultReflectionTitle,
   useReflections,
@@ -40,6 +41,7 @@ function ReflectFormContent({
   onDelete,
   onCancel,
 }: ReflectFormContentProps) {
+  const { showToast } = useToast()
   const initialTitle = existingTitle || defaultTitle
   const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(existingBody)
@@ -61,6 +63,7 @@ function ReflectFormContent({
     try {
       await onSave(resolvedTitle, body)
       hapticSuccess()
+      showToast({ message: 'Reflection saved' })
       onCancel()
     } catch {
       setError('Could not save reflection. Please try again.')
@@ -111,6 +114,7 @@ function ReflectFormContent({
                     setDeleting(true)
                     try {
                       await onDelete()
+                      showToast({ message: 'Reflection deleted' })
                       onCancel()
                     } catch {
                       setDeleting(false)

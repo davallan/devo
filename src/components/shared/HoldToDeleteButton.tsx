@@ -9,7 +9,9 @@ interface HoldToDeleteButtonProps {
   onConfirm: () => Promise<void> | void
   durationMs?: number
   disabled?: boolean
+  iconOnly?: boolean
   ariaLabel?: string
+  title?: string
   className?: string
 }
 
@@ -21,7 +23,9 @@ export function HoldToDeleteButton({
   onConfirm,
   durationMs = DEFAULT_DURATION_MS,
   disabled = false,
+  iconOnly = false,
   ariaLabel,
+  title,
   className,
 }: HoldToDeleteButtonProps) {
   const resolvedAriaLabel =
@@ -90,7 +94,7 @@ export function HoldToDeleteButton({
     const rect = buttonRef.current?.getBoundingClientRect()
     if (rect) {
       setAnchorPos({
-        left: Math.max(12, Math.min(rect.left, window.innerWidth - 220)),
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - 236)),
         bottom: window.innerHeight - rect.top + 10,
       })
     }
@@ -140,15 +144,20 @@ export function HoldToDeleteButton({
       <Button
         ref={buttonRef}
         type="button"
-        variant="outline"
-        size="sm"
+        variant={iconOnly ? 'ghost' : 'outline'}
+        size={iconOnly ? 'icon' : 'sm'}
         disabled={disabled || deleting}
         aria-label={resolvedAriaLabel}
+        title={title}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return
           e.preventDefault()
+          e.stopPropagation()
           e.currentTarget.setPointerCapture(e.pointerId)
           startHold()
+        }}
+        onClick={(e) => {
+          e.stopPropagation()
         }}
         onPointerUp={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -175,8 +184,11 @@ export function HoldToDeleteButton({
         onBlur={cancelHold}
         onContextMenu={(e) => e.preventDefault()}
         className={cn(
-          'relative overflow-hidden select-none touch-none border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive',
-          holding && 'border-destructive',
+          'relative overflow-hidden select-none touch-none',
+          iconOnly
+            ? 'h-7 w-7 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive'
+            : 'border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive',
+          holding && (iconOnly ? 'text-destructive ring-1 ring-destructive/50' : 'border-destructive'),
           className,
         )}
       >
@@ -194,7 +206,7 @@ export function HoldToDeleteButton({
           ) : (
             <Trash2 className="h-3.5 w-3.5" />
           )}
-          <span>{deleting ? 'Deleting…' : 'Delete'}</span>
+          {!iconOnly && <span>{deleting ? 'Deleting…' : 'Delete'}</span>}
         </span>
       </Button>
 
