@@ -1,5 +1,5 @@
 import '@mdxeditor/editor/style.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   $createHeadingNode,
   $createQuoteNode,
@@ -452,6 +452,100 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
   )
 }
 
+function getCaretRect(selection: Selection, root: HTMLElement): DOMRect | null {
+  const { focusNode, focusOffset } = selection
+  if (!focusNode || !root.contains(focusNode)) return null
+
+  const range = document.createRange()
+  try {
+    range.setStart(focusNode, focusOffset)
+    range.collapse(true)
+  } catch {
+    return null
+  }
+
+  const rects = range.getClientRects()
+  for (let i = rects.length - 1; i >= 0; i--) {
+    const rect = rects[i]
+    if (rect.height > 0 || rect.top !== 0 || rect.bottom !== 0) {
+      return rect
+    }
+  }
+
+  const bounding = range.getBoundingClientRect()
+  if (bounding.height > 0 || bounding.top !== 0 || bounding.bottom !== 0) {
+    return bounding
+  }
+
+  // Fallback for empty lines (e.g. `<p><br></p>` created after pressing Enter)
+  if (focusNode instanceof Element) {
+    const child = focusNode.childNodes[focusOffset] ?? focusNode.childNodes[focusOffset - 1]
+    if (child instanceof Element) {
+      const childRect = child.getBoundingClientRect()
+      if (childRect.height > 0 || childRect.top !== 0 || childRect.bottom !== 0) {
+        return childRect
+      }
+    }
+    const elRect = focusNode.getBoundingClientRect()
+    if (elRect.height > 0) return elRect
+  } else if (focusNode.parentElement) {
+    const parentRect = focusNode.parentElement.getBoundingClientRect()
+    if (parentRect.height > 0) return parentRect
+  }
+
+  return null
+}
+
+function scrollCaretIntoView(scrollEl: HTMLElement, containerEl: HTMLElement): void {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) return
+
+  const caretRect = getCaretRect(selection, scrollEl)
+  if (!caretRect) return
+
+  const scrollRect = scrollEl.getBoundingClientRect()
+  if (scrollRect.height <= 0) return
+
+  const toolbarEl = containerEl.querySelector<HTMLElement>('.devo-mdx-toolbar')
+  const toolbarRect = toolbarEl ? toolbarEl.getBoundingClientRect() : null
+  const toolbarOverlap =
+    toolbarRect && toolbarRect.height > 0
+      ? Math.max(0, scrollRect.bottom - toolbarRect.top)
+      : 0
+
+  if (scrollEl.scrollHeight > scrollEl.clientHeight + 1) {
+    const maxClearance = Math.max(8, scrollRect.height * 0.45)
+    const bottomClearance = Math.min(
+      toolbarOverlap > 0 ? toolbarOverlap + 16 : 20,
+      maxClearance,
+    )
+    const topClearance = Math.min(12, maxClearance)
+    const safeTop = scrollRect.top + topClearance
+    const safeBottom = scrollRect.bottom - bottomClearance
+
+    if (caretRect.bottom > safeBottom) {
+      scrollEl.scrollTop += caretRect.bottom - safeBottom
+    } else if (caretRect.top < safeTop) {
+      scrollEl.scrollTop -= safeTop - caretRect.top
+    }
+    return
+  }
+
+  // Auto-grow layout without internal overflow: keep the caret visible inside the viewport
+  const viewportTop = window.visualViewport?.offsetTop ?? 0
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const viewportBottom = viewportTop + viewportHeight
+  const windowBottomClearance = Math.max(24, Math.min(toolbarOverlap + 24, 80))
+  const windowSafeTop = viewportTop + 24
+  const windowSafeBottom = viewportBottom - windowBottomClearance
+
+  if (caretRect.bottom > windowSafeBottom) {
+    window.scrollBy({ top: caretRect.bottom - windowSafeBottom })
+  } else if (caretRect.top < windowSafeTop) {
+    window.scrollBy({ top: caretRect.top - windowSafeTop })
+  }
+}
+
 /**
  * WYSIWYG Markdown editor powered by @mdxeditor/editor with a bottom toolbar shown on focus.
  * - `basic`: 3 heading levels, bold, italic, bullet lists
@@ -470,9 +564,21 @@ export function MarkdownEditor({
 }: MarkdownEditorProps) {
   const editorRef = useRef<MDXEditorMethods | null>(null)
   const lastEmittedRef = useRef(value)
+  const caretScrollRafRef = useRef<number | null>(null)
   const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null)
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
   const hasMoreBelow = useHasMoreBelow(scrollEl, value)
+
+  const scheduleCaretScroll = useCallback(() => {
+    if (!scrollEl || !containerEl) return
+    if (caretScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(caretScrollRafRef.current)
+    }
+    caretScrollRafRef.current = window.requestAnimationFrame(() => {
+      caretScrollRafRef.current = null
+      scrollCaretIntoView(scrollEl, containerEl)
+    })
+  }, [scrollEl, containerEl])
 
   useEffect(() => {
     if (!containerEl) {
@@ -491,6 +597,63 @@ export function MarkdownEditor({
       observer.disconnect()
     }
   }, [containerEl])
+
+  useEffect(() => {
+    if (!scrollEl || !containerEl) return
+
+    const isFocusedInside = () => {
+      const active = document.activeElement
+      return active instanceof Node && scrollEl.contains(active)
+    }
+
+    const handleInput = () => {
+      scheduleCaretScroll()
+    }
+
+    const handleFocusIn = () => {
+      scheduleCaretScroll()
+    }
+
+    const handleSelectionChange = () => {
+      const selection = window.getSelection()
+      if (!selection || !selection.isCollapsed || !selection.focusNode) return
+      if (!scrollEl.contains(selection.focusNode)) return
+      scheduleCaretScroll()
+    }
+
+    const handleViewportResize = () => {
+      if (isFocusedInside()) {
+        scheduleCaretScroll()
+      }
+    }
+
+    scrollEl.addEventListener('input', handleInput)
+    scrollEl.addEventListener('focusin', handleFocusIn)
+    document.addEventListener('selectionchange', handleSelectionChange)
+    window.visualViewport?.addEventListener('resize', handleViewportResize)
+
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (isFocusedInside()) {
+          scheduleCaretScroll()
+        }
+      })
+      resizeObserver.observe(scrollEl)
+    }
+
+    return () => {
+      if (caretScrollRafRef.current !== null) {
+        window.cancelAnimationFrame(caretScrollRafRef.current)
+        caretScrollRafRef.current = null
+      }
+      scrollEl.removeEventListener('input', handleInput)
+      scrollEl.removeEventListener('focusin', handleFocusIn)
+      document.removeEventListener('selectionchange', handleSelectionChange)
+      window.visualViewport?.removeEventListener('resize', handleViewportResize)
+      resizeObserver?.disconnect()
+    }
+  }, [scrollEl, containerEl, scheduleCaretScroll])
 
   useEffect(() => {
     if (value === lastEmittedRef.current) return
@@ -542,6 +705,7 @@ export function MarkdownEditor({
           if (initialMarkdownNormalize) return
           lastEmittedRef.current = nextMarkdown
           onChange(nextMarkdown)
+          scheduleCaretScroll()
         }}
         plugins={plugins}
         placeholder={placeholder}

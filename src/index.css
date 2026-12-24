@@ -757,13 +757,15 @@
   flex: 1 1 auto;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0.625rem 0.75rem 2.75rem;
+  padding: 0;
+  scroll-padding-top: 0.75rem;
+  scroll-padding-bottom: 4rem;
 }
 
 .devo-mdx-editor .mdxeditor-root-contenteditable [contenteditable="true"] {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-height: 100%;
-  padding: 0;
+  padding: 0.625rem 0.75rem 4rem;
   overflow-wrap: break-word;
   word-break: break-word;
 }
