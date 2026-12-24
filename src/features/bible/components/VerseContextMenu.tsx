@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Check, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Feather, HeartHandshake, Loader2, NotebookPen, X } from 'lucide-react'
 import {
   BottomDrawer,
   BottomDrawerContent,
@@ -33,6 +33,7 @@ interface VerseContextMenuProps {
   hasFloatingNav?: boolean
   desktopMarginNotesOpen?: boolean
   returnTarget?: VerseContextReturnTarget | null
+  onCopy?: () => void
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
   onCreatePrayer?: () => void
@@ -50,6 +51,7 @@ export function VerseContextMenu({
   hasFloatingNav = true,
   desktopMarginNotesOpen = false,
   returnTarget = null,
+  onCopy,
   onAddToReflection,
   onAddToMarginNote,
   onCreatePrayer,
@@ -182,19 +184,35 @@ export function VerseContextMenu({
               }}
             >
               <div className="flex min-h-0 flex-1 flex-col gap-3">
-                <div className="shrink-0">
-                  <BottomDrawerTitle className="truncate">
-                    {selectedVerse.reference}
-                  </BottomDrawerTitle>
-                  {errorMessage ? (
-                    <p role="alert" className="mt-0.5 text-xs text-destructive">
-                      {errorMessage}
-                    </p>
-                  ) : hintText ? (
-                    <BottomDrawerDescription className="mt-0.5">
-                      {hintText}
-                    </BottomDrawerDescription>
-                  ) : null}
+                <div className="flex shrink-0 items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <BottomDrawerTitle className="truncate">
+                      {selectedVerse.reference}
+                    </BottomDrawerTitle>
+                    {errorMessage ? (
+                      <p role="alert" className="mt-0.5 text-xs text-destructive">
+                        {errorMessage}
+                      </p>
+                    ) : hintText ? (
+                      <BottomDrawerDescription className="mt-0.5">
+                        {hintText}
+                      </BottomDrawerDescription>
+                    ) : null}
+                  </div>
+                  {onCopy && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={savingQuote}
+                      onClick={onCopy}
+                      aria-label={`Copy ${selectedVerse.reference}`}
+                      title="Copy quote"
+                      className="-mr-1 -mt-0.5 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
 
                 <VerseFootnotesList
@@ -237,17 +255,33 @@ export function VerseContextMenu({
                   <p className="text-xs text-muted-foreground">{hintText}</p>
                 ) : null}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={savingQuote}
-                onClick={onClearSelection}
-                aria-label="Cancel selection"
-                className="-mr-1 -mt-1 h-7 w-7 shrink-0 text-muted-foreground"
-              >
-                <X className="h-4 w-4" />
-              </Button>
+              <div className="-mr-1 -mt-1 flex shrink-0 items-center gap-0.5">
+                {onCopy && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={savingQuote}
+                    onClick={onCopy}
+                    aria-label={`Copy ${selectedVerse.reference}`}
+                    title="Copy quote"
+                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={savingQuote}
+                  onClick={onClearSelection}
+                  aria-label="Cancel selection"
+                  className="h-7 w-7 text-muted-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
 
             <VerseFootnotesList
@@ -278,7 +312,7 @@ export function VerseContextMenu({
             )}
           >
             <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">Added {addedFeedback}</span>
+            <span className="truncate">{addedFeedback}</span>
           </div>,
           document.body,
         )}

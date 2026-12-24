@@ -169,6 +169,7 @@ export function BibleReaderPage() {
     handlePassageClick,
     selectVerseRange,
     addSelectedVerseToReflection,
+    copySelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
@@ -419,6 +420,7 @@ export function BibleReaderPage() {
         addedFeedback={addedFeedback}
         errorMessage={saveError}
         hasFloatingNav={!isPublicMode}
+        onCopy={() => void copySelectedVerse()}
         onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onClearSelection={clearSelection}

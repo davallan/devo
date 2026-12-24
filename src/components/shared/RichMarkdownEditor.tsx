@@ -17,6 +17,7 @@ import {
   currentListType$,
   activeEditor$,
   headingsPlugin,
+  insertMarkdown$,
   IS_BOLD,
   IS_ITALIC,
   listsPlugin,
@@ -39,6 +40,7 @@ import {
   $isTextNode,
   COMMAND_PRIORITY_HIGH,
   KEY_ENTER_COMMAND,
+  PASTE_COMMAND,
   type LexicalNode,
 } from 'lexical'
 import { Bold, Heading1, Heading2, Heading3, Italic, List, Quote } from 'lucide-react'
@@ -92,10 +94,26 @@ function isAtEndOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: Quot
   return current === quoteNode
 }
 
+function isMarkdownBlockquoteText(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  const lines = trimmed.split(/\r?\n/)
+  let hasQuoteContent = false
+  for (const line of lines) {
+    const t = line.trim()
+    if (!t) continue
+    if (!t.startsWith('>')) return false
+    if (t.slice(1).trim().length > 0) {
+      hasQuoteContent = true
+    }
+  }
+  return hasQuoteContent
+}
+
 const quoteBreakoutPlugin = realmPlugin({
   init(realm) {
     realm.pub(createRootEditorSubscription$, (editor) => {
-      return editor.registerCommand(
+      const unregisterEnter = editor.registerCommand(
         KEY_ENTER_COMMAND,
         (event) => {
           if (event?.shiftKey) return false
@@ -173,6 +191,28 @@ const quoteBreakoutPlugin = realmPlugin({
         },
         COMMAND_PRIORITY_HIGH,
       )
+
+      const unregisterPaste = editor.registerCommand(
+        PASTE_COMMAND,
+        (event) => {
+          if (!(event instanceof ClipboardEvent) || !event.clipboardData) return false
+          const plain = event.clipboardData.getData('text/plain')
+          if (!isMarkdownBlockquoteText(plain)) return false
+
+          const selection = $getSelection()
+          if (!$isRangeSelection(selection) || selection.getNodes().length === 0) return false
+
+          event.preventDefault()
+          realm.pub(insertMarkdown$, plain.trim())
+          return true
+        },
+        COMMAND_PRIORITY_HIGH,
+      )
+
+      return () => {
+        unregisterEnter()
+        unregisterPaste()
+      }
     })
   },
 })

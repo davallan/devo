@@ -350,6 +350,7 @@ export function FullBiblePage() {
     handlePassageClick,
     selectVerseRange,
     addSelectedVerseToMarginNote,
+    copySelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
@@ -768,6 +769,7 @@ export function FullBiblePage() {
         hasFloatingNav={false}
         desktopMarginNotesOpen={desktopNotesOpen}
         returnTarget={contextReturnTarget}
+        onCopy={() => void copySelectedVerse()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}
         onClearSelection={() => {
