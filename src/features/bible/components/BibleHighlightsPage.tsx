@@ -4,10 +4,10 @@ import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-rout
 import {
   ArrowUpDown,
   Check,
-  ChevronDown,
   Highlighter,
   Pencil,
   Plus,
+  Tag,
   Tags,
 } from 'lucide-react'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
@@ -23,7 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useToast } from '@/contexts/toast-context'
-import { HighlightCategoryDialog } from '@/features/bible/components/HighlightCategoryDialog'
+import { HighlightTagDialog } from '@/features/bible/components/HighlightTagDialog'
 import { OfflineBibleNudgeBanner } from '@/features/bible/components/OfflineBibleNudgeBanner'
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
 import { bibleChapterQueryKey } from '@/features/bible/hooks/useBibleChapter'
@@ -34,17 +34,16 @@ import {
   fetchBsbPassage,
 } from '@/features/bible/lib/bsbApi'
 import {
-  getHighlightSwatchClass,
   groupBibleHighlights,
   type GroupedBibleHighlight,
-  type HighlightCategory,
-  type HighlightColorKey,
+  type HighlightTag,
+  normalizeTagIds,
 } from '@/features/bible/lib/highlights'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-type CategoryFilter = 'all' | 'default' | string
+type TagFilter = 'all' | 'untagged' | string
 type SortOrder = 'recent' | 'canonical'
 
 const PAGE_SIZE = 30
@@ -56,34 +55,42 @@ export function BibleHighlightsPage() {
   const { showToast } = useToast()
 
   const {
-    categories,
-    categoryMap,
+    tags,
+    tagMap,
     bibleHighlights,
     loading,
     error,
-    setBibleHighlights,
+    highlightVerses,
+    setVersesTags,
     removeBibleHighlights,
-    createCategory,
-    updateCategory,
-    deleteCategory,
+    createTag,
+    renameTag,
+    deleteTag,
   } = useHighlights()
 
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
+  const [tagFilter, setTagFilter] = useState<TagFilter>('all')
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false)
-  const [editingCategory, setEditingCategory] = useState<HighlightCategory | null>(null)
-  const [categoryEditorOpen, setCategoryEditorOpen] = useState(false)
-  const [recategorizing, setRecategorizing] = useState<GroupedBibleHighlight | null>(null)
-  const [pendingAssignTarget, setPendingAssignTarget] = useState<GroupedBibleHighlight | null>(null)
+  const [manageTagsOpen, setManageTagsOpen] = useState(false)
+  const [editingTag, setEditingTag] = useState<HighlightTag | null>(null)
+  const [tagEditorOpen, setTagEditorOpen] = useState(false)
+  const [editingHighlightKeys, setEditingHighlightKeys] = useState<{
+    reference: string
+    keys: string[]
+  } | null>(null)
+  const [pendingAttachTarget, setPendingAttachTarget] = useState<{
+    reference: string
+    keys: string[]
+    currentTagIds: string[]
+  } | null>(null)
 
-  const validCategoryIds = useMemo(() => new Set(categories.map((c) => c.id)), [categories])
-  const effectiveCategoryFilter =
-    categoryFilter === 'all' || categoryFilter === 'default' || validCategoryIds.has(categoryFilter)
-      ? categoryFilter
+  const validTagIds = useMemo(() => new Set(tags.map((t) => t.id)), [tags])
+  const effectiveTagFilter =
+    tagFilter === 'all' || tagFilter === 'untagged' || validTagIds.has(tagFilter)
+      ? tagFilter
       : 'all'
 
-  const filterKey = `${effectiveCategoryFilter}|${sortOrder}`
+  const filterKey = `${effectiveTagFilter}|${sortOrder}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey)
@@ -91,29 +98,31 @@ export function BibleHighlightsPage() {
   }
 
   const groupedHighlights = useMemo(
-    () => groupBibleHighlights(bibleHighlights, validCategoryIds),
-    [bibleHighlights, validCategoryIds],
+    () => groupBibleHighlights(bibleHighlights, validTagIds),
+    [bibleHighlights, validTagIds],
   )
 
   const totalCount = groupedHighlights.length
 
-  const { defaultCount, categoryCounts } = useMemo(() => {
-    let defCount = 0
+  const { untaggedCount, tagCounts } = useMemo(() => {
+    let untagged = 0
     const counts = new Map<string, number>()
     for (const item of groupedHighlights) {
-      if (item.categoryId === null) {
-        defCount += 1
+      if (item.tagIds.length === 0) {
+        untagged += 1
       } else {
-        counts.set(item.categoryId, (counts.get(item.categoryId) ?? 0) + 1)
+        for (const tagId of item.tagIds) {
+          counts.set(tagId, (counts.get(tagId) ?? 0) + 1)
+        }
       }
     }
-    return { defaultCount: defCount, categoryCounts: counts }
+    return { untaggedCount: untagged, tagCounts: counts }
   }, [groupedHighlights])
 
   const filteredItems = useMemo(() => {
     const filtered = groupedHighlights.filter((item) => {
-      if (effectiveCategoryFilter === 'default') return item.categoryId === null
-      if (effectiveCategoryFilter !== 'all') return item.categoryId === effectiveCategoryFilter
+      if (effectiveTagFilter === 'untagged') return item.tagIds.length === 0
+      if (effectiveTagFilter !== 'all') return item.tagIds.includes(effectiveTagFilter)
       return true
     })
 
@@ -121,7 +130,7 @@ export function BibleHighlightsPage() {
       return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
     }
     return [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [groupedHighlights, effectiveCategoryFilter, sortOrder])
+  }, [groupedHighlights, effectiveTagFilter, sortOrder])
 
   const visibleItems = useMemo(() => filteredItems.slice(0, limit), [filteredItems, limit])
   const hasMore = filteredItems.length > visibleItems.length
@@ -168,6 +177,13 @@ export function BibleHighlightsPage() {
     return map
   }, [distinctChapters, chapterQueries])
 
+  const editingHighlightCurrentTagIds = useMemo(() => {
+    if (!editingHighlightKeys) return []
+    const firstKey = editingHighlightKeys.keys[0]
+    const raw = firstKey ? (bibleHighlights[firstKey]?.tagIds ?? []) : []
+    return normalizeTagIds(raw, validTagIds)
+  }, [editingHighlightKeys, bibleHighlights, validTagIds])
+
   const handleBack = () => {
     if (canGoBack) {
       router.history.back()
@@ -176,40 +192,44 @@ export function BibleHighlightsPage() {
     }
   }
 
-  const openNewCategory = (assignTo?: GroupedBibleHighlight | null) => {
-    setEditingCategory(null)
-    setPendingAssignTarget(assignTo ?? null)
-    setCategoryEditorOpen(true)
+  const openNewTag = (
+    attachTo?: { reference: string; keys: string[]; currentTagIds: string[] } | null,
+  ) => {
+    setEditingTag(null)
+    setPendingAttachTarget(attachTo ?? null)
+    setTagEditorOpen(true)
   }
 
-  const openEditCategory = (cat: HighlightCategory) => {
-    setEditingCategory(cat)
-    setPendingAssignTarget(null)
-    setCategoryEditorOpen(true)
+  const openEditTag = (tag: HighlightTag) => {
+    setEditingTag(tag)
+    setPendingAttachTarget(null)
+    setTagEditorOpen(true)
   }
 
-  const handleSaveCategory = async (name: string, color: HighlightColorKey) => {
-    if (editingCategory) {
-      await updateCategory(editingCategory.id, name, color)
-      showToast({ message: `Updated category “${name}”` })
+  const handleSaveTag = async (name: string) => {
+    if (editingTag) {
+      await renameTag(editingTag.id, name)
+      showToast({ message: `Renamed tag to “${name}”` })
     } else {
-      const created = await createCategory(name, color)
-      if (pendingAssignTarget) {
-        await setBibleHighlights(pendingAssignTarget.keys, created.id)
-        showToast({ message: `Moved ${pendingAssignTarget.reference} to ${created.name}` })
-        setPendingAssignTarget(null)
+      const created = await createTag(name)
+      if (pendingAttachTarget) {
+        const nextTags = normalizeTagIds([...pendingAttachTarget.currentTagIds, created.id])
+        await setVersesTags(pendingAttachTarget.keys, nextTags)
+        showToast({ message: `Tagged ${pendingAttachTarget.reference} with ${created.name}` })
+        setPendingAttachTarget(null)
       } else {
-        showToast({ message: `Created category “${created.name}”` })
+        showToast({ message: `Created tag “${created.name}”` })
       }
     }
   }
 
-  const handleRecategorize = async (target: GroupedBibleHighlight, nextCategoryId: string | null) => {
-    setRecategorizing(null)
-    if (target.categoryId === nextCategoryId) return
-    await setBibleHighlights(target.keys, nextCategoryId)
-    const label = nextCategoryId ? (categoryMap.get(nextCategoryId)?.name ?? 'Default') : 'Default'
-    showToast({ message: `Moved ${target.reference} to ${label}` })
+  const handleToggleHighlightTag = async (tagId: string) => {
+    if (!editingHighlightKeys) return
+    const hasTag = editingHighlightCurrentTagIds.includes(tagId)
+    const nextTags = hasTag
+      ? editingHighlightCurrentTagIds.filter((id) => id !== tagId)
+      : normalizeTagIds([...editingHighlightCurrentTagIds, tagId])
+    await setVersesTags(editingHighlightKeys.keys, nextTags)
   }
 
   const handleDeleteHighlight = async (hl: GroupedBibleHighlight) => {
@@ -226,7 +246,10 @@ export function BibleHighlightsPage() {
       action: {
         label: 'Undo',
         onClick: async () => {
-          await setBibleHighlights(hl.keys, hl.categoryId, { timestampsMs: savedTimestamps })
+          await highlightVerses(hl.keys, {
+            tagIds: hl.tagIds,
+            timestampsMs: savedTimestamps,
+          })
         },
       },
     })
@@ -252,12 +275,12 @@ export function BibleHighlightsPage() {
               size="sm"
               onClick={() => {
                 hapticTap()
-                setManageCategoriesOpen(true)
+                setManageTagsOpen(true)
               }}
-              aria-label="Manage highlight categories"
+              aria-label="Manage tags"
             >
               <Tags className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Categories</span>
+              <span className="hidden sm:inline">Tags</span>
             </Button>
             {totalCount > 1 && (
               <Button
@@ -297,8 +320,7 @@ export function BibleHighlightsPage() {
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">No highlights yet</p>
               <p className="max-w-xs text-xs text-muted-foreground">
-                Tap any verse in Scripture to highlight it with your theme color or a custom
-                category.
+                Tap any verse in Scripture to highlight it and organize it with tags.
               </p>
             </div>
             <Button asChild size="sm" variant="outline" onClick={() => hapticTap()}>
@@ -313,22 +335,22 @@ export function BibleHighlightsPage() {
             benefitLabel="instant highlight previews"
           />
 
-          {categories.length > 0 && (
+          {tags.length > 0 && (
             <div
               role="group"
-              aria-label="Filter by category"
+              aria-label="Filter by tag"
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
-                aria-pressed={effectiveCategoryFilter === 'all'}
+                aria-pressed={effectiveTagFilter === 'all'}
                 onClick={() => {
                   hapticTap()
-                  setCategoryFilter('all')
+                  setTagFilter('all')
                 }}
                 className={cn(
                   'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-                  effectiveCategoryFilter === 'all'
+                  effectiveTagFilter === 'all'
                     ? 'border-primary bg-primary/15 font-medium text-foreground'
                     : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
@@ -337,54 +359,46 @@ export function BibleHighlightsPage() {
                 <span className="tabular-nums opacity-70">{totalCount}</span>
               </button>
 
-              <button
-                type="button"
-                aria-pressed={effectiveCategoryFilter === 'default'}
-                onClick={() => {
-                  hapticTap()
-                  setCategoryFilter('default')
-                }}
-                className={cn(
-                  'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-                  effectiveCategoryFilter === 'default'
-                    ? 'border-primary bg-primary/15 font-medium text-foreground'
-                    : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn('h-2.5 w-2.5 rounded-full', getHighlightSwatchClass('default'))}
-                />
-                <span>Default</span>
-                <span className="tabular-nums opacity-70">{defaultCount}</span>
-              </button>
+              {untaggedCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={effectiveTagFilter === 'untagged'}
+                  onClick={() => {
+                    hapticTap()
+                    setTagFilter('untagged')
+                  }}
+                  className={cn(
+                    'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+                    effectiveTagFilter === 'untagged'
+                      ? 'border-primary bg-primary/15 font-medium text-foreground'
+                      : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <span>Untagged</span>
+                  <span className="tabular-nums opacity-70">{untaggedCount}</span>
+                </button>
+              )}
 
-              {categories.map((cat) => {
-                const count = categoryCounts.get(cat.id) ?? 0
+              {tags.map((tag) => {
+                const count = tagCounts.get(tag.id) ?? 0
                 return (
                   <button
-                    key={cat.id}
+                    key={tag.id}
                     type="button"
-                    aria-pressed={effectiveCategoryFilter === cat.id}
+                    aria-pressed={effectiveTagFilter === tag.id}
                     onClick={() => {
                       hapticTap()
-                      setCategoryFilter(cat.id)
+                      setTagFilter(tag.id)
                     }}
                     className={cn(
-                      'inline-flex h-7 max-w-[11rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-                      effectiveCategoryFilter === cat.id
+                      'inline-flex h-7 max-w-[11rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
+                      effectiveTagFilter === tag.id
                         ? 'border-primary bg-primary/15 font-medium text-foreground'
                         : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
                     )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'h-2.5 w-2.5 shrink-0 rounded-full',
-                        getHighlightSwatchClass(cat.color),
-                      )}
-                    />
-                    <span className="truncate">{cat.name}</span>
+                    <Tag className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                    <span className="truncate">{tag.name}</span>
                     <span className="shrink-0 tabular-nums opacity-70">{count}</span>
                   </button>
                 )
@@ -395,9 +409,7 @@ export function BibleHighlightsPage() {
           {filteredItems.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center">
-                <p className="text-sm text-muted-foreground">
-                  No highlights in this category yet.
-                </p>
+                <p className="text-sm text-muted-foreground">No highlights match this tag yet.</p>
               </CardContent>
             </Card>
           ) : (
@@ -405,21 +417,41 @@ export function BibleHighlightsPage() {
               <Card>
                 <div className="divide-y divide-border">
                   {visibleItems.map((hl) => {
-                  const category = hl.categoryId ? categoryMap.get(hl.categoryId) : undefined
-                  const color = category ? category.color : 'default'
-                  const passage = chapterDataByKey.get(`${hl.bookId}:${hl.chapter}`)
-                  const chapter = passage?.chapters[0]
-                  const text = chapter
-                    ? extractChapterVerseText(chapter, hl.startVerse, hl.endVerse)
-                    : null
+                    const appliedTags = hl.tagIds
+                      .map((id) => tagMap.get(id))
+                      .filter((t): t is HighlightTag => Boolean(t))
+                    const passage = chapterDataByKey.get(`${hl.bookId}:${hl.chapter}`)
+                    const chapter = passage?.chapters[0]
+                    const text = chapter
+                      ? extractChapterVerseText(chapter, hl.startVerse, hl.endVerse)
+                      : null
 
-                  return (
-                    <div
-                      key={hl.id}
-                      className="group relative flex items-start gap-2 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1.5 py-3.5 pl-4 pr-2 sm:pl-5">
-                        <div className="flex flex-wrap items-center gap-2">
+                    return (
+                      <div
+                        key={hl.id}
+                        className="group relative flex items-start gap-2 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5 py-3.5 pl-4 pr-2 sm:pl-5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to="/bible"
+                              search={{
+                                book: hl.bookId,
+                                chapter: hl.chapter,
+                                verse: hl.startVerse,
+                                endVerse: hl.endVerse > hl.startVerse ? hl.endVerse : undefined,
+                              }}
+                              onClick={() => hapticTap()}
+                              className="font-serif text-sm font-semibold text-primary hover:underline"
+                            >
+                              {hl.reference}
+                            </Link>
+
+                            <span className="ml-auto text-xs text-muted-foreground">
+                              {formatShortDate(hl.updatedAt)}
+                            </span>
+                          </div>
+
                           <Link
                             to="/bible"
                             search={{
@@ -429,71 +461,72 @@ export function BibleHighlightsPage() {
                               endVerse: hl.endVerse > hl.startVerse ? hl.endVerse : undefined,
                             }}
                             onClick={() => hapticTap()}
-                            className="font-serif text-sm font-semibold text-primary hover:underline"
+                            className="block"
                           >
-                            {hl.reference}
+                            <p className="line-clamp-3 font-reading text-sm leading-relaxed text-foreground/90">
+                              {text ? (
+                                <span className="bible-passage">
+                                  <span data-highlight="true">{text}</span>
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">Loading text…</span>
+                              )}
+                            </p>
                           </Link>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              hapticTap()
-                              setRecategorizing(hl)
-                            }}
-                            aria-label={`Change category for ${hl.reference} (currently ${category ? category.name : 'Default'})`}
-                            title="Change category"
-                            className="inline-flex h-5 max-w-[9.5rem] cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'h-2 w-2 shrink-0 rounded-full',
-                                getHighlightSwatchClass(color),
-                              )}
-                            />
-                            <span className="truncate">{category ? category.name : 'Default'}</span>
-                            <ChevronDown className="h-2.5 w-2.5 shrink-0 opacity-70" aria-hidden="true" />
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {appliedTags.map((tag) => (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => {
+                                  hapticTap()
+                                  setEditingHighlightKeys({
+                                    reference: hl.reference,
+                                    keys: hl.keys,
+                                  })
+                                }}
+                                aria-label={`Edit tags for ${hl.reference}`}
+                                className="inline-flex h-5 max-w-[10rem] cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground"
+                              >
+                                <Tag className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                                <span className="truncate">{tag.name}</span>
+                              </button>
+                            ))}
 
-                          <span className="ml-auto text-xs text-muted-foreground">
-                            {formatShortDate(hl.updatedAt)}
-                          </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                hapticTap()
+                                setEditingHighlightKeys({
+                                  reference: hl.reference,
+                                  keys: hl.keys,
+                                })
+                              }}
+                              aria-label={
+                                appliedTags.length > 0
+                                  ? `Edit tags for ${hl.reference}`
+                                  : `Add tags to ${hl.reference}`
+                              }
+                              className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border/80 px-2 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                            >
+                              <Plus className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>{appliedTags.length > 0 ? 'Tags' : 'Add tag'}</span>
+                            </button>
+                          </div>
                         </div>
 
-                        <Link
-                          to="/bible"
-                          search={{
-                            book: hl.bookId,
-                            chapter: hl.chapter,
-                            verse: hl.startVerse,
-                            endVerse: hl.endVerse > hl.startVerse ? hl.endVerse : undefined,
-                          }}
-                          onClick={() => hapticTap()}
-                          className="block"
-                        >
-                          <p className="line-clamp-3 font-reading text-sm leading-relaxed text-foreground/90">
-                            {text ? (
-                              <span className="bible-passage">
-                                <span data-highlight={color}>{text}</span>
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">Loading text…</span>
-                            )}
-                          </p>
-                        </Link>
+                        <HoldToDeleteButton
+                          iconOnly
+                          durationMs={1500}
+                          ariaLabel={`Hold to remove highlight for ${hl.reference}`}
+                          title="Hold to remove highlight"
+                          onConfirm={() => handleDeleteHighlight(hl)}
+                          className="mr-2 mt-2.5 shrink-0"
+                        />
                       </div>
-
-                      <HoldToDeleteButton
-                        iconOnly
-                        durationMs={1500}
-                        ariaLabel={`Hold to remove highlight for ${hl.reference}`}
-                        title="Hold to remove highlight"
-                        onConfirm={() => handleDeleteHighlight(hl)}
-                        className="mr-2 mt-2.5 shrink-0"
-                      />
-                    </div>
-                  )
-                })}
+                    )
+                  })}
                 </div>
               </Card>
 
@@ -521,73 +554,54 @@ export function BibleHighlightsPage() {
         </>
       )}
 
-      <Dialog open={Boolean(recategorizing)} onOpenChange={(open) => !open && setRecategorizing(null)}>
+      <Dialog
+        open={Boolean(editingHighlightKeys)}
+        onOpenChange={(open) => !open && setEditingHighlightKeys(null)}
+      >
         <DialogContent className="max-w-xs">
           <DialogHeader>
-            <DialogTitle className="font-serif">Change Category</DialogTitle>
-            {recategorizing && (
-              <DialogDescription>{recategorizing.reference}</DialogDescription>
+            <DialogTitle className="font-serif">Edit Tags</DialogTitle>
+            {editingHighlightKeys && (
+              <DialogDescription>{editingHighlightKeys.reference}</DialogDescription>
             )}
           </DialogHeader>
 
-          {recategorizing && (
+          {editingHighlightKeys && (
             <div className="space-y-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap()
-                  void handleRecategorize(recategorizing, null)
-                }}
-                className={cn(
-                  'flex w-full cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm transition-colors',
-                  recategorizing.categoryId === null
-                    ? 'border-primary/40 bg-primary/10 font-medium text-foreground'
-                    : 'border-border/80 bg-background/60 text-foreground hover:bg-accent',
-                )}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className={cn('h-3 w-3 rounded-full', getHighlightSwatchClass('default'))}
-                  />
-                  <span>Default</span>
-                </span>
-                {recategorizing.categoryId === null && (
-                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
-                )}
-              </button>
-
-              {categories.map((cat) => {
-                const isSelected = recategorizing.categoryId === cat.id
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      hapticTap()
-                      void handleRecategorize(recategorizing, cat.id)
-                    }}
-                    className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',
-                      isSelected
-                        ? 'border-primary/40 bg-primary/10 font-medium text-foreground'
-                        : 'border-border/80 bg-background/60 text-foreground hover:bg-accent',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'h-3 w-3 shrink-0 rounded-full',
-                          getHighlightSwatchClass(cat.color),
-                        )}
-                      />
-                      <span className="truncate">{cat.name}</span>
-                    </span>
-                    {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
-                  </button>
-                )
-              })}
+              {tags.length === 0 ? (
+                <p className="py-2 text-xs text-muted-foreground">
+                  No tags yet. Create your first tag below.
+                </p>
+              ) : (
+                tags.map((tag) => {
+                  const isSelected = editingHighlightCurrentTagIds.includes(tag.id)
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        hapticTap()
+                        void handleToggleHighlightTag(tag.id)
+                      }}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',
+                        isSelected
+                          ? 'border-primary/40 bg-primary/10 font-medium text-foreground'
+                          : 'border-border/80 bg-background/60 text-foreground hover:bg-accent',
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Tag className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+                        <span className="truncate">{tag.name}</span>
+                      </span>
+                      {isSelected && (
+                        <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      )}
+                    </button>
+                  )
+                })
+              )}
 
               <Button
                 type="button"
@@ -596,78 +610,69 @@ export function BibleHighlightsPage() {
                 className="mt-1 w-full gap-1.5"
                 onClick={() => {
                   hapticTap()
-                  const target = recategorizing
-                  setRecategorizing(null)
-                  openNewCategory(target)
+                  const target = {
+                    reference: editingHighlightKeys.reference,
+                    keys: editingHighlightKeys.keys,
+                    currentTagIds: editingHighlightCurrentTagIds,
+                  }
+                  setEditingHighlightKeys(null)
+                  openNewTag(target)
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>New Category</span>
+                <span>New Tag</span>
               </Button>
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={manageCategoriesOpen} onOpenChange={setManageCategoriesOpen}>
+      <Dialog open={manageTagsOpen} onOpenChange={setManageTagsOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="font-serif">Highlight Categories</DialogTitle>
+            <DialogTitle className="font-serif">Highlight Tags</DialogTitle>
             <DialogDescription>
-              Create custom categories with distinct colors for Scripture highlights.
+              Apply one or more tags to any highlighted Scripture passage.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-sm">
-              <span className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className={cn('h-3 w-3 rounded-full', getHighlightSwatchClass('default'))}
-                />
-                <span className="font-medium text-foreground">Default</span>
-              </span>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                Theme · {defaultCount}
-              </span>
-            </div>
-
-            {categories.map((cat) => {
-              const count = categoryCounts.get(cat.id) ?? 0
-              return (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'h-3 w-3 shrink-0 rounded-full',
-                        getHighlightSwatchClass(cat.color),
-                      )}
-                    />
-                    <span className="truncate font-medium text-foreground">{cat.name}</span>
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Edit ${cat.name}`}
-                      onClick={() => {
-                        hapticTap()
-                        openEditCategory(cat)
-                      }}
-                      className="h-7 w-7 shrink-0 text-muted-foreground"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
+            {tags.length === 0 ? (
+              <p className="py-2 text-xs text-muted-foreground">
+                No tags created yet.
+              </p>
+            ) : (
+              tags.map((tag) => {
+                const count = tagCounts.get(tag.id) ?? 0
+                return (
+                  <div
+                    key={tag.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Tag className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+                      <span className="truncate font-medium text-foreground">{tag.name}</span>
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${tag.name}`}
+                        onClick={() => {
+                          hapticTap()
+                          openEditTag(tag)
+                        }}
+                        className="h-7 w-7 shrink-0 text-muted-foreground"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              )
-            })}
+                )
+              })
+            )}
 
             <Button
               type="button"
@@ -676,29 +681,29 @@ export function BibleHighlightsPage() {
               className="w-full gap-1.5"
               onClick={() => {
                 hapticTap()
-                openNewCategory()
+                openNewTag()
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>New Category</span>
+              <span>New Tag</span>
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      <HighlightCategoryDialog
-        open={categoryEditorOpen}
+      <HighlightTagDialog
+        open={tagEditorOpen}
         onOpenChange={(open) => {
-          setCategoryEditorOpen(open)
-          if (!open) setPendingAssignTarget(null)
+          setTagEditorOpen(open)
+          if (!open) setPendingAttachTarget(null)
         }}
-        editingCategory={editingCategory}
-        onSave={handleSaveCategory}
+        editingTag={editingTag}
+        onSave={handleSaveTag}
         onDelete={async (id) => {
-          const catName = categoryMap.get(id)?.name
-          await deleteCategory(id)
-          if (catName) {
-            showToast({ message: `Deleted category “${catName}”` })
+          const tagName = tagMap.get(id)?.name
+          await deleteTag(id)
+          if (tagName) {
+            showToast({ message: `Deleted tag “${tagName}”` })
           }
         }}
       />

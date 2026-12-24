@@ -3,32 +3,31 @@ import { deleteField, doc, onSnapshot, setDoc, type FieldValue } from 'firebase/
 import { useAuth } from '@/contexts/auth-context'
 import {
   type BibleHighlightRecord,
-  type HighlightCategory,
-  type HighlightColorKey,
-  isHighlightColorKey,
+  type HighlightTag,
+  normalizeTagIds,
   parseBibleHighlightKey,
-  type ResolvedHighlightColor,
 } from '@/features/bible/lib/highlights'
 import { db } from '@/lib/firebase'
 import { awaitFirestoreWrite } from '@/lib/firestore'
 
-interface StoredCategory {
+interface LegacyStoredCategory {
   n?: unknown
-  c?: unknown
 }
 
 interface StoredBibleHighlight {
+  g?: unknown
+  /** Legacy single category ID field from before multi-tag highlights. */
   c?: unknown
   t?: unknown
 }
 
 interface HighlightsStoreState {
-  categories: HighlightCategory[]
+  tags: HighlightTag[]
   bible: Record<string, BibleHighlightRecord>
 }
 
 const EMPTY_STATE: HighlightsStoreState = {
-  categories: [],
+  tags: [],
   bible: {},
 }
 
@@ -48,18 +47,30 @@ function normalizeHighlightsDoc(raw: unknown): HighlightsStoreState {
   if (!raw || typeof raw !== 'object') return EMPTY_STATE
   const obj = raw as Record<string, unknown>
 
-  const categories: HighlightCategory[] = []
+  const tagsById = new Map<string, HighlightTag>()
+
+  // Backward-compatible read of legacy `cats` definitions as tags.
   if (obj.cats && typeof obj.cats === 'object' && !Array.isArray(obj.cats)) {
     for (const [id, val] of Object.entries(obj.cats as Record<string, unknown>)) {
       if (!id || !val || typeof val !== 'object') continue
-      const rec = val as StoredCategory
+      const rec = val as LegacyStoredCategory
       const name = typeof rec.n === 'string' ? rec.n.trim() : ''
       if (!name) continue
-      const color: HighlightColorKey = isHighlightColorKey(rec.c) ? rec.c : 'amber'
-      categories.push({ id, name, color })
+      tagsById.set(id, { id, name })
     }
   }
-  categories.sort((a, b) => a.name.localeCompare(b.name))
+
+  // Current compact `tags` map: `{ [id]: name }`.
+  if (obj.tags && typeof obj.tags === 'object' && !Array.isArray(obj.tags)) {
+    for (const [id, val] of Object.entries(obj.tags as Record<string, unknown>)) {
+      if (!id || typeof val !== 'string') continue
+      const name = val.trim()
+      if (!name) continue
+      tagsById.set(id, { id, name })
+    }
+  }
+
+  const tags = Array.from(tagsById.values()).sort((a, b) => a.name.localeCompare(b.name))
 
   const bible: Record<string, BibleHighlightRecord> = {}
   if (obj.bible && typeof obj.bible === 'object' && !Array.isArray(obj.bible)) {
@@ -67,29 +78,35 @@ function normalizeHighlightsDoc(raw: unknown): HighlightsStoreState {
       const parsed = parseBibleHighlightKey(rawKey)
       if (!parsed || !val || typeof val !== 'object') continue
       const rec = val as StoredBibleHighlight
-      const categoryId = typeof rec.c === 'string' && rec.c.trim() ? rec.c.trim() : null
+
+      let rawTagIds: string[] = []
+      if (Array.isArray(rec.g)) {
+        rawTagIds = rec.g.filter((item): item is string => typeof item === 'string')
+      } else if (typeof rec.c === 'string' && rec.c.trim()) {
+        rawTagIds = [rec.c.trim()]
+      }
+
       bible[parsed.key] = {
-        categoryId,
+        tagIds: normalizeTagIds(rawTagIds),
         updatedAt: toEpochMillis(rec.t),
       }
     }
   }
 
-  return { categories, bible }
+  return { tags, bible }
 }
 
 function serializeLocalState(state: HighlightsStoreState): Record<string, unknown> {
-  const cats: Record<string, { n: string; c: HighlightColorKey }> = {}
-  for (const cat of state.categories) {
-    cats[cat.id] = { n: cat.name, c: cat.color }
+  const tags: Record<string, string> = {}
+  for (const tag of state.tags) {
+    tags[tag.id] = tag.name
   }
-  const bible: Record<string, { c?: string; t: number }> = {}
+  const bible: Record<string, { g?: string[]; t: number }> = {}
   for (const [key, rec] of Object.entries(state.bible)) {
-    bible[key] = rec.categoryId
-      ? { c: rec.categoryId, t: Math.floor(rec.updatedAt / 1000) }
-      : { t: Math.floor(rec.updatedAt / 1000) }
+    const t = Math.floor(rec.updatedAt / 1000)
+    bible[key] = rec.tagIds.length > 0 ? { g: rec.tagIds, t } : { t }
   }
-  return { cats, bible }
+  return { tags, bible }
 }
 
 function loadLocalHighlights(): HighlightsStoreState {
@@ -113,15 +130,15 @@ function saveLocalHighlights(state: HighlightsStoreState): void {
   }
 }
 
-function generateCategoryId(): string {
+function generateTagId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID().slice(0, 8)
   }
-  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+  return `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 }
 
 /**
- * Syncs compact Scripture verse highlights and user-defined highlight categories
+ * Syncs compact Scripture verse highlights and multi-select verse tags
  * via a single Firestore document (`users/{uid}/study/highlights`) with localStorage fallback.
  */
 export function useHighlights() {
@@ -191,23 +208,21 @@ export function useHighlights() {
         ? remoteState.data
         : EMPTY_STATE
 
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+
   const loading = Boolean(db && user && !isPublicMode) && remoteState?.uid !== user?.uid
   const error =
     !isLocalOnly && user && remoteState?.uid === user.uid ? remoteState.error : null
 
-  const categoryMap = useMemo(
-    () => new Map(state.categories.map((cat) => [cat.id, cat])),
-    [state.categories],
+  const tagMap = useMemo(
+    () => new Map(state.tags.map((tag) => [tag.id, tag])),
+    [state.tags],
   )
 
-  const bibleHighlightColorMap = useMemo(() => {
-    const map = new Map<string, ResolvedHighlightColor>()
-    for (const [key, rec] of Object.entries(state.bible)) {
-      const cat = rec.categoryId ? categoryMap.get(rec.categoryId) : undefined
-      map.set(key, cat ? cat.color : 'default')
-    }
-    return map
-  }, [state.bible, categoryMap])
+  const highlightedVerseSet = useMemo(() => new Set(Object.keys(state.bible)), [state.bible])
 
   const applyOptimisticUpdate = useCallback(
     async (
@@ -247,50 +262,49 @@ export function useHighlights() {
     [isLocalOnly, isPublicMode, user],
   )
 
-  const stateRef = useRef(state)
-  useEffect(() => {
-    stateRef.current = state
-  }, [state])
-
-  const setBibleHighlights = useCallback(
+  const writeBibleEntries = useCallback(
     async (
-      keys: string[],
-      categoryId: string | null,
-      options?: { timestampsMs?: ReadonlyMap<string, number> },
+      entries: Array<{ key: string; tagIds: string[]; updatedAtMs?: number }>,
     ) => {
-      const normalizedKeys = keys
-        .map((k) => parseBibleHighlightKey(k)?.key)
-        .filter((k): k is string => Boolean(k))
-      if (normalizedKeys.length === 0) return
+      if (entries.length === 0) return
 
       const currentBible = stateRef.current.bible
       const fallbackNowSec = nowEpochSeconds()
-      const resolvedSecByKey = new Map<string, number>()
-      const biblePatch: Record<string, { c: string | FieldValue; t: number }> = {}
+      const resolved: Array<{ key: string; tagIds: string[]; tsSec: number }> = []
+      const biblePatch: Record<
+        string,
+        { g: string[] | FieldValue; c: FieldValue; t: number }
+      > = {}
 
-      for (const key of normalizedKeys) {
-        // Preserve original creation timestamp when recategorizing or overlapping existing highlights.
-        const explicitMs = options?.timestampsMs?.get(key)
-        const existingMs = currentBible[key]?.updatedAt
+      for (const entry of entries) {
+        const parsed = parseBibleHighlightKey(entry.key)
+        if (!parsed) continue
+        const existingMs = currentBible[parsed.key]?.updatedAt
         const tsSec =
-          explicitMs !== undefined
-            ? Math.floor(explicitMs / 1000)
+          entry.updatedAtMs !== undefined
+            ? Math.floor(entry.updatedAtMs / 1000)
             : existingMs !== undefined
               ? Math.floor(existingMs / 1000)
               : fallbackNowSec
-        resolvedSecByKey.set(key, tsSec)
-        biblePatch[key] = {
-          c: categoryId ?? deleteField(),
+        const cleanTags = normalizeTagIds(entry.tagIds)
+        resolved.push({ key: parsed.key, tagIds: cleanTags, tsSec })
+        biblePatch[parsed.key] = {
+          g: cleanTags.length > 0 ? cleanTags : deleteField(),
+          c: deleteField(),
           t: tsSec,
         }
       }
 
+      if (resolved.length === 0) return
+
       await applyOptimisticUpdate(
         (prev) => {
           const nextBible = { ...prev.bible }
-          for (const key of normalizedKeys) {
-            const tsSec = resolvedSecByKey.get(key) ?? fallbackNowSec
-            nextBible[key] = { categoryId, updatedAt: tsSec * 1000 }
+          for (const item of resolved) {
+            nextBible[item.key] = {
+              tagIds: item.tagIds,
+              updatedAt: item.tsSec * 1000,
+            }
           }
           return { ...prev, bible: nextBible }
         },
@@ -298,6 +312,71 @@ export function useHighlights() {
       )
     },
     [applyOptimisticUpdate],
+  )
+
+  /**
+   * Highlights the specified verses. When `tagIds` is omitted, preserves any existing tags
+   * on already-highlighted verses; preserves original creation timestamps.
+   */
+  const highlightVerses = useCallback(
+    async (
+      keys: string[],
+      options?: { tagIds?: string[]; timestampsMs?: ReadonlyMap<string, number> },
+    ) => {
+      const currentBible = stateRef.current.bible
+      const entries = keys.map((key) => {
+        const normalized = parseBibleHighlightKey(key)?.key ?? key
+        const existingTags = currentBible[normalized]?.tagIds ?? []
+        return {
+          key: normalized,
+          tagIds: options?.tagIds !== undefined ? options.tagIds : existingTags,
+          updatedAtMs: options?.timestampsMs?.get(normalized),
+        }
+      })
+      await writeBibleEntries(entries)
+    },
+    [writeBibleEntries],
+  )
+
+  /** Sets the exact tag list on the specified verses (highlighting any unhighlighted verses). */
+  const setVersesTags = useCallback(
+    async (keys: string[], tagIds: string[]) => {
+      const cleanTags = normalizeTagIds(tagIds)
+      await writeBibleEntries(keys.map((key) => ({ key, tagIds: cleanTags })))
+    },
+    [writeBibleEntries],
+  )
+
+  /**
+   * Toggles a single tag across the selected verses:
+   * - If every selected verse is already highlighted with `tagId`, removes `tagId` (keeping the highlight).
+   * - Otherwise adds `tagId` to all selected verses (highlighting any unhighlighted ones).
+   * Returns `true` if the tag was added, `false` if removed.
+   */
+  const toggleTagOnVerses = useCallback(
+    async (keys: string[], tagId: string): Promise<boolean> => {
+      const normalizedKeys = keys
+        .map((k) => parseBibleHighlightKey(k)?.key)
+        .filter((k): k is string => Boolean(k))
+      if (normalizedKeys.length === 0 || !tagId) return false
+
+      const currentBible = stateRef.current.bible
+      const allHaveTag = normalizedKeys.every(
+        (key) => currentBible[key]?.tagIds.includes(tagId) ?? false,
+      )
+
+      const entries = normalizedKeys.map((key) => {
+        const existing = currentBible[key]?.tagIds ?? []
+        const nextTags = allHaveTag
+          ? existing.filter((id) => id !== tagId)
+          : normalizeTagIds([...existing, tagId])
+        return { key, tagIds: nextTags }
+      })
+
+      await writeBibleEntries(entries)
+      return !allHaveTag
+    },
+    [writeBibleEntries],
   )
 
   const removeBibleHighlights = useCallback(
@@ -326,61 +405,76 @@ export function useHighlights() {
     [applyOptimisticUpdate],
   )
 
-  const createCategory = useCallback(
-    async (name: string, color: HighlightColorKey): Promise<HighlightCategory> => {
+  const createTag = useCallback(
+    async (name: string): Promise<HighlightTag> => {
       const cleanName = name.trim()
       if (!cleanName) {
-        throw new Error('Category name is required')
+        throw new Error('Tag name is required')
       }
-      const category: HighlightCategory = {
-        id: generateCategoryId(),
+
+      const existing = stateRef.current.tags.find(
+        (t) => t.name.toLowerCase() === cleanName.toLowerCase(),
+      )
+      if (existing) {
+        return existing
+      }
+
+      const tag: HighlightTag = {
+        id: generateTagId(),
         name: cleanName,
-        color,
       }
 
       await applyOptimisticUpdate(
         (prev) => ({
           ...prev,
-          categories: [...prev.categories, category].sort((a, b) => a.name.localeCompare(b.name)),
+          tags: [...prev.tags, tag].sort((a, b) => a.name.localeCompare(b.name)),
         }),
-        { cats: { [category.id]: { n: cleanName, c: color } } },
+        { tags: { [tag.id]: cleanName } },
       )
 
-      return category
+      return tag
     },
     [applyOptimisticUpdate],
   )
 
-  const updateCategory = useCallback(
-    async (id: string, name: string, color: HighlightColorKey) => {
+  const renameTag = useCallback(
+    async (id: string, name: string) => {
       const cleanName = name.trim()
       if (!id || !cleanName) return
 
       await applyOptimisticUpdate(
         (prev) => ({
           ...prev,
-          categories: prev.categories
-            .map((cat) => (cat.id === id ? { ...cat, name: cleanName, color } : cat))
+          tags: prev.tags
+            .map((tag) => (tag.id === id ? { ...tag, name: cleanName } : tag))
             .sort((a, b) => a.name.localeCompare(b.name)),
         }),
-        { cats: { [id]: { n: cleanName, c: color } } },
+        {
+          tags: { [id]: cleanName },
+          cats: { [id]: deleteField() },
+        },
       )
     },
     [applyOptimisticUpdate],
   )
 
-  const deleteCategory = useCallback(
+  const deleteTag = useCallback(
     async (id: string) => {
       if (!id) return
 
-      const biblePatch: Record<string, { c: FieldValue }> = {}
-      for (const [key, rec] of Object.entries(state.bible)) {
-        if (rec.categoryId === id) {
-          biblePatch[key] = { c: deleteField() }
+      const biblePatch: Record<string, { g: string[] | FieldValue; c: FieldValue }> = {}
+      for (const [key, rec] of Object.entries(stateRef.current.bible)) {
+        if (rec.tagIds.includes(id)) {
+          const remaining = rec.tagIds.filter((tagId) => tagId !== id)
+          biblePatch[key] = {
+            g: remaining.length > 0 ? remaining : deleteField(),
+            c: deleteField(),
+          }
         }
       }
 
       const payload: Record<string, unknown> = {
+        tags: { [id]: deleteField() },
         cats: { [id]: deleteField() },
       }
       if (Object.keys(biblePatch).length > 0) {
@@ -390,29 +484,33 @@ export function useHighlights() {
       await applyOptimisticUpdate((prev) => {
         const nextBible: Record<string, BibleHighlightRecord> = {}
         for (const [key, rec] of Object.entries(prev.bible)) {
-          nextBible[key] = rec.categoryId === id ? { ...rec, categoryId: null } : rec
+          nextBible[key] = rec.tagIds.includes(id)
+            ? { ...rec, tagIds: rec.tagIds.filter((tagId) => tagId !== id) }
+            : rec
         }
         return {
           ...prev,
-          categories: prev.categories.filter((cat) => cat.id !== id),
+          tags: prev.tags.filter((tag) => tag.id !== id),
           bible: nextBible,
         }
       }, payload)
     },
-    [applyOptimisticUpdate, state.bible],
+    [applyOptimisticUpdate],
   )
 
   return {
-    categories: state.categories,
-    categoryMap,
+    tags: state.tags,
+    tagMap,
     bibleHighlights: state.bible,
-    bibleHighlightColorMap,
+    highlightedVerseSet,
     loading,
     error,
-    setBibleHighlights,
+    highlightVerses,
+    setVersesTags,
+    toggleTagOnVerses,
     removeBibleHighlights,
-    createCategory,
-    updateCategory,
-    deleteCategory,
+    createTag,
+    renameTag,
+    deleteTag,
   }
 }

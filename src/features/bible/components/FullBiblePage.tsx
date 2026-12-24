@@ -48,7 +48,7 @@ import { useVerseSelection } from '@/features/bible/hooks/useVerseSelection'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import {
   makeBibleHighlightKey,
-  resolveBibleSelectionHighlightState,
+  resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
@@ -115,17 +115,18 @@ export function FullBiblePage() {
   const isChapterBookmarked = !isPublicMode && isBookmarked(book.bookId, chapter)
 
   const {
-    categories: highlightCategories,
-    categoryMap: highlightCategoryMap,
+    tags: highlightTags,
+    tagMap: highlightTagMap,
     bibleHighlights,
-    bibleHighlightColorMap,
-    setBibleHighlights,
+    highlightedVerseSet,
+    highlightVerses,
+    toggleTagOnVerses,
     removeBibleHighlights,
-    createCategory,
+    createTag,
   } = useHighlights()
-  const validCategoryIds = useMemo(
-    () => new Set(highlightCategories.map((c) => c.id)),
-    [highlightCategories],
+  const validTagIds = useMemo(
+    () => new Set(highlightTags.map((t) => t.id)),
+    [highlightTags],
   )
 
   const isMobile = useIsMobileDrawer()
@@ -424,42 +425,59 @@ export function FullBiblePage() {
       .map((item) => makeBibleHighlightKey(item.bookId, item.chapter, item.verse))
     if (bibleKeys.length === 0) return null
 
+    const summary = resolveBibleSelectionHighlightSummary(
+      bibleKeys,
+      bibleHighlights,
+      validTagIds,
+    )
+
     return {
-      categories: highlightCategories,
-      activeState: resolveBibleSelectionHighlightState(
-        bibleKeys,
-        bibleHighlights,
-        validCategoryIds,
-      ),
-      onHighlight: async (categoryId) => {
-        await setBibleHighlights(bibleKeys, categoryId)
-        const catName = categoryId ? highlightCategoryMap.get(categoryId)?.name : null
-        showToast({
-          message: catName
-            ? `Highlighted ${selectedVerse.reference} in ${catName}`
-            : `Highlighted ${selectedVerse.reference}`,
-        })
+      tags: highlightTags,
+      summary,
+      onToggleHighlight: async () => {
+        if (summary.highlightState === 'all') {
+          await removeBibleHighlights(bibleKeys)
+          showToast({ message: `Removed highlight for ${selectedVerse.reference}` })
+        } else {
+          await highlightVerses(bibleKeys)
+          showToast({ message: `Highlighted ${selectedVerse.reference}` })
+        }
       },
       onRemoveHighlight: async () => {
         await removeBibleHighlights(bibleKeys)
         showToast({ message: `Removed highlight for ${selectedVerse.reference}` })
       },
-      onCreateCategory: async (name, color) => {
-        const created = await createCategory(name, color)
-        await setBibleHighlights(bibleKeys, created.id)
-        showToast({ message: `Highlighted ${selectedVerse.reference} in ${created.name}` })
+      onToggleTag: async (tagId) => {
+        const added = await toggleTagOnVerses(bibleKeys, tagId)
+        const tagName = highlightTagMap.get(tagId)?.name
+        if (tagName) {
+          showToast({
+            message: added
+              ? `Tagged ${selectedVerse.reference} with ${tagName}`
+              : `Removed tag ${tagName} from ${selectedVerse.reference}`,
+          })
+        }
+      },
+      onCreateTag: async (name) => {
+        const created = await createTag(name)
+        const added = await toggleTagOnVerses(bibleKeys, created.id)
+        if (!added) {
+          await toggleTagOnVerses(bibleKeys, created.id)
+        }
+        showToast({ message: `Tagged ${selectedVerse.reference} with ${created.name}` })
       },
     }
   }, [
     isPublicMode,
     selectedVerse,
-    highlightCategories,
-    highlightCategoryMap,
+    highlightTags,
+    highlightTagMap,
     bibleHighlights,
-    validCategoryIds,
-    setBibleHighlights,
+    validTagIds,
+    highlightVerses,
+    toggleTagOnVerses,
     removeBibleHighlights,
-    createCategory,
+    createTag,
     showToast,
   ])
 
@@ -709,7 +727,7 @@ export function FullBiblePage() {
             errorCode={errorCode}
             readingSettings={readingSettings}
             selectable={!isPublicMode}
-            highlightedVerses={isPublicMode ? undefined : bibleHighlightColorMap}
+            highlightedVerses={isPublicMode ? undefined : highlightedVerseSet}
             bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
             onFootnoteClick={highlightFootnote}
             passageContainerRef={passageContainerRef}

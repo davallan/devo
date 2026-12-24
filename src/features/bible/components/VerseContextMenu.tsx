@@ -3,13 +3,16 @@ import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   Bookmark,
+  Check,
   Copy,
   Eraser,
   Feather,
   HeartHandshake,
+  Highlighter,
   Loader2,
   NotebookPen,
   Plus,
+  Tag,
   X,
 } from 'lucide-react'
 import {
@@ -19,32 +22,26 @@ import {
   BottomDrawerTitle,
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
-import { HighlightCategoryDialog } from '@/features/bible/components/HighlightCategoryDialog'
+import { HighlightTagDialog } from '@/features/bible/components/HighlightTagDialog'
 import { VerseFootnotesList } from '@/features/bible/components/VerseFootnotesList'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { collectSelectedVerseFootnotes } from '@/features/bible/lib/footnoteRefs'
-import {
-  getHighlightSwatchClass,
-  type HighlightCategory,
-  type HighlightColorKey,
+import type {
+  HighlightTag,
+  SelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-export type SelectedHighlightState =
-  | { kind: 'none' }
-  | { kind: 'mixed' }
-  | { kind: 'default' }
-  | { kind: 'category'; categoryId: string }
-
 export interface VerseHighlightControl {
-  categories: readonly HighlightCategory[]
-  activeState: SelectedHighlightState
-  onHighlight: (categoryId: string | null) => Promise<void> | void
+  tags: readonly HighlightTag[]
+  summary: SelectionHighlightSummary
+  onToggleHighlight: () => Promise<void> | void
   onRemoveHighlight: () => Promise<void> | void
-  onCreateCategory?: (name: string, color: HighlightColorKey) => Promise<void>
+  onToggleTag: (tagId: string) => Promise<void> | void
+  onCreateTag?: (name: string) => Promise<void>
 }
 
 export interface VerseBookmarkControl {
@@ -97,7 +94,7 @@ export function VerseContextMenu({
   onClearSelection,
 }: VerseContextMenuProps) {
   const isMobile = useIsMobile()
-  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
+  const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const isOpen = Boolean(selectedVerse)
 
   // Add bottom reading clearance and reposition toasts on mobile while the drawer is open.
@@ -137,70 +134,31 @@ export function VerseContextMenu({
   const highlightBar = highlightControl ? (
     <div
       role="group"
-      aria-label="Highlight selection"
+      aria-label="Highlight and tag selection"
       className="flex items-center gap-1.5 overflow-x-auto py-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <button
         type="button"
         disabled={savingQuote}
-        aria-pressed={highlightControl.activeState.kind === 'default'}
+        aria-pressed={highlightControl.summary.highlightState === 'all'}
         onClick={() => {
           hapticTap()
-          if (highlightControl.activeState.kind === 'default') {
-            void highlightControl.onRemoveHighlight()
-          } else {
-            void highlightControl.onHighlight(null)
-          }
+          void highlightControl.onToggleHighlight()
         }}
         className={cn(
           'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-          highlightControl.activeState.kind === 'default'
+          highlightControl.summary.highlightState === 'all'
             ? 'border-primary bg-primary/15 font-medium text-foreground'
             : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
         )}
       >
-        <span
-          aria-hidden="true"
-          className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass('default'))}
-        />
-        <span>{highlightControl.categories.length > 0 ? 'Default' : 'Highlight'}</span>
+        <Highlighter className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+        <span>
+          {highlightControl.summary.highlightState === 'all' ? 'Highlighted' : 'Highlight'}
+        </span>
       </button>
 
-      {highlightControl.categories.map((cat) => {
-        const isActive =
-          highlightControl.activeState.kind === 'category' &&
-          highlightControl.activeState.categoryId === cat.id
-        return (
-          <button
-            key={cat.id}
-            type="button"
-            disabled={savingQuote}
-            aria-pressed={isActive}
-            onClick={() => {
-              hapticTap()
-              if (isActive) {
-                void highlightControl.onRemoveHighlight()
-              } else {
-                void highlightControl.onHighlight(cat.id)
-              }
-            }}
-            className={cn(
-              'inline-flex h-7 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-              isActive
-                ? 'border-primary bg-primary/15 font-medium text-foreground'
-                : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn('h-2.5 w-2.5 shrink-0 rounded-full', getHighlightSwatchClass(cat.color))}
-            />
-            <span className="truncate">{cat.name}</span>
-          </button>
-        )
-      })}
-
-      {highlightControl.activeState.kind !== 'none' && (
+      {highlightControl.summary.highlightState === 'partial' && (
         <button
           type="button"
           disabled={savingQuote}
@@ -217,19 +175,52 @@ export function VerseContextMenu({
         </button>
       )}
 
-      {highlightControl.onCreateCategory && (
+      {(highlightControl.tags.length > 0 || highlightControl.onCreateTag) && (
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      )}
+
+      {highlightControl.tags.map((tag) => {
+        const isActive = highlightControl.summary.activeTagIds.has(tag.id)
+        return (
+          <button
+            key={tag.id}
+            type="button"
+            disabled={savingQuote}
+            aria-pressed={isActive}
+            onClick={() => {
+              hapticTap()
+              void highlightControl.onToggleTag(tag.id)
+            }}
+            className={cn(
+              'inline-flex h-7 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
+              isActive
+                ? 'border-primary bg-primary/15 font-medium text-foreground'
+                : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+          >
+            {isActive ? (
+              <Check className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+            ) : (
+              <Tag className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+            )}
+            <span className="truncate">{tag.name}</span>
+          </button>
+        )
+      })}
+
+      {highlightControl.onCreateTag && (
         <button
           type="button"
           disabled={savingQuote}
           onClick={() => {
             hapticTap()
-            setCategoryDialogOpen(true)
+            setTagDialogOpen(true)
           }}
-          aria-label="New highlight category"
+          aria-label="New tag"
           className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
         >
           <Plus className="h-3 w-3" aria-hidden="true" />
-          <span>Category</span>
+          <span>Tag</span>
         </button>
       )}
     </div>
@@ -527,11 +518,11 @@ export function VerseContextMenu({
         )
       )}
 
-      {highlightControl?.onCreateCategory && (
-        <HighlightCategoryDialog
-          open={categoryDialogOpen}
-          onOpenChange={setCategoryDialogOpen}
-          onSave={highlightControl.onCreateCategory}
+      {highlightControl?.onCreateTag && (
+        <HighlightTagDialog
+          open={tagDialogOpen}
+          onOpenChange={setTagDialogOpen}
+          onSave={highlightControl.onCreateTag}
         />
       )}
     </>

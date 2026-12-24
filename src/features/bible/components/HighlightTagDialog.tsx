@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Trash2 } from 'lucide-react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,35 +10,29 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  HIGHLIGHT_COLOR_OPTIONS,
-  type HighlightCategory,
-  type HighlightColorKey,
-} from '@/features/bible/lib/highlights'
+import type { HighlightTag } from '@/features/bible/lib/highlights'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
-interface HighlightCategoryDialogProps {
+interface HighlightTagDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  editingCategory?: HighlightCategory | null
-  onSave: (name: string, color: HighlightColorKey) => Promise<void>
+  editingTag?: HighlightTag | null
+  onSave: (name: string) => Promise<void>
   onDelete?: (id: string) => Promise<void>
 }
 
-function HighlightCategoryForm({
-  editingCategory,
+function HighlightTagForm({
+  editingTag,
   onSave,
   onDelete,
   onClose,
 }: {
-  editingCategory?: HighlightCategory | null
-  onSave: (name: string, color: HighlightColorKey) => Promise<void>
+  editingTag?: HighlightTag | null
+  onSave: (name: string) => Promise<void>
   onDelete?: (id: string) => Promise<void>
   onClose: () => void
 }) {
-  const [name, setName] = useState(editingCategory?.name ?? '')
-  const [color, setColor] = useState<HighlightColorKey>(editingCategory?.color ?? 'amber')
+  const [name, setName] = useState(editingTag?.name ?? '')
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,26 +44,26 @@ function HighlightCategoryForm({
     setError(null)
     setSaving(true)
     try {
-      await onSave(trimmed, color)
+      await onSave(trimmed)
       hapticSuccess()
       onClose()
     } catch {
-      setError('Could not save category. Please try again.')
+      setError('Could not save tag. Please try again.')
     } finally {
       setSaving(false)
     }
   }
 
   const handleDelete = async () => {
-    if (!editingCategory || !onDelete || saving || deleting) return
+    if (!editingTag || !onDelete || saving || deleting) return
     setError(null)
     setDeleting(true)
     try {
-      await onDelete(editingCategory.id)
+      await onDelete(editingTag.id)
       hapticTap()
       onClose()
     } catch {
-      setError('Could not delete category. Please try again.')
+      setError('Could not delete tag. Please try again.')
       setDeleting(false)
     }
   }
@@ -77,11 +71,11 @@ function HighlightCategoryForm({
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="highlight-category-name" className="text-xs font-medium text-foreground">
-          Category name
+        <label htmlFor="highlight-tag-name" className="text-xs font-medium text-foreground">
+          Tag name
         </label>
         <Input
-          id="highlight-category-name"
+          id="highlight-tag-name"
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -93,47 +87,9 @@ function HighlightCategoryForm({
         />
       </div>
 
-      <div className="space-y-2">
-        <span className="text-xs font-medium text-foreground">Color</span>
-        <div
-          role="radiogroup"
-          aria-label="Highlight color"
-          className="flex flex-wrap items-center gap-2.5"
-        >
-          {HIGHLIGHT_COLOR_OPTIONS.map((option) => {
-            const selected = color === option.key
-            return (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={option.label}
-                title={option.label}
-                onClick={() => {
-                  hapticTap()
-                  setColor(option.key)
-                }}
-                className={cn(
-                  'relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform',
-                  option.swatchClassName,
-                  selected
-                    ? 'scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-card'
-                    : 'opacity-80 hover:opacity-100',
-                )}
-              >
-                {selected && (
-                  <Check className={cn('h-4 w-4', option.checkClassName)} aria-hidden="true" />
-                )}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {editingCategory && onDelete && (
+      {editingTag && onDelete && (
         <p className="text-xs text-muted-foreground">
-          Deleting a category keeps your highlights and reverts them to the default theme color.
+          Deleting a tag keeps your highlights and removes this tag from them.
         </p>
       )}
 
@@ -145,7 +101,7 @@ function HighlightCategoryForm({
 
       <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
         <div>
-          {editingCategory && onDelete && (
+          {editingTag && onDelete && (
             <Button
               type="button"
               variant="ghost"
@@ -175,7 +131,7 @@ function HighlightCategoryForm({
           </Button>
           <Button type="submit" size="sm" disabled={saving || deleting || !name.trim()}>
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <span>{editingCategory ? 'Save' : 'Create'}</span>
+            <span>{editingTag ? 'Save' : 'Create'}</span>
           </Button>
         </div>
       </DialogFooter>
@@ -183,29 +139,29 @@ function HighlightCategoryForm({
   )
 }
 
-export function HighlightCategoryDialog({
+export function HighlightTagDialog({
   open,
   onOpenChange,
-  editingCategory = null,
+  editingTag = null,
   onSave,
   onDelete,
-}: HighlightCategoryDialogProps) {
+}: HighlightTagDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-serif">
-            {editingCategory ? 'Edit Category' : 'New Highlight Category'}
+            {editingTag ? 'Edit Tag' : 'New Tag'}
           </DialogTitle>
           <DialogDescription>
-            Organize Scripture highlights with named colors.
+            Tag highlighted Scripture passages so you can organize and revisit them.
           </DialogDescription>
         </DialogHeader>
 
         {open && (
-          <HighlightCategoryForm
-            key={editingCategory?.id ?? 'new'}
-            editingCategory={editingCategory}
+          <HighlightTagForm
+            key={editingTag?.id ?? 'new'}
+            editingTag={editingTag}
             onSave={onSave}
             onDelete={onDelete}
             onClose={() => onOpenChange(false)}

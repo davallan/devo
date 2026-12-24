@@ -9,11 +9,11 @@ import type {
 import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { makeBookmarkKey } from '@/features/bible/lib/bookmarks'
 import { getFootnoteMarkerMap } from '@/features/bible/lib/footnoteRefs'
-import { makeBibleHighlightKey, type ResolvedHighlightColor } from '@/features/bible/lib/highlights'
+import { makeBibleHighlightKey } from '@/features/bible/lib/highlights'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
-  highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>
+  highlightedVerses?: ReadonlySet<string>
   bookmarkedVerses?: ReadonlySet<string>
   onFootnoteClick?: (noteId: number) => void
 }
@@ -258,13 +258,15 @@ function renderVerseSlices(
   slices: VerseSlice[],
   ch: BsbChapterData,
   footnoteMarkers: Map<number, string>,
-  highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>,
+  highlightedVerses?: ReadonlySet<string>,
   bookmarkedVerses?: ReadonlySet<string>,
   onFootnoteClick?: (noteId: number) => void,
 ) {
   return slices.map((slice, idx) => {
-    const highlightColor = highlightedVerses?.get(
-      makeBibleHighlightKey(ch.bookId, ch.chapterNumber, slice.verseNumber),
+    const isHighlighted = Boolean(
+      highlightedVerses?.has(
+        makeBibleHighlightKey(ch.bookId, ch.chapterNumber, slice.verseNumber),
+      ),
     )
     const isBookmarked =
       slice.isFirstSliceOfVerse &&
@@ -278,7 +280,7 @@ function renderVerseSlices(
           data-book-id={ch.bookId}
           data-chapter={ch.chapterNumber}
           data-verse={slice.verseNumber}
-          data-highlight={highlightColor}
+          data-highlight={isHighlighted ? 'true' : undefined}
         >
         {slice.isFirstSliceOfVerse &&
           (slice.verseNumber === 1 ? (

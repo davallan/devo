@@ -9,7 +9,6 @@ import type { ReadingSettings } from '@/contexts/preferences-context'
 import { BsbPassageContent } from '@/features/bible/components/BsbPassageContent'
 import { PassageAudioPlayer } from '@/features/bible/components/PassageAudioPlayer'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
-import type { ResolvedHighlightColor } from '@/features/bible/lib/highlights'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -21,7 +20,7 @@ interface PassageCardProps {
   errorCode: string | null
   readingSettings: ReadingSettings
   selectable?: boolean
-  highlightedVerses?: ReadonlyMap<string, ResolvedHighlightColor>
+  highlightedVerses?: ReadonlySet<string>
   bookmarkedVerses?: ReadonlySet<string>
   onFootnoteClick?: (noteId: number) => void
   passageContainerRef: React.RefObject<HTMLDivElement | null>

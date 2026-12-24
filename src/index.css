@@ -665,123 +665,19 @@ body[data-verse-drawer-open="true"] main {
   padding-block: 0.06em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-}
-
-.bible-passage [data-highlight="default"] {
   background-color: color-mix(in oklch, var(--primary) 20%, transparent);
 }
 
-.dark .bible-passage [data-highlight="default"] {
+.dark .bible-passage [data-highlight] {
   background-color: color-mix(in oklch, var(--primary) 26%, transparent);
 }
 
-[data-color-theme="sepia"] .bible-passage [data-highlight="default"] {
+[data-color-theme="sepia"] .bible-passage [data-highlight] {
   background-color: color-mix(in oklch, var(--primary) 22%, transparent);
 }
 
-[data-color-theme="midnight"] .bible-passage [data-highlight="default"] {
+[data-color-theme="midnight"] .bible-passage [data-highlight] {
   background-color: color-mix(in oklch, var(--primary) 30%, transparent);
-}
-
-/* Perceptually spaced OKLCH category washes tuned across Parchment, Sepia, Sage, Slate, and Midnight */
-.bible-passage [data-highlight="amber"] {
-  background-color: oklch(0.89 0.16 98 / 0.38);
-}
-.dark .bible-passage [data-highlight="amber"] {
-  background-color: oklch(0.80 0.15 96 / 0.26);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="amber"] {
-  background-color: oklch(0.88 0.19 98 / 0.48);
-}
-.dark[data-color-theme="sepia"] .bible-passage [data-highlight="amber"] {
-  background-color: oklch(0.82 0.17 96 / 0.30);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="amber"] {
-  background-color: oklch(0.82 0.16 96 / 0.30);
-}
-
-.bible-passage [data-highlight="coral"] {
-  background-color: oklch(0.76 0.16 38 / 0.30);
-}
-.dark .bible-passage [data-highlight="coral"] {
-  background-color: oklch(0.70 0.17 38 / 0.28);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="coral"] {
-  background-color: oklch(0.74 0.18 34 / 0.36);
-}
-.dark[data-color-theme="sepia"] .bible-passage [data-highlight="coral"] {
-  background-color: oklch(0.70 0.18 36 / 0.32);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="coral"] {
-  background-color: oklch(0.72 0.17 38 / 0.32);
-}
-
-.bible-passage [data-highlight="rose"] {
-  background-color: oklch(0.75 0.16 350 / 0.28);
-}
-.dark .bible-passage [data-highlight="rose"] {
-  background-color: oklch(0.68 0.18 350 / 0.28);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="rose"] {
-  background-color: oklch(0.74 0.18 350 / 0.34);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="rose"] {
-  background-color: oklch(0.70 0.18 350 / 0.32);
-}
-
-.bible-passage [data-highlight="violet"] {
-  background-color: oklch(0.74 0.15 295 / 0.26);
-}
-.dark .bible-passage [data-highlight="violet"] {
-  background-color: oklch(0.69 0.16 295 / 0.28);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="violet"] {
-  background-color: oklch(0.72 0.17 295 / 0.32);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="violet"] {
-  background-color: oklch(0.71 0.17 295 / 0.32);
-}
-
-.bible-passage [data-highlight="sky"] {
-  background-color: oklch(0.76 0.14 235 / 0.28);
-}
-.dark .bible-passage [data-highlight="sky"] {
-  background-color: oklch(0.70 0.15 235 / 0.28);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="sky"] {
-  background-color: oklch(0.75 0.16 235 / 0.34);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="sky"] {
-  background-color: oklch(0.72 0.16 235 / 0.32);
-}
-
-.bible-passage [data-highlight="teal"] {
-  background-color: oklch(0.79 0.13 192 / 0.30);
-}
-.dark .bible-passage [data-highlight="teal"] {
-  background-color: oklch(0.73 0.14 192 / 0.26);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="teal"] {
-  background-color: oklch(0.77 0.15 192 / 0.36);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="teal"] {
-  background-color: oklch(0.75 0.15 192 / 0.30);
-}
-
-.bible-passage [data-highlight="sage"] {
-  background-color: oklch(0.80 0.16 142 / 0.30);
-}
-.dark .bible-passage [data-highlight="sage"] {
-  background-color: oklch(0.73 0.16 142 / 0.26);
-}
-[data-color-theme="sepia"] .bible-passage [data-highlight="sage"] {
-  background-color: oklch(0.78 0.18 142 / 0.36);
-}
-[data-color-theme="sage"] .bible-passage [data-highlight="sage"] {
-  background-color: oklch(0.79 0.18 140 / 0.34);
-}
-[data-color-theme="midnight"] .bible-passage [data-highlight="sage"] {
-  background-color: oklch(0.75 0.17 142 / 0.30);
 }
 
 .bible-passage .bible-verse-selected {

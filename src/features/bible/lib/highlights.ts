@@ -1,91 +1,14 @@
 import { BIBLE_BOOKS, getBibleBook } from '@/features/bible/data/bibleBooks'
 
-export type HighlightColorKey =
-  | 'amber'
-  | 'coral'
-  | 'rose'
-  | 'violet'
-  | 'sky'
-  | 'teal'
-  | 'sage'
-
-export type ResolvedHighlightColor = 'default' | HighlightColorKey
-
-export interface HighlightColorOption {
-  key: HighlightColorKey
-  label: string
-  swatchClassName: string
-  checkClassName: string
-}
-
-export const HIGHLIGHT_COLOR_OPTIONS: readonly HighlightColorOption[] = [
-  {
-    key: 'amber',
-    label: 'Yellow',
-    swatchClassName: 'bg-yellow-400 dark:bg-yellow-400',
-    checkClassName: 'text-stone-900',
-  },
-  {
-    key: 'coral',
-    label: 'Orange',
-    swatchClassName: 'bg-orange-500 dark:bg-orange-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-  {
-    key: 'rose',
-    label: 'Rose',
-    swatchClassName: 'bg-pink-500 dark:bg-pink-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-  {
-    key: 'violet',
-    label: 'Purple',
-    swatchClassName: 'bg-purple-500 dark:bg-purple-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-  {
-    key: 'sky',
-    label: 'Blue',
-    swatchClassName: 'bg-blue-500 dark:bg-blue-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-  {
-    key: 'teal',
-    label: 'Cyan',
-    swatchClassName: 'bg-cyan-500 dark:bg-cyan-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-  {
-    key: 'sage',
-    label: 'Green',
-    swatchClassName: 'bg-green-500 dark:bg-green-400',
-    checkClassName: 'text-white dark:text-stone-950',
-  },
-]
-
-const VALID_COLOR_KEYS = new Set<string>(HIGHLIGHT_COLOR_OPTIONS.map((o) => o.key))
-
-export function isHighlightColorKey(val: unknown): val is HighlightColorKey {
-  return typeof val === 'string' && VALID_COLOR_KEYS.has(val)
-}
-
-export function getHighlightSwatchClass(color: ResolvedHighlightColor): string {
-  if (color === 'default') return 'bg-primary'
-  return (
-    HIGHLIGHT_COLOR_OPTIONS.find((o) => o.key === color)?.swatchClassName ?? 'bg-primary'
-  )
-}
-
-export interface HighlightCategory {
+export interface HighlightTag {
   id: string
   name: string
-  color: HighlightColorKey
 }
 
 export interface BibleHighlightRecord {
-  /** Category ID, or null for the default theme highlight. */
-  categoryId: string | null
-  /** Epoch milliseconds when the highlight was created/updated. */
+  /** Sorted unique tag IDs applied to this verse (empty when untagged). */
+  tagIds: string[]
+  /** Epoch milliseconds when the highlight was created. */
   updatedAt: number
 }
 
@@ -104,13 +27,35 @@ export interface GroupedBibleHighlight {
   startVerse: number
   endVerse: number
   reference: string
-  categoryId: string | null
+  tagIds: string[]
   updatedAt: number
   canonicalOrder: number
   keys: string[]
 }
 
 const BOOK_INDEX_BY_ID = new Map(BIBLE_BOOKS.map((book, index) => [book.bookId, index]))
+
+export function normalizeTagIds(
+  tagIds: readonly string[],
+  validTagIds?: ReadonlySet<string>,
+): string[] {
+  const unique = new Set<string>()
+  for (const raw of tagIds) {
+    const clean = raw.trim()
+    if (!clean) continue
+    if (validTagIds && !validTagIds.has(clean)) continue
+    unique.add(clean)
+  }
+  return Array.from(unique).sort()
+}
+
+function sameTagList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
 
 /** Creates a normalized Bible verse highlight key: `BOOKID:CHAPTER:VERSE` (e.g. `JHN:3:16`). */
 export function makeBibleHighlightKey(bookId: string, chapter: number, verse: number): string {
@@ -135,16 +80,16 @@ export function parseBibleHighlightKey(key: string): ParsedBibleHighlightKey | n
 }
 
 /**
- * Groups consecutive Bible verse highlights that share the same book, chapter, and category
+ * Groups consecutive Bible verse highlights that share the same book, chapter, and tag set
  * into clean verse ranges (e.g. John 3:16–18).
  */
 export function groupBibleHighlights(
   records: Record<string, BibleHighlightRecord>,
-  validCategoryIds: ReadonlySet<string>,
+  validTagIds: ReadonlySet<string>,
 ): GroupedBibleHighlight[] {
   interface ParsedItem {
     parsed: ParsedBibleHighlightKey
-    categoryId: string | null
+    tagIds: string[]
     updatedAt: number
     canonicalOrder: number
   }
@@ -154,11 +99,9 @@ export function groupBibleHighlights(
     const parsed = parseBibleHighlightKey(rawKey)
     if (!parsed) continue
     const bookIndex = BOOK_INDEX_BY_ID.get(parsed.bookId) ?? Number.MAX_SAFE_INTEGER
-    const resolvedCategory =
-      rec.categoryId && validCategoryIds.has(rec.categoryId) ? rec.categoryId : null
     items.push({
       parsed,
-      categoryId: resolvedCategory,
+      tagIds: normalizeTagIds(rec.tagIds, validTagIds),
       updatedAt: rec.updatedAt,
       canonicalOrder: bookIndex * 1_000_000 + parsed.chapter * 1_000 + parsed.verse,
     })
@@ -175,7 +118,7 @@ export function groupBibleHighlights(
       prev !== undefined &&
       prev.bookId === item.parsed.bookId &&
       prev.chapter === item.parsed.chapter &&
-      prev.categoryId === item.categoryId &&
+      sameTagList(prev.tagIds, item.tagIds) &&
       item.parsed.verse === prev.endVerse + 1
 
     if (canMerge) {
@@ -185,14 +128,14 @@ export function groupBibleHighlights(
       prev.keys.push(item.parsed.key)
     } else {
       groups.push({
-        id: `${item.parsed.key}:${item.categoryId ?? 'default'}`,
+        id: `${item.parsed.key}:${item.tagIds.join(',') || 'untagged'}`,
         bookId: item.parsed.bookId,
         bookName: book.name,
         chapter: item.parsed.chapter,
         startVerse: item.parsed.verse,
         endVerse: item.parsed.verse,
         reference: `${book.name} ${item.parsed.chapter}:${item.parsed.verse}`,
-        categoryId: item.categoryId,
+        tagIds: item.tagIds,
         updatedAt: item.updatedAt,
         canonicalOrder: item.canonicalOrder,
         keys: [item.parsed.key],
@@ -203,36 +146,51 @@ export function groupBibleHighlights(
   return groups
 }
 
-export type SelectionHighlightStatus =
-  | { kind: 'none' }
-  | { kind: 'mixed' }
-  | { kind: 'default' }
-  | { kind: 'category'; categoryId: string }
+export interface SelectionHighlightSummary {
+  /** Whether none, some, or all selected verses are highlighted. */
+  highlightState: 'none' | 'partial' | 'all'
+  /** Tag IDs applied to ALL selected verses. */
+  activeTagIds: Set<string>
+}
 
-/** Determines whether a set of selected Bible highlight keys shares a highlight state. */
-export function resolveBibleSelectionHighlightState(
+/** Summarizes the highlight and tag state for a set of selected Bible verse keys. */
+export function resolveBibleSelectionHighlightSummary(
   keys: readonly string[],
   bibleHighlights: Record<string, BibleHighlightRecord>,
-  validCategoryIds: ReadonlySet<string>,
-): SelectionHighlightStatus {
-  if (keys.length === 0) return { kind: 'none' }
+  validTagIds: ReadonlySet<string>,
+): SelectionHighlightSummary {
+  if (keys.length === 0) {
+    return { highlightState: 'none', activeTagIds: new Set() }
+  }
 
   let highlightedCount = 0
-  let sharedCategory: string | null | undefined
+  const tagCounts = new Map<string, number>()
 
   for (const key of keys) {
     const rec = bibleHighlights[key]
     if (!rec) continue
     highlightedCount += 1
-    const catId = rec.categoryId && validCategoryIds.has(rec.categoryId) ? rec.categoryId : null
-    if (sharedCategory === undefined) {
-      sharedCategory = catId
-    } else if (sharedCategory !== catId) {
-      return { kind: 'mixed' }
+    for (const tagId of rec.tagIds) {
+      if (!validTagIds.has(tagId)) continue
+      tagCounts.set(tagId, (tagCounts.get(tagId) ?? 0) + 1)
     }
   }
 
-  if (highlightedCount === 0) return { kind: 'none' }
-  if (highlightedCount < keys.length) return { kind: 'mixed' }
-  return sharedCategory ? { kind: 'category', categoryId: sharedCategory } : { kind: 'default' }
+  const highlightState =
+    highlightedCount === 0
+      ? 'none'
+      : highlightedCount === keys.length
+        ? 'all'
+        : 'partial'
+
+  const activeTagIds = new Set<string>()
+  if (highlightedCount === keys.length) {
+    for (const [tagId, count] of tagCounts) {
+      if (count === keys.length) {
+        activeTagIds.add(tagId)
+      }
+    }
+  }
+
+  return { highlightState, activeTagIds }
 }
