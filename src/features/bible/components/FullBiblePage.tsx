@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { useToast } from '@/contexts/toast-context'
 import {
   MarginNotesPanel,
   type MarginNotesEditorHandle,
@@ -88,6 +89,7 @@ export function FullBiblePage() {
   const queryClient = useQueryClient()
   const { isPublicMode } = useAuth()
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
+  const { showToast } = useToast()
   useIdleWakeLock(true)
   const {
     isOpen: isAudioOpen,
@@ -109,11 +111,12 @@ export function FullBiblePage() {
     saveMarginNote,
   } = useMarginNotes(marginPassageKey)
 
-  const { isBookmarked, toggleBookmark } = useBookmarks()
+  const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
   const isChapterBookmarked = !isPublicMode && isBookmarked(book.bookId, chapter)
 
   const {
     categories: highlightCategories,
+    categoryMap: highlightCategoryMap,
     bibleHighlights,
     bibleHighlightColorMap,
     setBibleHighlights,
@@ -370,7 +373,6 @@ export function FullBiblePage() {
     passageContainerRef,
     selectedVerse,
     savingQuote,
-    addedFeedback,
     saveError,
     clearHoverHighlight,
     handlePassageMouseMove,
@@ -423,29 +425,42 @@ export function FullBiblePage() {
     if (bibleKeys.length === 0) return null
 
     return {
-      allowCategories: true,
       categories: highlightCategories,
       activeState: resolveBibleSelectionHighlightState(
         bibleKeys,
         bibleHighlights,
         validCategoryIds,
       ),
-      onHighlight: (categoryId) => setBibleHighlights(bibleKeys, categoryId),
-      onRemoveHighlight: () => removeBibleHighlights(bibleKeys),
+      onHighlight: async (categoryId) => {
+        await setBibleHighlights(bibleKeys, categoryId)
+        const catName = categoryId ? highlightCategoryMap.get(categoryId)?.name : null
+        showToast({
+          message: catName
+            ? `Highlighted ${selectedVerse.reference} in ${catName}`
+            : `Highlighted ${selectedVerse.reference}`,
+        })
+      },
+      onRemoveHighlight: async () => {
+        await removeBibleHighlights(bibleKeys)
+        showToast({ message: `Removed highlight for ${selectedVerse.reference}` })
+      },
       onCreateCategory: async (name, color) => {
         const created = await createCategory(name, color)
         await setBibleHighlights(bibleKeys, created.id)
+        showToast({ message: `Highlighted ${selectedVerse.reference} in ${created.name}` })
       },
     }
   }, [
     isPublicMode,
     selectedVerse,
     highlightCategories,
+    highlightCategoryMap,
     bibleHighlights,
     validCategoryIds,
     setBibleHighlights,
     removeBibleHighlights,
     createCategory,
+    showToast,
   ])
 
   const bookmarkControl: VerseBookmarkControl | null = useMemo(() => {
@@ -457,10 +472,13 @@ export function FullBiblePage() {
       bookmarked: isBookmarked(firstVerse.bookId, firstVerse.chapter, firstVerse.verse),
       reference,
       onToggle: async () => {
-        await toggleBookmark(firstVerse.bookId, firstVerse.chapter, firstVerse.verse)
+        const added = await toggleBookmark(firstVerse.bookId, firstVerse.chapter, firstVerse.verse)
+        showToast({
+          message: added ? `Bookmarked ${reference}` : `Removed bookmark ${reference}`,
+        })
       },
     }
-  }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark])
+  }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark, showToast])
 
   const referencedVerseStart =
     search.verse !== undefined &&
@@ -692,6 +710,7 @@ export function FullBiblePage() {
             readingSettings={readingSettings}
             selectable={!isPublicMode}
             highlightedVerses={isPublicMode ? undefined : bibleHighlightColorMap}
+            bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
             onFootnoteClick={highlightFootnote}
             passageContainerRef={passageContainerRef}
             onMouseMove={handlePassageMouseMove}
@@ -723,7 +742,90 @@ export function FullBiblePage() {
                       className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
                       onClick={() => {
                         hapticTap()
-                        void toggleBookmark(book.bookId, chapter)
+                        void toggleBookmark(book.bookId, chapter).then((added) => {
+                          showToast({
+                            message: added
+                              ? `Bookmarked ${book.name} ${chapter}`
+                              : `Removed bookmark ${book.name} ${chapter}`,
+                          })
+                        })
+                      }}
+                      aria-label={
+                        isChapterBookmarked
+                          ? `Remove bookmark for ${book.name} ${chapter}`
+                          : `Bookmark ${book.name} ${chapter}`
+                      }
+                      aria-pressed={isChapterBookmarked}
+                    >
+                      <Bookmark
+                        className={cn(
+                          'h-3.5 w-3.5',
+                          isChapterBookmarked && 'fill-current text-primary',
+                        )}
+                      />
+                      <span className="hidden sm:inline">
+                        {isChapterBookmarked ? 'Saved' : 'Bookmark'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                      onClick={handleToggleNotes}
+                      aria-label={
+                        !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                      }
+                      aria-pressed={!isMobile && desktopNotesOpen}
+                    >
+                      <Feather
+                        className={cn(
+                          'h-3.5 w-3.5',
+                          hasNotes && 'text-primary sm:text-current',
+                        )}
+                      />
+                      <span className="hidden sm:inline">Notes</span>
+                      {hasNotes && !desktopNotesOpen && (
+                        <span
+                          aria-hidden="true"
+                          className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                        />
+                      )}
+                    </Button>
+                  </>
+                )}
+              </>
+            }
+            stickyHeaderActions={
+              <>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="hidden h-7 shrink-0 gap-1.5 px-2.5 text-xs sm:inline-flex"
+                  onClick={() => hapticTap()}
+                >
+                  <Link to="/bible/search" aria-label="Search Bible">
+                    <Search className="h-3.5 w-3.5" />
+                    <span>Search</span>
+                  </Link>
+                </Button>
+                {!isPublicMode && (
+                  <>
+                    <Button
+                      type="button"
+                      variant={isChapterBookmarked ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                      onClick={() => {
+                        hapticTap()
+                        void toggleBookmark(book.bookId, chapter).then((added) => {
+                          showToast({
+                            message: added
+                              ? `Bookmarked ${book.name} ${chapter}`
+                              : `Removed bookmark ${book.name} ${chapter}`,
+                          })
+                        })
                       }}
                       aria-label={
                         isChapterBookmarked
@@ -867,9 +969,7 @@ export function FullBiblePage() {
         highlightedFootnoteId={highlightedFootnoteId}
         enableFootnoteReferrerReturn
         savingQuote={savingQuote}
-        addedFeedback={addedFeedback}
         errorMessage={saveError}
-        hasFloatingNav={false}
         desktopMarginNotesOpen={desktopNotesOpen}
         returnTarget={contextReturnTarget}
         highlightControl={highlightControl}

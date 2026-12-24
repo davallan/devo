@@ -7,8 +7,10 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
+  Feather,
   HeartHandshake,
   Highlighter,
+  History,
   Menu,
   NotebookPen,
   Settings,
@@ -517,7 +519,7 @@ export function AppHeader() {
               <div
                 role="menu"
                 aria-label="More navigation"
-                className="absolute right-0 top-full z-40 mt-2 w-48 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
+                className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
               >
                 {isBible ? (
                   <Link
@@ -547,6 +549,11 @@ export function AppHeader() {
                     <span>Bible</span>
                   </Link>
                 )}
+
+                <div className="my-1 border-t border-border/70" role="separator" />
+                <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Study
+                </p>
 
                 <Link
                   to="/bible/bookmarks"
@@ -579,6 +586,40 @@ export function AppHeader() {
                   <Highlighter className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Highlights</span>
                 </Link>
+
+                <Link
+                  to="/bible/notes"
+                  role="menuitem"
+                  onClick={() => {
+                    hapticTap()
+                    setMenuOpen(false)
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
+                    pathname === '/bible/notes' && 'bg-accent/70 font-medium text-primary',
+                  )}
+                >
+                  <Feather className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Margin Notes</span>
+                </Link>
+
+                <Link
+                  to="/bible/history"
+                  role="menuitem"
+                  onClick={() => {
+                    hapticTap()
+                    setMenuOpen(false)
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
+                    pathname === '/bible/history' && 'bg-accent/70 font-medium text-primary',
+                  )}
+                >
+                  <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Reading History</span>
+                </Link>
+
+                <div className="my-1 border-t border-border/70" role="separator" />
 
                 <Link
                   to="/settings"

@@ -52,6 +52,10 @@ const ReflectJournalPage = lazyRouteComponent(
   () => import('@/features/reflect/components/ReflectJournalPage'),
   'ReflectJournalPage',
 )
+const ReflectArchivePage = lazyRouteComponent(
+  () => import('@/features/reflect/components/ReflectArchivePage'),
+  'ReflectArchivePage',
+)
 const ReflectFormPage = lazyRouteComponent(
   () => import('@/features/reflect/components/ReflectFormPage'),
   'ReflectFormPage',
@@ -124,12 +128,9 @@ const indexRoute = createRoute({
 const readRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/read',
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { date?: string; passage?: string; devoTime?: 'am' | 'pm' } => ({
+  validateSearch: (search: Record<string, unknown>): { date?: string; passage?: string } => ({
     date: isValidDateKey(search.date) ? search.date : undefined,
     passage: typeof search.passage === 'string' && search.passage ? search.passage : undefined,
-    devoTime: search.devoTime === 'am' || search.devoTime === 'pm' ? search.devoTime : undefined,
   }),
   component: BibleReaderPage,
 })
@@ -312,6 +313,12 @@ const reflectEditRoute = createRoute({
   component: ReflectFormPage,
 })
 
+const reflectArchiveRoute = createRoute({
+  getParentRoute: () => reflectRoute,
+  path: 'archive',
+  component: ReflectArchivePage,
+})
+
 const prayRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pray',
@@ -450,7 +457,7 @@ const routeTree = rootRoute.addChildren([
     bibleNotesRoute,
     bibleSearchRoute,
   ]),
-  reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute]),
+  reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute, reflectArchiveRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
   settingsRoute,
   copyrightRoute,

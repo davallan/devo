@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useToast } from '@/contexts/toast-context'
 import {
+  collectSegmentKeysBetween,
   extractSelectedSegments,
   extractVerseAtPoint,
   extractVerseRange,
@@ -103,8 +105,10 @@ export function useVerseSelection({
   onCreatePrayer,
   onSelectionDismissed,
 }: UseVerseSelectionOptions) {
+  const { showToast } = useToast()
   const passageContainerRef = useRef<HTMLDivElement | null>(null)
   const hoveredRef = useRef<string | null>(null)
+  const lastAnchorKeyRef = useRef<string | null>(null)
   const onSelectionDismissedRef = useRef(onSelectionDismissed)
   useEffect(() => {
     onSelectionDismissedRef.current = onSelectionDismissed
@@ -112,7 +116,6 @@ export function useVerseSelection({
 
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null)
   const [savingQuote, setSavingQuote] = useState(false)
-  const [addedFeedback, setAddedFeedback] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [prevPassageRef, setPrevPassageRef] = useState(passageRef)
 
@@ -133,9 +136,11 @@ export function useVerseSelection({
 
   useEffect(() => {
     hoveredRef.current = null
+    lastAnchorKeyRef.current = null
     setHoveredVerseHighlight(null)
     return () => {
       hoveredRef.current = null
+      lastAnchorKeyRef.current = null
       setHoveredVerseHighlight(null)
     }
   }, [passageRef])
@@ -160,12 +165,6 @@ export function useVerseSelection({
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [selectedVerse])
-
-  useEffect(() => {
-    if (!addedFeedback) return
-    const timer = window.setTimeout(() => setAddedFeedback(null), 2500)
-    return () => window.clearTimeout(timer)
-  }, [addedFeedback])
 
   const clearHoverHighlight = () => {
     if (hoveredRef.current !== null) {
@@ -204,20 +203,46 @@ export function useVerseSelection({
   const handlePassageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const container = passageContainerRef.current
     if (!container || !passageRef || savingQuote) return
-    const extracted = extractVerseAtPoint(container, e.clientX, e.clientY, e.target)
+    const isShiftRange = e.shiftKey && Boolean(activeSelection)
+    const extracted = extractVerseAtPoint(container, e.clientX, e.clientY, e.target, {
+      ignoreSelection: isShiftRange,
+    })
     if (!extracted) return
+    if (isShiftRange) {
+      window.getSelection()?.removeAllRanges()
+    }
     hapticTap()
-    setAddedFeedback(null)
     setSaveError(null)
 
     const clickedKey = extracted.keys[0]
     if (!clickedKey) return
 
     if (!activeSelection) {
+      lastAnchorKeyRef.current = clickedKey
       setSelectionState({ passageRef, keys: [clickedKey], current: extracted })
       return
     }
 
+    if (isShiftRange) {
+      const anchorKey =
+        lastAnchorKeyRef.current ?? activeSelection.keys[activeSelection.keys.length - 1]
+      const rangeKeys = anchorKey
+        ? collectSegmentKeysBetween(container, anchorKey, clickedKey)
+        : []
+      if (rangeKeys.length > 0) {
+        const nextKeys = new Set(activeSelection.keys)
+        for (const k of rangeKeys) {
+          nextKeys.add(k)
+        }
+        const merged = extractSelectedSegments(container, nextKeys)
+        if (merged) {
+          setSelectionState({ passageRef, keys: merged.keys, current: merged })
+          return
+        }
+      }
+    }
+
+    lastAnchorKeyRef.current = clickedKey
     const nextKeys = new Set(activeSelection.keys)
     if (nextKeys.has(clickedKey)) {
       nextKeys.delete(clickedKey)
@@ -226,6 +251,7 @@ export function useVerseSelection({
     }
 
     if (nextKeys.size === 0) {
+      lastAnchorKeyRef.current = null
       setSelectionState(null)
       onSelectionDismissedRef.current?.()
       return
@@ -233,6 +259,7 @@ export function useVerseSelection({
 
     const merged = extractSelectedSegments(container, nextKeys)
     if (!merged) {
+      lastAnchorKeyRef.current = null
       setSelectionState(null)
       return
     }
@@ -251,7 +278,7 @@ export function useVerseSelection({
       const quote = formatSelectionQuote(selectedVerse)
       await handler(quote)
       hapticSuccess()
-      setAddedFeedback(`Added ${selectedVerse.reference} ${destinationLabel}`)
+      showToast({ message: `Added ${selectedVerse.reference} ${destinationLabel}` })
       setSelectionState(null)
     } catch {
       setSaveError(errorFallback)
@@ -284,7 +311,7 @@ export function useVerseSelection({
       const html = formatSelectionHtmlQuote(selectedVerse)
       await copyFormattedQuoteToClipboard(plain, html)
       hapticSuccess()
-      setAddedFeedback(`Copied ${selectedVerse.reference}`)
+      showToast({ message: `Copied ${selectedVerse.reference}` })
       setSelectionState(null)
       onSelectionDismissedRef.current?.()
     } catch {
@@ -327,8 +354,8 @@ export function useVerseSelection({
       if (!options?.silent) {
         hapticTap()
       }
-      setAddedFeedback(null)
       setSaveError(null)
+      lastAnchorKeyRef.current = extracted.keys[0] ?? null
       setSelectionState({ passageRef, keys: extracted.keys, current: extracted })
       window.requestAnimationFrame(() => {
         extracted.elements[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -342,7 +369,6 @@ export function useVerseSelection({
     passageContainerRef,
     selectedVerse,
     savingQuote,
-    addedFeedback,
     saveError,
     clearHoverHighlight,
     handlePassageMouseMove,
@@ -354,6 +380,7 @@ export function useVerseSelection({
     createPrayerFromSelectedVerse,
     clearSelection: () => {
       setSaveError(null)
+      lastAnchorKeyRef.current = null
       setSelectionState(null)
     },
   }

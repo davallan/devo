@@ -241,9 +241,12 @@ export function useBookmarks() {
     [bookmarkMap, addBookmark, removeBookmark],
   )
 
+  const bookmarkKeySet = useMemo(() => new Set(Object.keys(bookmarkMap)), [bookmarkMap])
+
   return {
     bookmarks,
     bookmarkMap,
+    bookmarkKeySet,
     loading,
     error,
     isBookmarked,

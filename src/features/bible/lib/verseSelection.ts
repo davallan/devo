@@ -69,6 +69,7 @@ function collectTextNodes(node: Node, chunks: string[], nodes: Text[]): void {
     if (
       node.classList.contains('verse-num') ||
       node.classList.contains('chapter-num') ||
+      node.classList.contains('verse-bookmark-mark') ||
       node.classList.contains('footnote-marker')
     ) {
       return
@@ -395,6 +396,22 @@ export function extractSelectedSegments(
     chapter: firstGroup.chapter,
     verse: firstGroup.verse,
   }
+}
+
+/**
+ * Returns all segment keys between `anchorKey` and `targetKey` (inclusive) in document order.
+ */
+export function collectSegmentKeysBetween(
+  container: HTMLElement,
+  anchorKey: string,
+  targetKey: string,
+): string[] {
+  const segments = collectVerseSegments(container)
+  const anchorIdx = segments.findIndex((s) => getSegmentKey(s) === anchorKey)
+  const targetIdx = segments.findIndex((s) => getSegmentKey(s) === targetKey)
+  if (anchorIdx === -1 || targetIdx === -1) return []
+  const [lo, hi] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx]
+  return segments.slice(lo, hi + 1).map(getSegmentKey)
 }
 
 /**

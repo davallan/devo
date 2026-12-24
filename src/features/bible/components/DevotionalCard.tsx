@@ -12,7 +12,6 @@ import {
   splitDevotionalSentences,
   type SpurgeonDayDevotional,
 } from '@/features/bible/hooks/useSpurgeonDevotional'
-import { makeDevoHighlightKey } from '@/features/bible/lib/highlights'
 import { cn } from '@/lib/utils'
 
 export type DevotionalTime = 'am' | 'pm'
@@ -26,7 +25,6 @@ interface DevotionalCardProps {
   readingSettings: ReadingSettings
   timeOfDay?: DevotionalTime
   onTimeOfDayChange?: (next: DevotionalTime) => void
-  highlightedDevoKeys?: ReadonlySet<string>
   passageContainerRef?: React.RefObject<HTMLDivElement | null>
   onMouseMove?: React.MouseEventHandler<HTMLDivElement>
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
@@ -49,7 +47,6 @@ export function DevotionalCard({
   readingSettings,
   timeOfDay: controlledTimeOfDay,
   onTimeOfDayChange,
-  highlightedDevoKeys,
   passageContainerRef,
   onMouseMove,
   onMouseLeave,
@@ -126,15 +123,7 @@ export function DevotionalCard({
               )}
             >
               <blockquote className="mb-5 border-l-2 border-primary/50 pl-3.5 font-reading italic text-foreground">
-                <span
-                  data-devo-sentence={0}
-                  data-devo-ref={devoRef}
-                  data-highlight={
-                    highlightedDevoKeys?.has(makeDevoHighlightKey(dateKey, timeOfDay, 0))
-                      ? 'default'
-                      : undefined
-                  }
-                >
+                <span data-devo-sentence={0} data-devo-ref={devoRef}>
                   {reading.keyverse}
                 </span>
               </blockquote>
@@ -146,13 +135,6 @@ export function DevotionalCard({
                       key={sentence.index}
                       data-devo-sentence={sentence.index}
                       data-devo-ref={devoRef}
-                      data-highlight={
-                        highlightedDevoKeys?.has(
-                          makeDevoHighlightKey(dateKey, timeOfDay, sentence.index),
-                        )
-                          ? 'default'
-                          : undefined
-                      }
                     >
                       {sentence.text}
                     </span>

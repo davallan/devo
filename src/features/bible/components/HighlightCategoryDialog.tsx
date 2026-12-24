@@ -122,7 +122,9 @@ function HighlightCategoryForm({
                     : 'opacity-80 hover:opacity-100',
                 )}
               >
-                {selected && <Check className="h-4 w-4 text-black/80" aria-hidden="true" />}
+                {selected && (
+                  <Check className={cn('h-4 w-4', option.checkClassName)} aria-hidden="true" />
+                )}
               </button>
             )
           })}
