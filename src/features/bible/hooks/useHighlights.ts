@@ -247,17 +247,38 @@ export function useHighlights() {
     [isLocalOnly, isPublicMode, user],
   )
 
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+
   const setBibleHighlights = useCallback(
-    async (keys: string[], categoryId: string | null) => {
+    async (
+      keys: string[],
+      categoryId: string | null,
+      options?: { timestampsMs?: ReadonlyMap<string, number> },
+    ) => {
       const normalizedKeys = keys
         .map((k) => parseBibleHighlightKey(k)?.key)
         .filter((k): k is string => Boolean(k))
       if (normalizedKeys.length === 0) return
 
-      const tsSec = nowEpochSeconds()
-      const tsMs = tsSec * 1000
+      const currentBible = stateRef.current.bible
+      const fallbackNowSec = nowEpochSeconds()
+      const resolvedSecByKey = new Map<string, number>()
       const biblePatch: Record<string, { c: string | FieldValue; t: number }> = {}
+
       for (const key of normalizedKeys) {
+        // Preserve original creation timestamp when recategorizing or overlapping existing highlights.
+        const explicitMs = options?.timestampsMs?.get(key)
+        const existingMs = currentBible[key]?.updatedAt
+        const tsSec =
+          explicitMs !== undefined
+            ? Math.floor(explicitMs / 1000)
+            : existingMs !== undefined
+              ? Math.floor(existingMs / 1000)
+              : fallbackNowSec
+        resolvedSecByKey.set(key, tsSec)
         biblePatch[key] = {
           c: categoryId ?? deleteField(),
           t: tsSec,
@@ -268,7 +289,8 @@ export function useHighlights() {
         (prev) => {
           const nextBible = { ...prev.bible }
           for (const key of normalizedKeys) {
-            nextBible[key] = { categoryId, updatedAt: tsMs }
+            const tsSec = resolvedSecByKey.get(key) ?? fallbackNowSec
+            nextBible[key] = { categoryId, updatedAt: tsSec * 1000 }
           }
           return { ...prev, bible: nextBible }
         },

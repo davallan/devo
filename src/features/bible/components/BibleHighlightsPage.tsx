@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/contexts/toast-context'
 import { HighlightCategoryDialog } from '@/features/bible/components/HighlightCategoryDialog'
+import { OfflineBibleNudgeBanner } from '@/features/bible/components/OfflineBibleNudgeBanner'
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
 import { bibleChapterQueryKey } from '@/features/bible/hooks/useBibleChapter'
 import { useHighlights } from '@/features/bible/hooks/useHighlights'
@@ -46,6 +47,8 @@ import { cn } from '@/lib/utils'
 type CategoryFilter = 'all' | 'default' | string
 type SortOrder = 'recent' | 'canonical'
 
+const PAGE_SIZE = 30
+
 export function BibleHighlightsPage() {
   const router = useRouter()
   const navigate = useNavigate()
@@ -67,6 +70,7 @@ export function BibleHighlightsPage() {
 
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<HighlightCategory | null>(null)
   const [categoryEditorOpen, setCategoryEditorOpen] = useState(false)
@@ -78,6 +82,13 @@ export function BibleHighlightsPage() {
     categoryFilter === 'all' || categoryFilter === 'default' || validCategoryIds.has(categoryFilter)
       ? categoryFilter
       : 'all'
+
+  const filterKey = `${effectiveCategoryFilter}|${sortOrder}`
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey)
+    setLimit(PAGE_SIZE)
+  }
 
   const groupedHighlights = useMemo(
     () => groupBibleHighlights(bibleHighlights, validCategoryIds),
@@ -99,17 +110,33 @@ export function BibleHighlightsPage() {
     return { defaultCount: defCount, categoryCounts: counts }
   }, [groupedHighlights])
 
-  // Load distinct Bible chapters needed to display highlighted verse text offline-first.
+  const filteredItems = useMemo(() => {
+    const filtered = groupedHighlights.filter((item) => {
+      if (effectiveCategoryFilter === 'default') return item.categoryId === null
+      if (effectiveCategoryFilter !== 'all') return item.categoryId === effectiveCategoryFilter
+      return true
+    })
+
+    if (sortOrder === 'canonical') {
+      return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
+    }
+    return [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
+  }, [groupedHighlights, effectiveCategoryFilter, sortOrder])
+
+  const visibleItems = useMemo(() => filteredItems.slice(0, limit), [filteredItems, limit])
+  const hasMore = filteredItems.length > visibleItems.length
+
+  // Load distinct Bible chapters only for currently visible highlights (offline-first).
   const distinctChapters = useMemo(() => {
     const seen = new Map<string, { bookId: string; chapter: number }>()
-    for (const item of groupedHighlights) {
+    for (const item of visibleItems) {
       const key = `${item.bookId}:${item.chapter}`
       if (!seen.has(key)) {
         seen.set(key, { bookId: item.bookId, chapter: item.chapter })
       }
     }
     return Array.from(seen.values())
-  }, [groupedHighlights])
+  }, [visibleItems])
 
   const chapterQueries = useQueries({
     queries: distinctChapters.map(({ bookId, chapter }) => {
@@ -140,19 +167,6 @@ export function BibleHighlightsPage() {
     })
     return map
   }, [distinctChapters, chapterQueries])
-
-  const filteredItems = useMemo(() => {
-    const filtered = groupedHighlights.filter((item) => {
-      if (effectiveCategoryFilter === 'default') return item.categoryId === null
-      if (effectiveCategoryFilter !== 'all') return item.categoryId === effectiveCategoryFilter
-      return true
-    })
-
-    if (sortOrder === 'canonical') {
-      return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
-    }
-    return [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [groupedHighlights, effectiveCategoryFilter, sortOrder])
 
   const handleBack = () => {
     if (canGoBack) {
@@ -199,13 +213,20 @@ export function BibleHighlightsPage() {
   }
 
   const handleDeleteHighlight = async (hl: GroupedBibleHighlight) => {
+    const savedTimestamps = new Map<string, number>()
+    for (const key of hl.keys) {
+      const existing = bibleHighlights[key]
+      if (existing) {
+        savedTimestamps.set(key, existing.updatedAt)
+      }
+    }
     await removeBibleHighlights(hl.keys)
     showToast({
       message: `Removed highlight ${hl.reference}`,
       action: {
         label: 'Undo',
         onClick: async () => {
-          await setBibleHighlights(hl.keys, hl.categoryId)
+          await setBibleHighlights(hl.keys, hl.categoryId, { timestampsMs: savedTimestamps })
         },
       },
     })
@@ -287,6 +308,11 @@ export function BibleHighlightsPage() {
         </Card>
       ) : (
         <>
+          <OfflineBibleNudgeBanner
+            itemCount={totalCount}
+            benefitLabel="instant highlight previews"
+          />
+
           {categories.length > 0 && (
             <div
               role="group"
@@ -375,9 +401,10 @@ export function BibleHighlightsPage() {
               </CardContent>
             </Card>
           ) : (
-            <Card>
-              <div className="divide-y divide-border">
-                {filteredItems.map((hl) => {
+            <div className="space-y-3">
+              <Card>
+                <div className="divide-y divide-border">
+                  {visibleItems.map((hl) => {
                   const category = hl.categoryId ? categoryMap.get(hl.categoryId) : undefined
                   const color = category ? category.color : 'default'
                   const passage = chapterDataByKey.get(`${hl.bookId}:${hl.chapter}`)
@@ -467,8 +494,29 @@ export function BibleHighlightsPage() {
                     </div>
                   )
                 })}
-              </div>
-            </Card>
+                </div>
+              </Card>
+
+              {hasMore && (
+                <div className="flex flex-col items-center gap-1.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      setLimit((prev) => prev + PAGE_SIZE)
+                    }}
+                  >
+                    Show more highlights
+                  </Button>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    Showing {visibleItems.length.toLocaleString()} of{' '}
+                    {filteredItems.length.toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
           )}
         </>
       )}

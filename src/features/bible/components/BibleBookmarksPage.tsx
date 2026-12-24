@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpDown, Bookmark, Search, X } from 'lucide-react'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/contexts/toast-context'
+import { OfflineBibleNudgeBanner } from '@/features/bible/components/OfflineBibleNudgeBanner'
 import {
   getBibleBook,
   parseBibleReferenceQuery,
@@ -29,6 +30,8 @@ import { hapticTap } from '@/lib/haptics'
 type TestamentFilter = 'ALL' | Testament
 type SortOrder = 'recent' | 'canonical'
 
+const PAGE_SIZE = 30
+
 const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<{ value: TestamentFilter; label: string }> = [
   { value: 'ALL', label: 'All' },
   { value: 'OT', label: 'Old Testament' },
@@ -39,15 +42,78 @@ export function BibleBookmarksPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
+  const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { bookmarks, loading, error, addBookmark, removeBookmark } = useBookmarks()
   const [searchQuery, setSearchQuery] = useState('')
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL')
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
+  const [limit, setLimit] = useState(PAGE_SIZE)
 
+  const filterKey = `${searchQuery.trim()}|${testamentFilter}|${sortOrder}`
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey)
+    setLimit(PAGE_SIZE)
+  }
+
+  const filteredBookmarks = useMemo(() => {
+    const trimmed = searchQuery.trim()
+    const lower = trimmed.toLowerCase()
+    const parsedRef = trimmed ? parseBibleReferenceQuery(trimmed) : null
+
+    const filtered = bookmarks.filter((bookmark) => {
+      if (testamentFilter !== 'ALL' && bookmark.book.testament !== testamentFilter) {
+        return false
+      }
+      if (!lower) return true
+
+      if (
+        parsedRef &&
+        bookmark.bookId === parsedRef.book.bookId &&
+        bookmark.chapter === parsedRef.chapter &&
+        (parsedRef.verse === undefined || bookmark.verse === parsedRef.verse)
+      ) {
+        return true
+      }
+
+      if (
+        bookmark.reference.toLowerCase().includes(lower) ||
+        bookmark.bookId.toLowerCase().includes(lower)
+      ) {
+        return true
+      }
+
+      if (bookmark.verse !== null) {
+        const cached = queryClient.getQueryData<BsbPassageResult>(
+          bibleChapterQueryKey(bookmark.bookId, bookmark.chapter),
+        )
+        const chapterData = cached?.chapters[0]
+        if (chapterData) {
+          const preview = extractChapterVerseText(chapterData, bookmark.verse)
+          if (preview.toLowerCase().includes(lower)) return true
+        }
+      }
+
+      return false
+    })
+
+    if (sortOrder === 'canonical') {
+      return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
+    }
+    return [...filtered].sort((a, b) => b.createdAt - a.createdAt)
+  }, [bookmarks, searchQuery, testamentFilter, sortOrder, queryClient])
+
+  const visibleBookmarks = useMemo(
+    () => filteredBookmarks.slice(0, limit),
+    [filteredBookmarks, limit],
+  )
+  const hasMore = filteredBookmarks.length > visibleBookmarks.length
+
+  // Load distinct Bible chapters only for currently visible verse bookmarks (offline-first).
   const distinctVerseChapters = useMemo(() => {
     const seen = new Map<string, { bookId: string; chapter: number }>()
-    for (const item of bookmarks) {
+    for (const item of visibleBookmarks) {
       if (item.verse === null) continue
       const key = `${item.bookId}:${item.chapter}`
       if (!seen.has(key)) {
@@ -55,7 +121,7 @@ export function BibleBookmarksPage() {
       }
     }
     return Array.from(seen.values())
-  }, [bookmarks])
+  }, [visibleBookmarks])
 
   const chapterQueries = useQueries({
     queries: distinctVerseChapters.map(({ bookId, chapter }) => {
@@ -87,54 +153,10 @@ export function BibleBookmarksPage() {
     return map
   }, [distinctVerseChapters, chapterQueries])
 
-  const filteredBookmarks = useMemo(() => {
-    const trimmed = searchQuery.trim()
-    const lower = trimmed.toLowerCase()
-    const parsedRef = trimmed ? parseBibleReferenceQuery(trimmed) : null
-
-    const filtered = bookmarks.filter((bookmark) => {
-      if (testamentFilter !== 'ALL' && bookmark.book.testament !== testamentFilter) {
-        return false
-      }
-      if (!lower) return true
-
-      if (
-        parsedRef &&
-        bookmark.bookId === parsedRef.book.bookId &&
-        bookmark.chapter === parsedRef.chapter &&
-        (parsedRef.verse === undefined || bookmark.verse === parsedRef.verse)
-      ) {
-        return true
-      }
-
-      if (
-        bookmark.reference.toLowerCase().includes(lower) ||
-        bookmark.bookId.toLowerCase().includes(lower)
-      ) {
-        return true
-      }
-
-      if (bookmark.verse !== null) {
-        const chapterData = chapterDataByKey.get(`${bookmark.bookId}:${bookmark.chapter}`)?.chapters[0]
-        if (chapterData) {
-          const preview = extractChapterVerseText(chapterData, bookmark.verse)
-          if (preview.toLowerCase().includes(lower)) return true
-        }
-      }
-
-      return false
-    })
-
-    if (sortOrder === 'canonical') {
-      return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
-    }
-    return [...filtered].sort((a, b) => b.createdAt - a.createdAt)
-  }, [bookmarks, searchQuery, testamentFilter, sortOrder, chapterDataByKey])
-
   const groupedByBook = useMemo(() => {
     if (sortOrder !== 'canonical') return null
     const groups: Array<{ bookId: string; bookName: string; items: BookmarkEntry[] }> = []
-    for (const bookmark of filteredBookmarks) {
+    for (const bookmark of visibleBookmarks) {
       const prev = groups[groups.length - 1]
       if (prev && prev.bookId === bookmark.bookId) {
         prev.items.push(bookmark)
@@ -147,7 +169,7 @@ export function BibleBookmarksPage() {
       }
     }
     return groups
-  }, [filteredBookmarks, sortOrder])
+  }, [visibleBookmarks, sortOrder])
 
   const handleBack = () => {
     if (canGoBack) {
@@ -287,6 +309,11 @@ export function BibleBookmarksPage() {
         </Card>
       ) : (
         <>
+          <OfflineBibleNudgeBanner
+            itemCount={bookmarks.length}
+            benefitLabel="instant bookmark previews"
+          />
+
           <div className="space-y-3">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -359,9 +386,29 @@ export function BibleBookmarksPage() {
               ) : (
                 <Card>
                   <CardContent className="divide-y p-0">
-                    {filteredBookmarks.map(renderBookmarkRow)}
+                    {visibleBookmarks.map(renderBookmarkRow)}
                   </CardContent>
                 </Card>
+              )}
+
+              {hasMore && (
+                <div className="flex flex-col items-center gap-1.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      setLimit((prev) => prev + PAGE_SIZE)
+                    }}
+                  >
+                    Show more bookmarks
+                  </Button>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    Showing {visibleBookmarks.length.toLocaleString()} of{' '}
+                    {filteredBookmarks.length.toLocaleString()}
+                  </span>
+                </div>
               )}
             </div>
           )}
