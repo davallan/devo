@@ -36,6 +36,10 @@ const BibleHighlightsPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleHighlightsPage'),
   'BibleHighlightsPage',
 )
+const BibleBookmarksPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleBookmarksPage'),
+  'BibleBookmarksPage',
+)
 const BibleMarginNotesPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleMarginNotesPage'),
   'BibleMarginNotesPage',
@@ -249,6 +253,12 @@ const bibleHighlightsRoute = createRoute({
   component: BibleHighlightsPage,
 })
 
+const bibleBookmarksRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'bookmarks',
+  component: BibleBookmarksPage,
+})
+
 const bibleNotesRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: 'notes',
@@ -436,6 +446,7 @@ const routeTree = rootRoute.addChildren([
     bibleBrowseRoute,
     bibleHistoryRoute,
     bibleHighlightsRoute,
+    bibleBookmarksRoute,
     bibleNotesRoute,
     bibleSearchRoute,
   ]),

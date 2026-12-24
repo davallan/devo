@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
+  Bookmark,
   Check,
   Copy,
   Eraser,
@@ -49,6 +50,13 @@ export interface VerseHighlightControl {
   onCreateCategory?: (name: string, color: HighlightColorKey) => Promise<void>
 }
 
+export interface VerseBookmarkControl {
+  bookmarked: boolean
+  /** Exact verse reference that will be bookmarked (always the first verse of a range). */
+  reference: string
+  onToggle: () => Promise<void> | void
+}
+
 export interface VerseContextReturnTarget {
   label: string
   /** Button label when rendered alongside selected verses (defaults to `Back to ${label}`). */
@@ -68,6 +76,7 @@ interface VerseContextMenuProps {
   desktopMarginNotesOpen?: boolean
   returnTarget?: VerseContextReturnTarget | null
   highlightControl?: VerseHighlightControl | null
+  bookmarkControl?: VerseBookmarkControl | null
   onCopy?: () => void
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
@@ -87,6 +96,7 @@ export function VerseContextMenu({
   desktopMarginNotesOpen = false,
   returnTarget = null,
   highlightControl = null,
+  bookmarkControl = null,
   onCopy,
   onAddToReflection,
   onAddToMarginNote,
@@ -382,19 +392,59 @@ export function VerseContextMenu({
                       </BottomDrawerDescription>
                     ) : null}
                   </div>
-                  {onCopy && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={savingQuote}
-                      onClick={onCopy}
-                      aria-label={`Copy ${selectedVerse.reference}`}
-                      title="Copy quote"
-                      className="-mr-1 -mt-0.5 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
+                  {(bookmarkControl || onCopy) && (
+                    <div className="-mr-1 -mt-0.5 flex shrink-0 items-center gap-0.5">
+                      {bookmarkControl && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={savingQuote}
+                          aria-pressed={bookmarkControl.bookmarked}
+                          aria-label={
+                            bookmarkControl.bookmarked
+                              ? `Remove bookmark for ${bookmarkControl.reference}`
+                              : `Bookmark ${bookmarkControl.reference}`
+                          }
+                          title={
+                            bookmarkControl.bookmarked
+                              ? `Remove bookmark (${bookmarkControl.reference})`
+                              : `Bookmark ${bookmarkControl.reference}`
+                          }
+                          onClick={() => {
+                            hapticTap()
+                            void bookmarkControl.onToggle()
+                          }}
+                          className={cn(
+                            'h-8 w-8 shrink-0',
+                            bookmarkControl.bookmarked
+                              ? 'text-primary hover:text-primary'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          <Bookmark
+                            className={cn(
+                              'h-4 w-4',
+                              bookmarkControl.bookmarked && 'fill-current',
+                            )}
+                          />
+                        </Button>
+                      )}
+                      {onCopy && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={savingQuote}
+                          onClick={onCopy}
+                          aria-label={`Copy ${selectedVerse.reference}`}
+                          title="Copy quote"
+                          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -440,6 +490,42 @@ export function VerseContextMenu({
                 ) : null}
               </div>
               <div className="-mr-1 -mt-1 flex shrink-0 items-center gap-0.5">
+                {bookmarkControl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={savingQuote}
+                    aria-pressed={bookmarkControl.bookmarked}
+                    aria-label={
+                      bookmarkControl.bookmarked
+                        ? `Remove bookmark for ${bookmarkControl.reference}`
+                        : `Bookmark ${bookmarkControl.reference}`
+                    }
+                    title={
+                      bookmarkControl.bookmarked
+                        ? `Remove bookmark (${bookmarkControl.reference})`
+                        : `Bookmark ${bookmarkControl.reference}`
+                    }
+                    onClick={() => {
+                      hapticTap()
+                      void bookmarkControl.onToggle()
+                    }}
+                    className={cn(
+                      'h-7 w-7',
+                      bookmarkControl.bookmarked
+                        ? 'text-primary hover:text-primary'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Bookmark
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        bookmarkControl.bookmarked && 'fill-current',
+                      )}
+                    />
+                  </Button>
+                )}
                 {onCopy && (
                   <Button
                     type="button"

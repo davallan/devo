@@ -15,8 +15,13 @@ import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import { PassageSelector } from '@/features/bible/components/PassageSelector'
-import { VerseContextMenu, type VerseHighlightControl } from '@/features/bible/components/VerseContextMenu'
+import {
+  VerseContextMenu,
+  type VerseBookmarkControl,
+  type VerseHighlightControl,
+} from '@/features/bible/components/VerseContextMenu'
 import { getCustomPlanStatus, getDailyReading } from '@/features/bible/data/readingPlan'
+import { useBookmarks } from '@/features/bible/hooks/useBookmarks'
 import {
   bsbPassageQueryKey,
   rebuildDayReadingsCache,
@@ -161,6 +166,8 @@ export function BibleReaderPage() {
     readingSettings.customReadingPlan,
   ])
 
+  const { isBookmarked, toggleBookmark } = useBookmarks()
+
   const {
     categories: highlightCategories,
     bibleHighlights,
@@ -282,6 +289,20 @@ export function BibleReaderPage() {
     removeBibleHighlights,
     createCategory,
   ])
+
+  const bookmarkControl: VerseBookmarkControl | null = useMemo(() => {
+    if (isPublicMode || !selectedVerse || selectedVerse.book === 'devo') return null
+    const firstVerse = selectedVerse.items[0]
+    if (!firstVerse?.bookId) return null
+    const reference = `${firstVerse.book} ${firstVerse.chapter}:${firstVerse.verse}`
+    return {
+      bookmarked: isBookmarked(firstVerse.bookId, firstVerse.chapter, firstVerse.verse),
+      reference,
+      onToggle: async () => {
+        await toggleBookmark(firstVerse.bookId, firstVerse.chapter, firstVerse.verse)
+      },
+    }
+  }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark])
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
@@ -505,6 +526,7 @@ export function BibleReaderPage() {
         errorMessage={saveError}
         hasFloatingNav={!isPublicMode}
         highlightControl={highlightControl}
+        bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}
         onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
