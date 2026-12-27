@@ -11,7 +11,7 @@ export interface VerseSlice {
 export type RenderBlock =
   | { kind: 'heading'; text: string }
   | { kind: 'subheading'; text: string }
-  | { kind: 'subtitle'; text: string }
+  | { kind: 'subtitle'; runs: VerseRun[] }
   | { kind: 'prose'; verses: VerseSlice[] }
   | { kind: 'poem'; level: number; verses: VerseSlice[] }
 

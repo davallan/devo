@@ -663,6 +663,7 @@ body[data-verse-drawer-open="true"] main {
 
 .bible-passage .footnote-marker {
   font-family: var(--font-sans);
+  font-style: normal;
   font-size: 0.68em;
   font-weight: 600;
   color: var(--primary);

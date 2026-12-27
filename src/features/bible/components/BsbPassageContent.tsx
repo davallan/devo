@@ -54,31 +54,36 @@ function appendRun(runs: VerseRun[], text: string, wordsOfJesus: boolean): void 
   }
 }
 
-function extractSubtitleText(content: ChapterHebrewSubtitle['content']): string {
-  let out = ''
-  let skippedNote = false
+function extractSubtitleRuns(content: ChapterHebrewSubtitle['content']): VerseRun[] {
+  const runs: VerseRun[] = []
   for (const item of content) {
     if (typeof item === 'string') {
-      if (skippedNote && needsSpaceBetween(out, item)) out += ' '
-      out += item
-      skippedNote = false
-    } else if (typeof item === 'object' && item !== null && 'text' in item) {
-      if (skippedNote && needsSpaceBetween(out, item.text)) out += ' '
-      out += item.text
-      skippedNote = false
-    } else {
-      skippedNote = true
+      appendRun(runs, item.trim(), false)
+    } else if (typeof item === 'object' && item !== null) {
+      if ('text' in item) {
+        appendRun(runs, item.text.trim(), false)
+      } else if ('noteId' in item && typeof item.noteId === 'number') {
+        runs.push({ kind: 'footnote', noteId: item.noteId })
+      }
     }
   }
-  return out.trim()
+  return runs
 }
 
 function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
   const blocks: RenderBlock[] = []
+  let activeSubtitle: Extract<RenderBlock, { kind: 'subtitle' }> | null = null
   let activeProse: Extract<RenderBlock, { kind: 'prose' }> | null = null
   let activePoem: Extract<RenderBlock, { kind: 'poem' }> | null = null
 
-  const flushParagraphs = () => {
+  const flushSubtitle = () => {
+    if (activeSubtitle) {
+      if (activeSubtitle.runs.length > 0) blocks.push(activeSubtitle)
+      activeSubtitle = null
+    }
+  }
+
+  const flushBodyParagraphs = () => {
     if (activeProse) {
       if (activeProse.verses.length > 0) blocks.push(activeProse)
       activeProse = null
@@ -87,6 +92,11 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
       if (activePoem.verses.length > 0) blocks.push(activePoem)
       activePoem = null
     }
+  }
+
+  const flushParagraphs = () => {
+    flushSubtitle()
+    flushBodyParagraphs()
   }
 
   for (const item of ch.chapter.content as ChapterContent[]) {
@@ -99,8 +109,17 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
 
     if (item.type === 'hebrew_subtitle') {
       flushParagraphs()
-      const text = extractSubtitleText(item.content)
-      if (text) blocks.push({ kind: 'subtitle', text })
+      const runs = extractSubtitleRuns(item.content)
+      const plainText = runs
+        .filter((run): run is Extract<VerseRun, { kind: 'text' }> => run.kind === 'text')
+        .map((run) => run.text)
+        .join('')
+        .trim()
+      // Suppress orphan Psalter book-range labels ("Psalms 1–41", etc.) whose "Book I–V" headers are omitted upstream.
+      if (ch.bookId === 'PSA' && /^Psalms\s+\d+[–-]\d+$/i.test(plainText)) {
+        continue
+      }
+      if (runs.length > 0) blocks.push({ kind: 'subtitle', runs })
       continue
     }
 
@@ -115,9 +134,9 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
       let currentPoemSlice: VerseSlice | null = null
       let currentPoemLevel: number | null = null
       let skippedFootnote = false
-      let justRenderedSubtitle = false
 
       const ensureProseSlice = (): VerseSlice => {
+        flushSubtitle()
         if (activePoem) {
           if (activePoem.verses.length > 0) blocks.push(activePoem)
           activePoem = null
@@ -167,7 +186,6 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
 
       for (const rawSub of item.content as VerseItem[]) {
         if (typeof rawSub === 'string') {
-          justRenderedSubtitle = false
           const slice = ensureProseSlice()
           appendRun(slice.runs, rawSub, false)
           skippedFootnote = false
@@ -177,20 +195,21 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
         if (typeof rawSub === 'object' && rawSub !== null) {
           if ('text' in rawSub) {
             if ('descriptive' in rawSub && rawSub.descriptive) {
-              flushParagraphs()
+              flushBodyParagraphs()
               currentProseSlice = null
               currentPoemSlice = null
               currentPoemLevel = null
               const text = rawSub.text.trim()
               if (text) {
-                blocks.push({ kind: 'subtitle', text })
-                justRenderedSubtitle = true
+                if (!activeSubtitle) {
+                  activeSubtitle = { kind: 'subtitle', runs: [] }
+                }
+                appendRun(activeSubtitle.runs, text, false)
               }
               skippedFootnote = false
               continue
             }
 
-            justRenderedSubtitle = false
             const isWordsOfJesus = Boolean(rawSub.wordsOfJesus)
             if (rawSub.poem !== undefined) {
               const slice = startOrContinuePoemSlice(rawSub.poem)
@@ -208,7 +227,6 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
             currentProseSlice = null
             currentPoemSlice = null
             currentPoemLevel = null
-            justRenderedSubtitle = false
             skippedFootnote = false
             const text = rawSub.heading.trim()
             if (text) blocks.push({ kind: 'subheading', text })
@@ -216,10 +234,6 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
           }
 
           if ('lineBreak' in rawSub) {
-            if (justRenderedSubtitle) {
-              justRenderedSubtitle = false
-              continue
-            }
             flushParagraphs()
             currentProseSlice = null
             currentPoemSlice = null
@@ -229,9 +243,13 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
           }
 
           if ('noteId' in rawSub && typeof rawSub.noteId === 'number') {
-            const targetSlice =
-              activePoem && currentPoemSlice ? currentPoemSlice : ensureProseSlice()
-            targetSlice.runs.push({ kind: 'footnote', noteId: rawSub.noteId })
+            if (activeSubtitle) {
+              activeSubtitle.runs.push({ kind: 'footnote', noteId: rawSub.noteId })
+            } else {
+              const targetSlice =
+                activePoem && currentPoemSlice ? currentPoemSlice : ensureProseSlice()
+              targetSlice.runs.push({ kind: 'footnote', noteId: rawSub.noteId })
+            }
             skippedFootnote = true
           }
         }
@@ -241,6 +259,40 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
 
   flushParagraphs()
   return repairChapterRedLetters(blocks)
+}
+
+function renderRuns(
+  runs: VerseRun[],
+  footnoteMarkers: Map<number, string>,
+  onFootnoteClick?: (noteId: number) => void,
+) {
+  return runs.map((run, runIdx) => {
+    if (run.kind === 'footnote') {
+      const marker = footnoteMarkers.get(run.noteId)
+      if (!marker) return null
+      return (
+        <sup
+          key={runIdx}
+          className="footnote-marker"
+          data-footnote-id={run.noteId}
+          onClick={(e) => {
+            if (!onFootnoteClick) return
+            e.stopPropagation()
+            onFootnoteClick(run.noteId)
+          }}
+        >
+          {marker}
+        </sup>
+      )
+    }
+    return run.wordsOfJesus ? (
+      <span key={runIdx} className="words-of-christ">
+        {run.text}
+      </span>
+    ) : (
+      <Fragment key={runIdx}>{run.text}</Fragment>
+    )
+  })
 }
 
 function renderVerseSlices(
@@ -298,33 +350,7 @@ function renderVerseSlices(
             <Bookmark className="h-[0.75em] w-[0.75em] fill-current" aria-hidden="true" />
           </span>
         )}
-        {slice.runs.map((run, runIdx) => {
-          if (run.kind === 'footnote') {
-            const marker = footnoteMarkers.get(run.noteId)
-            if (!marker) return null
-            return (
-              <sup
-                key={runIdx}
-                className="footnote-marker"
-                data-footnote-id={run.noteId}
-                onClick={(e) => {
-                  if (!onFootnoteClick) return
-                  e.stopPropagation()
-                  onFootnoteClick(run.noteId)
-                }}
-              >
-                {marker}
-              </sup>
-            )
-          }
-          return run.wordsOfJesus ? (
-            <span key={runIdx} className="words-of-christ">
-              {run.text}
-            </span>
-          ) : (
-            <Fragment key={runIdx}>{run.text}</Fragment>
-          )
-        })}
+        {renderRuns(slice.runs, footnoteMarkers, onFootnoteClick)}
       </span>
     </Fragment>
     )
@@ -372,7 +398,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                 case 'subtitle':
                   return (
                     <p key={key} className="bible-subtitle">
-                      {block.text}
+                      {renderRuns(block.runs, footnoteMarkers, onFootnoteClick)}
                     </p>
                   )
                 case 'prose':
