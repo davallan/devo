@@ -52,6 +52,7 @@
   --border: #E7E0D6;
   --input: #E7E0D6;
   --ring: #7C5338;
+  --words-of-christ: #9E2A2B;
 }
 
 .dark {
@@ -75,6 +76,7 @@
   --border: #2E2A24;
   --input: #2E2A24;
   --ring: #D4A373;
+  --words-of-christ: #E68A82;
 }
 
 /* Sepia theme */
@@ -96,6 +98,7 @@
   --border: #DFD3BA;
   --input: #DFD3BA;
   --ring: #6B4423;
+  --words-of-christ: #943026;
 }
 
 .dark[data-color-theme="sepia"] {
@@ -116,6 +119,7 @@
   --border: #382F26;
   --input: #382F26;
   --ring: #E09F67;
+  --words-of-christ: #E58D7A;
 }
 
 /* Sage theme */
@@ -137,6 +141,7 @@
   --border: #D8E2DA;
   --input: #D8E2DA;
   --ring: #3B6248;
+  --words-of-christ: #9B3135;
 }
 
 .dark[data-color-theme="sage"] {
@@ -157,6 +162,7 @@
   --border: #28352D;
   --input: #28352D;
   --ring: #7FB693;
+  --words-of-christ: #E58C8E;
 }
 
 /* Slate theme */
@@ -178,6 +184,7 @@
   --border: #DCE2EC;
   --input: #DCE2EC;
   --ring: #36537A;
+  --words-of-christ: #9F2B3C;
 }
 
 .dark[data-color-theme="slate"] {
@@ -198,6 +205,7 @@
   --border: #263142;
   --input: #263142;
   --ring: #7FA6DC;
+  --words-of-christ: #EC8D9A;
 }
 
 /* Midnight theme (AMOLED true black) */
@@ -223,6 +231,7 @@
   --border: #1F1F26;
   --input: #1F1F26;
   --ring: #9BB5E0;
+  --words-of-christ: #EC8B93;
 }
 
 @layer base {
@@ -413,12 +422,7 @@
 }
 
 .bible-red-letter .words-of-christ {
-  color: #b91c1c;
-}
-
-.dark .bible-red-letter .words-of-christ,
-[data-color-theme="midnight"] .bible-red-letter .words-of-christ {
-  color: #f87171;
+  color: var(--words-of-christ);
 }
 
 .bible-passage p.copyright {
@@ -633,6 +637,15 @@
   font-size: 1.15em;
   vertical-align: baseline;
   margin-right: 0.35em;
+}
+
+.bible-passage .chapter-bookmark-mark {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  vertical-align: -0.08em;
+  margin-right: 0.14em;
+  fill: currentColor;
 }
 
 .bible-passage .verse-bookmark-mark {

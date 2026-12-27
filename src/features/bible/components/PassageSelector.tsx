@@ -1,3 +1,4 @@
+import { Bookmark } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { DailyReading } from '@/features/bible/data/readingPlan'
 import { hapticTap } from '@/lib/haptics'
@@ -7,6 +8,7 @@ interface PassageSelectorProps {
   passages: DailyReading['passages']
   activePassageId: string
   completedIds: string[]
+  bookmarkedPassageIds?: ReadonlySet<string>
   showCompletion?: boolean
   onSelectPassage: (id: string) => void
   onTogglePassage: (id: string) => void
@@ -16,6 +18,7 @@ export function PassageSelector({
   passages,
   activePassageId,
   completedIds,
+  bookmarkedPassageIds,
   showCompletion = true,
   onSelectPassage,
   onTogglePassage,
@@ -32,6 +35,7 @@ export function PassageSelector({
       {passages.map((p) => {
         const isSelected = activePassageId === p.id
         const isDone = showCompletion && completedIds.includes(p.id)
+        const hasBookmark = Boolean(bookmarkedPassageIds?.has(p.id))
         return (
           <div
             key={p.id}
@@ -55,8 +59,14 @@ export function PassageSelector({
                 showCompletion ? 'rounded-l-xl' : 'rounded-xl pr-3.5',
               )}
             >
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                {p.label}
+              <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="truncate">{p.label}</span>
+                {hasBookmark && (
+                  <Bookmark
+                    className="h-3 w-3 shrink-0 fill-current text-primary"
+                    aria-label="Contains bookmarked chapter"
+                  />
+                )}
               </p>
               <p className={cn('truncate text-sm font-medium', isDone && 'opacity-60')}>
                 {p.reference}

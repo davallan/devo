@@ -4,7 +4,6 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
-  Bookmark,
   ChevronLeft,
   ChevronRight,
   Feather,
@@ -19,6 +18,7 @@ import {
   type MarginNotesEditorHandle,
 } from '@/features/bible/components/MarginNotesPanel'
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
+import { PassageBookmarkControl } from '@/features/bible/components/PassageBookmarkControl'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import {
@@ -111,7 +111,10 @@ export function FullBiblePage() {
   } = useMarginNotes(marginPassageKey)
 
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
-  const isChapterBookmarked = !isPublicMode && isBookmarked(book.bookId, chapter)
+  const currentChapterRef = useMemo(
+    () => [{ book: book.name, bookId: book.bookId, chapter }],
+    [book.name, book.bookId, chapter],
+  )
 
   const {
     tags: highlightTags,
@@ -760,38 +763,18 @@ export function FullBiblePage() {
             headerActions={
               !isPublicMode ? (
                 <>
-                  <Button
-                    type="button"
-                    variant={isChapterBookmarked ? 'secondary' : 'ghost'}
-                    size="sm"
-                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                    onClick={() => {
-                      hapticTap()
-                      void toggleBookmark(book.bookId, chapter).then((added) => {
-                        showToast({
-                          message: added
-                            ? `Bookmarked ${book.name} ${chapter}`
-                            : `Removed bookmark ${book.name} ${chapter}`,
-                        })
+                  <PassageBookmarkControl
+                    chapters={currentChapterRef}
+                    isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
+                    onToggleChapter={async (ch) => {
+                      const added = await toggleBookmark(ch.bookId, ch.chapter)
+                      showToast({
+                        message: added
+                          ? `Bookmarked ${ch.book} ${ch.chapter}`
+                          : `Removed bookmark ${ch.book} ${ch.chapter}`,
                       })
                     }}
-                    aria-label={
-                      isChapterBookmarked
-                        ? `Remove bookmark for ${book.name} ${chapter}`
-                        : `Bookmark ${book.name} ${chapter}`
-                    }
-                    aria-pressed={isChapterBookmarked}
-                  >
-                    <Bookmark
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        isChapterBookmarked && 'fill-current text-primary',
-                      )}
-                    />
-                    <span className="hidden sm:inline">
-                      {isChapterBookmarked ? 'Saved' : 'Bookmark'}
-                    </span>
-                  </Button>
+                  />
                   <Button
                     type="button"
                     variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
@@ -823,38 +806,18 @@ export function FullBiblePage() {
             stickyHeaderActions={
               !isPublicMode ? (
                 <>
-                  <Button
-                    type="button"
-                    variant={isChapterBookmarked ? 'secondary' : 'ghost'}
-                    size="sm"
-                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                    onClick={() => {
-                      hapticTap()
-                      void toggleBookmark(book.bookId, chapter).then((added) => {
-                        showToast({
-                          message: added
-                            ? `Bookmarked ${book.name} ${chapter}`
-                            : `Removed bookmark ${book.name} ${chapter}`,
-                        })
+                  <PassageBookmarkControl
+                    chapters={currentChapterRef}
+                    isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
+                    onToggleChapter={async (ch) => {
+                      const added = await toggleBookmark(ch.bookId, ch.chapter)
+                      showToast({
+                        message: added
+                          ? `Bookmarked ${ch.book} ${ch.chapter}`
+                          : `Removed bookmark ${ch.book} ${ch.chapter}`,
                       })
                     }}
-                    aria-label={
-                      isChapterBookmarked
-                        ? `Remove bookmark for ${book.name} ${chapter}`
-                        : `Bookmark ${book.name} ${chapter}`
-                    }
-                    aria-pressed={isChapterBookmarked}
-                  >
-                    <Bookmark
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        isChapterBookmarked && 'fill-current text-primary',
-                      )}
-                    />
-                    <span className="hidden sm:inline">
-                      {isChapterBookmarked ? 'Saved' : 'Bookmark'}
-                    </span>
-                  </Button>
+                  />
                   <Button
                     type="button"
                     variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}

@@ -12,6 +12,7 @@ import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { useToast } from '@/contexts/toast-context'
 import { DevotionalCard, type DevotionalTime } from '@/features/bible/components/DevotionalCard'
+import { PassageBookmarkControl } from '@/features/bible/components/PassageBookmarkControl'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { PassageFooterAction } from '@/features/bible/components/PassageFooterAction'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
@@ -21,7 +22,11 @@ import {
   type VerseBookmarkControl,
   type VerseHighlightControl,
 } from '@/features/bible/components/VerseContextMenu'
-import { getCustomPlanStatus, getDailyReading } from '@/features/bible/data/readingPlan'
+import {
+  type ChapterRef,
+  getCustomPlanStatus,
+  getDailyReading,
+} from '@/features/bible/data/readingPlan'
 import { useBookmarks } from '@/features/bible/hooks/useBookmarks'
 import {
   bsbPassageQueryKey,
@@ -167,6 +172,39 @@ export function BibleReaderPage() {
   ])
 
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
+
+  const bookmarkedPassageIds = useMemo(() => {
+    if (isPublicMode) return undefined
+    const ids = new Set<string>()
+    for (const p of passages) {
+      if (p.chapters?.some((ch) => isBookmarked(ch.bookId, ch.chapter))) {
+        ids.add(p.id)
+      }
+    }
+    return ids
+  }, [isPublicMode, passages, isBookmarked])
+
+  const activePassageChapters: readonly ChapterRef[] = useMemo(() => {
+    if (isBonusDevotional) return []
+    if (currentPassage?.chapters && currentPassage.chapters.length > 0) {
+      return currentPassage.chapters
+    }
+    return (
+      passageData?.chapters.map((ch) => ({
+        book: ch.bookName,
+        bookId: ch.bookId,
+        chapter: ch.chapterNumber,
+      })) ?? []
+    )
+  }, [isBonusDevotional, currentPassage, passageData])
+
+  const handleToggleChapterBookmark = async (ch: ChapterRef) => {
+    const refLabel = `${ch.book} ${ch.chapter}`
+    const added = await toggleBookmark(ch.bookId, ch.chapter)
+    showToast({
+      message: added ? `Bookmarked ${refLabel}` : `Removed bookmark ${refLabel}`,
+    })
+  }
 
   const {
     tags: highlightTags,
@@ -414,6 +452,7 @@ export function BibleReaderPage() {
           passages={passages}
           activePassageId={activePassageId}
           completedIds={completedIds}
+          bookmarkedPassageIds={bookmarkedPassageIds}
           showCompletion={!isPublicMode}
           onSelectPassage={selectPassage}
           onTogglePassage={(id) => void togglePassage(id)}
@@ -504,6 +543,15 @@ export function BibleReaderPage() {
               customReadingPlan: readingSettings.customReadingPlan,
             })
           }}
+          headerActions={
+            !isPublicMode && activePassageChapters.length > 0 ? (
+              <PassageBookmarkControl
+                chapters={activePassageChapters}
+                isBookmarked={(bookId, chapter) => isBookmarked(bookId, chapter)}
+                onToggleChapter={handleToggleChapterBookmark}
+              />
+            ) : undefined
+          }
           footer={
             <PassageFooterAction
               dateKey={dateKey}

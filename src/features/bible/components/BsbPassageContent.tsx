@@ -247,10 +247,13 @@ function renderVerseSlices(
   slices: VerseSlice[],
   ch: BsbChapterData,
   footnoteMarkers: Map<number, string>,
+  showChapterBookmarkMark: boolean,
   highlightedVerses?: ReadonlySet<string>,
   bookmarkedVerses?: ReadonlySet<string>,
   onFootnoteClick?: (noteId: number) => void,
 ) {
+  const isChapterBookmarked =
+    showChapterBookmarkMark && Boolean(bookmarkedVerses?.has(makeBookmarkKey(ch.bookId, ch.chapterNumber)))
   return slices.map((slice, idx) => {
     const isHighlighted = Boolean(
       highlightedVerses?.has(
@@ -273,7 +276,20 @@ function renderVerseSlices(
         >
         {slice.isFirstSliceOfVerse &&
           (slice.verseNumber === 1 ? (
-            <span className="chapter-num">{ch.chapterNumber}</span>
+            <span
+              className="chapter-num"
+              title={
+                isChapterBookmarked ? `${ch.bookName} ${ch.chapterNumber} bookmarked` : undefined
+              }
+            >
+              {isChapterBookmarked && (
+                <Bookmark
+                  className="chapter-bookmark-mark"
+                  aria-label={`${ch.bookName} ${ch.chapterNumber} bookmarked`}
+                />
+              )}
+              {ch.chapterNumber}
+            </span>
           ) : (
             <span className="verse-num">{slice.verseNumber}</span>
           ))}
@@ -324,6 +340,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
 }: BsbPassageContentProps) {
   const distinctBooks = new Set(passage.chapters.map((c) => c.bookId))
   const hasMultipleBooks = distinctBooks.size > 1
+  const hasMultipleChapters = passage.chapters.length > 1
 
   const chapterBlocks = useMemo(
     () =>
@@ -365,6 +382,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                         block.verses,
                         ch,
                         footnoteMarkers,
+                        hasMultipleChapters,
                         highlightedVerses,
                         bookmarkedVerses,
                         onFootnoteClick,
@@ -378,6 +396,7 @@ export const BsbPassageContent = memo(function BsbPassageContent({
                         block.verses,
                         ch,
                         footnoteMarkers,
+                        hasMultipleChapters,
                         highlightedVerses,
                         bookmarkedVerses,
                         onFootnoteClick,
