@@ -10,6 +10,12 @@ import type { BsbChapterData, BsbPassageResult } from '@/features/bible/lib/bsbA
 import { makeBookmarkKey } from '@/features/bible/lib/bookmarks'
 import { getFootnoteMarkerMap } from '@/features/bible/lib/footnoteRefs'
 import { makeBibleHighlightKey } from '@/features/bible/lib/highlights'
+import {
+  repairChapterRedLetters,
+  type RenderBlock,
+  type VerseRun,
+  type VerseSlice,
+} from '@/features/bible/lib/redLetters'
 
 interface BsbPassageContentProps {
   passage: BsbPassageResult
@@ -17,23 +23,6 @@ interface BsbPassageContentProps {
   bookmarkedVerses?: ReadonlySet<string>
   onFootnoteClick?: (noteId: number) => void
 }
-
-type VerseRun =
-  | { kind: 'text'; text: string; wordsOfJesus: boolean }
-  | { kind: 'footnote'; noteId: number }
-
-interface VerseSlice {
-  verseNumber: number
-  isFirstSliceOfVerse: boolean
-  runs: VerseRun[]
-}
-
-type RenderBlock =
-  | { kind: 'heading'; text: string }
-  | { kind: 'subheading'; text: string }
-  | { kind: 'subtitle'; text: string }
-  | { kind: 'prose'; verses: VerseSlice[] }
-  | { kind: 'poem'; level: number; verses: VerseSlice[] }
 
 type VerseItem = ChapterVerse['content'][number] | (FormattedText & { descriptive?: boolean })
 
@@ -251,7 +240,7 @@ function buildChapterBlocks(ch: BsbChapterData): RenderBlock[] {
   }
 
   flushParagraphs()
-  return blocks
+  return repairChapterRedLetters(blocks)
 }
 
 function renderVerseSlices(
