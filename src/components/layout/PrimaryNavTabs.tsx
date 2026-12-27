@@ -1,5 +1,14 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, HeartHandshake, Loader2, NotebookPen, Pause, Play } from 'lucide-react'
+import {
+  BookOpen,
+  HeartHandshake,
+  Library,
+  Loader2,
+  NotebookPen,
+  Pause,
+  Play,
+  Search,
+} from 'lucide-react'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -7,45 +16,91 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-type PrimaryNavPath = '/read' | '/reflect' | '/pray'
+export type PrimaryNavMode = 'devo' | 'bible'
 
-const PRIMARY_NAV_ITEMS: ReadonlyArray<SegmentedControlOption<PrimaryNavPath>> = [
+type DevoNavPath = '/read' | '/reflect' | '/pray'
+type BibleNavPath = '/bible' | '/bible/browse' | '/bible/search'
+
+const DEVO_NAV_ITEMS: ReadonlyArray<SegmentedControlOption<DevoNavPath>> = [
   { value: '/read', label: 'Read', icon: BookOpen },
   { value: '/reflect', label: 'Reflect', icon: NotebookPen },
   { value: '/pray', label: 'Pray', icon: HeartHandshake },
 ]
 
+const BIBLE_NAV_ITEMS: ReadonlyArray<SegmentedControlOption<BibleNavPath>> = [
+  { value: '/bible', label: 'Read', icon: BookOpen },
+  { value: '/bible/browse', label: 'Books', icon: Library },
+  { value: '/bible/search', label: 'Search', icon: Search },
+]
+
+function resolveActiveBiblePath(pathname: string): BibleNavPath | null {
+  if (pathname === '/bible' || pathname === '/bible/') return '/bible'
+  if (pathname === '/bible/browse' || pathname.startsWith('/bible/browse/')) return '/bible/browse'
+  if (pathname === '/bible/search' || pathname.startsWith('/bible/search/')) return '/bible/search'
+  return null
+}
+
 interface PrimaryNavTabsProps {
+  mode?: PrimaryNavMode
   variant?: 'header' | 'floating'
   className?: string
 }
 
 /** Shared segmented tab navigation rendered in the desktop header and floating mobile dock. */
-export function PrimaryNavTabs({ variant = 'header', className }: PrimaryNavTabsProps) {
+export function PrimaryNavTabs({
+  mode = 'devo',
+  variant = 'header',
+  className,
+}: PrimaryNavTabsProps) {
   const isFloating = variant === 'floating'
+  const isBibleMode = mode === 'bible'
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const audio = usePassageAudio()
   const { activeDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
   const dateSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
-  const activePath =
-    PRIMARY_NAV_ITEMS.find(({ value }) => pathname === value || pathname.startsWith(`${value}/`))
+  const activeDevoPath =
+    DEVO_NAV_ITEMS.find(({ value }) => pathname === value || pathname.startsWith(`${value}/`))
       ?.value ?? null
+  const activeBiblePath = resolveActiveBiblePath(pathname)
 
-  const control = (
+  const controlClassName = cn(
+    isFloating
+      ? 'pointer-events-auto min-w-0 flex-1 max-w-xs rounded-xl border border-border/80 bg-muted/90 shadow-lg backdrop-blur-md'
+      : 'hidden sm:flex',
+    className,
+  )
+
+  const control = isBibleMode ? (
+    <SegmentedControl
+      as="nav"
+      ariaLabel="Bible navigation"
+      options={BIBLE_NAV_ITEMS}
+      value={activeBiblePath}
+      layout={isFloating ? 'grid' : 'inline'}
+      size={isFloating ? 'md' : 'sm'}
+      className={controlClassName}
+      renderOption={(option, { isActive, className: itemClassName, content }) => (
+        <Link
+          key={option.value}
+          to={option.value}
+          aria-current={isActive ? 'page' : undefined}
+          onClick={() => hapticTap()}
+          className={itemClassName}
+        >
+          {content}
+        </Link>
+      )}
+    />
+  ) : (
     <SegmentedControl
       as="nav"
       ariaLabel="Primary navigation"
-      options={PRIMARY_NAV_ITEMS}
-      value={activePath}
+      options={DEVO_NAV_ITEMS}
+      value={activeDevoPath}
       layout={isFloating ? 'grid' : 'inline'}
       size={isFloating ? 'md' : 'sm'}
-      className={cn(
-        isFloating
-          ? 'pointer-events-auto min-w-0 flex-1 max-w-xs rounded-xl border border-border/80 bg-muted/90 shadow-lg backdrop-blur-md'
-          : 'hidden sm:flex',
-        className,
-      )}
+      className={controlClassName}
       renderOption={(option, { isActive, className: itemClassName, content }) =>
         option.value === '/pray' ? (
           <Link

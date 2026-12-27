@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { ArrowRight, Bookmark, Feather, Highlighter, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -76,21 +75,16 @@ export function BibleBrowsePage() {
     window.scrollTo({ top: 0 })
   }
 
-  const handleBack = () => {
+  const handleChapterBack = () => {
     if (canGoBack) {
       router.history.back()
-    } else if (view === 'chapters') {
+    } else {
       void navigate({
         to: '/bible/browse',
         search: { book: currentBook.bookId, chapter: currentChapter },
         replace: true,
       })
       window.scrollTo({ top: 0 })
-    } else {
-      void navigate({
-        to: '/bible',
-        search: { book: currentBook.bookId, chapter: currentChapter },
-      })
     }
   }
 
@@ -114,7 +108,7 @@ export function BibleBrowsePage() {
         <PageHeader
           title={selectedBook.name}
           subtitle={`${selectedBook.chapters} chapters`}
-          onBack={handleBack}
+          onBack={handleChapterBack}
           backLabel={canGoBack ? 'Back' : 'Back to books'}
         />
 
@@ -150,20 +144,7 @@ export function BibleBrowsePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Bible"
-        subtitle="Berean Standard Bible"
-        onBack={handleBack}
-        backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
-        actions={
-          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-            <Link to="/bible/search">
-              <Search className="h-3.5 w-3.5" />
-              <span>Search</span>
-            </Link>
-          </Button>
-        }
-      />
+      <PageHeader title="Books" subtitle="Berean Standard Bible" />
 
       {!isPublicMode && !trimmedQuery && (
         <div className="grid grid-cols-4 gap-1.5 sm:gap-2">

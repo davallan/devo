@@ -338,7 +338,9 @@ export function AppHeader() {
           </Link>
         )}
 
-        {!isPublicMode && <PrimaryNavTabs variant="header" />}
+        {(showBibleBrand || !isPublicMode) && (
+          <PrimaryNavTabs mode={displayedFeature} variant="header" />
+        )}
 
         <div className="flex items-center gap-1.5">
           {isPublicMode ? (

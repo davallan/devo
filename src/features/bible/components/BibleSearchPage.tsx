@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Clock, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { ArrowRight, Clock, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,6 @@ import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker
 import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
 import {
   BIBLE_BOOKS,
-  clampChapter,
   getBibleBook,
   parseBibleReferenceQuery,
   type Testament,
@@ -58,8 +57,6 @@ const SEMANTIC_PAGE_SIZE = 25
 const SEMANTIC_MAX_RESULTS = 60
 
 export function BibleSearchPage() {
-  const router = useRouter()
-  const canGoBack = useCanGoBack()
   const navigate = useNavigate()
   const search = useSearch({ from: '/bible/search' })
   const { biblePosition } = usePreferences()
@@ -68,7 +65,6 @@ export function BibleSearchPage() {
 
   const searchMode: SearchMode = search.mode === 'semantic' ? 'semantic' : 'keyword'
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
-  const currentChapter = clampChapter(currentBook, biblePosition.chapter)
 
   const urlQ = search.q ?? ''
   const [queryInput, setQueryInput] = useState(urlQ)
@@ -179,17 +175,6 @@ export function BibleSearchPage() {
     },
     isReady && searchMode === 'semantic' && isSemanticDownloaded,
   )
-
-  const handleBack = () => {
-    if (canGoBack) {
-      router.history.back()
-    } else {
-      void navigate({
-        to: '/bible',
-        search: { book: currentBook.bookId, chapter: currentChapter },
-      })
-    }
-  }
 
   const activeSearchReferrer = queryInput.trim()
     ? {
@@ -314,20 +299,7 @@ export function BibleSearchPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Search Bible"
-        subtitle="Berean Standard Bible"
-        onBack={handleBack}
-        backLabel={canGoBack ? 'Back' : `Back to ${currentBook.name} ${currentChapter}`}
-        actions={
-          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-            <Link to="/bible/browse">
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Books</span>
-            </Link>
-          </Button>
-        }
-      />
+      <PageHeader title="Search Bible" subtitle="Berean Standard Bible" />
 
       <div className="space-y-3">
         <div className="relative">

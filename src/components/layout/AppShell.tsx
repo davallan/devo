@@ -24,7 +24,10 @@ export function AppShell() {
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
   const hideFloatingNav =
-    isPublicMode || isFormRoute || isOnboardingRoute || isBibleRoute || isSettingsRoute
+    isFormRoute ||
+    isOnboardingRoute ||
+    isSettingsRoute ||
+    (isPublicMode && !isBibleRoute)
   const needsOnboardingRedirect =
     !isPublicMode &&
     preferencesLoaded &&
@@ -83,7 +86,9 @@ export function AppShell() {
         </div>
       </main>
 
-      {!hideFloatingNav && <PrimaryNavTabs variant="floating" />}
+      {!hideFloatingNav && (
+        <PrimaryNavTabs mode={isBibleRoute ? 'bible' : 'devo'} variant="floating" />
+      )}
       <Toaster hasFloatingNav={!hideFloatingNav} />
       <AmbientAudioOverlay />
     </div>

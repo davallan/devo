@@ -23,6 +23,7 @@ import { useWakeLock } from '@/hooks/useWakeLock'
 import { parseDateKey } from '@/lib/date'
 
 const AMBIENT_IDLE_MS = 20_000
+const PAUSED_AUTO_CLOSE_MS = 90_000
 
 function buildTracks(passage: BsbPassageResult): AudioTrack[] {
   return passage.chapters
@@ -72,6 +73,7 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
   const [pendingAutoplayKey, setPendingAutoplayKey] = useState<string | null>(null)
   const [ambientActive, setAmbientActive] = useState(false)
   const [ambientDismissed, setAmbientDismissed] = useState(false)
+  const [pauseActivityTick, setPauseActivityTick] = useState(0)
 
   const ambientActiveRef = useRef(ambientActive)
   const ambientDismissedRef = useRef(ambientDismissed)
@@ -359,6 +361,9 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     const clamped = Math.max(0, Math.min(seconds, maxTime || seconds))
     audio.currentTime = clamped
     setCurrentTime(clamped)
+    if (audio.paused) {
+      setPauseActivityTick((tick) => tick + 1)
+    }
   }, [])
 
   const skipBy = useCallback(
@@ -374,6 +379,58 @@ export function PassageAudioProvider({ children }: { children: React.ReactNode }
     if (!activeUrl) return
     playUrl(activeUrl)
   }, [activeUrl, playUrl])
+
+  // Close audio player mode automatically after 90s of remaining paused.
+  useEffect(() => {
+    if (!isOpen || isPlaying || isLoading || pendingAutoplayKey !== null) return
+
+    const pausedAt = Date.now()
+    let timerId: number | null = null
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+        timerId = null
+      }
+    }
+
+    const scheduleCheck = () => {
+      clearTimer()
+      const elapsed = Date.now() - pausedAt
+      if (elapsed >= PAUSED_AUTO_CLOSE_MS) {
+        close()
+        return
+      }
+      timerId = window.setTimeout(() => {
+        timerId = null
+        close()
+      }, PAUSED_AUTO_CLOSE_MS - elapsed)
+    }
+
+    const handleResumeCheck = () => {
+      if (document.visibilityState === 'hidden') return
+      scheduleCheck()
+    }
+
+    scheduleCheck()
+    document.addEventListener('visibilitychange', handleResumeCheck)
+    window.addEventListener('focus', handleResumeCheck)
+
+    return () => {
+      clearTimer()
+      document.removeEventListener('visibilitychange', handleResumeCheck)
+      window.removeEventListener('focus', handleResumeCheck)
+    }
+  }, [
+    isOpen,
+    isPlaying,
+    isLoading,
+    pendingAutoplayKey,
+    activeTrackIndex,
+    activeUrl,
+    pauseActivityTick,
+    close,
+  ])
 
   const playUrlRef = useRef(playUrl)
   const pauseRef = useRef(pause)

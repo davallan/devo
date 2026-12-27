@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Feather,
-  Search,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
@@ -759,158 +758,130 @@ export function FullBiblePage() {
               void refetchChapter()
             }}
             headerActions={
-              <>
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                  onClick={() => hapticTap()}
-                >
-                  <Link to="/bible/search" aria-label="Search Bible">
-                    <Search className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Search</span>
-                  </Link>
-                </Button>
-                {!isPublicMode && (
-                  <>
-                    <Button
-                      type="button"
-                      variant={isChapterBookmarked ? 'secondary' : 'ghost'}
-                      size="sm"
-                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                      onClick={() => {
-                        hapticTap()
-                        void toggleBookmark(book.bookId, chapter).then((added) => {
-                          showToast({
-                            message: added
-                              ? `Bookmarked ${book.name} ${chapter}`
-                              : `Removed bookmark ${book.name} ${chapter}`,
-                          })
+              !isPublicMode ? (
+                <>
+                  <Button
+                    type="button"
+                    variant={isChapterBookmarked ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    onClick={() => {
+                      hapticTap()
+                      void toggleBookmark(book.bookId, chapter).then((added) => {
+                        showToast({
+                          message: added
+                            ? `Bookmarked ${book.name} ${chapter}`
+                            : `Removed bookmark ${book.name} ${chapter}`,
                         })
-                      }}
-                      aria-label={
-                        isChapterBookmarked
-                          ? `Remove bookmark for ${book.name} ${chapter}`
-                          : `Bookmark ${book.name} ${chapter}`
-                      }
-                      aria-pressed={isChapterBookmarked}
-                    >
-                      <Bookmark
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          isChapterBookmarked && 'fill-current text-primary',
-                        )}
-                      />
-                      <span className="hidden sm:inline">
-                        {isChapterBookmarked ? 'Saved' : 'Bookmark'}
-                      </span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                      size="sm"
-                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                      onClick={handleToggleNotes}
-                      aria-label={
-                        !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                      }
-                      aria-pressed={!isMobile && desktopNotesOpen}
-                    >
-                      <Feather
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          hasNotes && 'text-primary sm:text-current',
-                        )}
-                      />
-                      <span className="hidden sm:inline">Notes</span>
-                      {hasNotes && !desktopNotesOpen && (
-                        <span
-                          aria-hidden="true"
-                          className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
-                        />
+                      })
+                    }}
+                    aria-label={
+                      isChapterBookmarked
+                        ? `Remove bookmark for ${book.name} ${chapter}`
+                        : `Bookmark ${book.name} ${chapter}`
+                    }
+                    aria-pressed={isChapterBookmarked}
+                  >
+                    <Bookmark
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        isChapterBookmarked && 'fill-current text-primary',
                       )}
-                    </Button>
-                  </>
-                )}
-              </>
+                    />
+                    <span className="hidden sm:inline">
+                      {isChapterBookmarked ? 'Saved' : 'Bookmark'}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    onClick={handleToggleNotes}
+                    aria-label={
+                      !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                    }
+                    aria-pressed={!isMobile && desktopNotesOpen}
+                  >
+                    <Feather
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        hasNotes && 'text-primary sm:text-current',
+                      )}
+                    />
+                    <span className="hidden sm:inline">Notes</span>
+                    {hasNotes && !desktopNotesOpen && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                      />
+                    )}
+                  </Button>
+                </>
+              ) : undefined
             }
             stickyHeaderActions={
-              <>
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="sm"
-                  className="hidden h-7 shrink-0 gap-1.5 px-2.5 text-xs sm:inline-flex"
-                  onClick={() => hapticTap()}
-                >
-                  <Link to="/bible/search" aria-label="Search Bible">
-                    <Search className="h-3.5 w-3.5" />
-                    <span>Search</span>
-                  </Link>
-                </Button>
-                {!isPublicMode && (
-                  <>
-                    <Button
-                      type="button"
-                      variant={isChapterBookmarked ? 'secondary' : 'ghost'}
-                      size="sm"
-                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                      onClick={() => {
-                        hapticTap()
-                        void toggleBookmark(book.bookId, chapter).then((added) => {
-                          showToast({
-                            message: added
-                              ? `Bookmarked ${book.name} ${chapter}`
-                              : `Removed bookmark ${book.name} ${chapter}`,
-                          })
+              !isPublicMode ? (
+                <>
+                  <Button
+                    type="button"
+                    variant={isChapterBookmarked ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    onClick={() => {
+                      hapticTap()
+                      void toggleBookmark(book.bookId, chapter).then((added) => {
+                        showToast({
+                          message: added
+                            ? `Bookmarked ${book.name} ${chapter}`
+                            : `Removed bookmark ${book.name} ${chapter}`,
                         })
-                      }}
-                      aria-label={
-                        isChapterBookmarked
-                          ? `Remove bookmark for ${book.name} ${chapter}`
-                          : `Bookmark ${book.name} ${chapter}`
-                      }
-                      aria-pressed={isChapterBookmarked}
-                    >
-                      <Bookmark
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          isChapterBookmarked && 'fill-current text-primary',
-                        )}
-                      />
-                      <span className="hidden sm:inline">
-                        {isChapterBookmarked ? 'Saved' : 'Bookmark'}
-                      </span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                      size="sm"
-                      className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
-                      onClick={handleToggleNotes}
-                      aria-label={
-                        !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                      }
-                      aria-pressed={!isMobile && desktopNotesOpen}
-                    >
-                      <Feather
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          hasNotes && 'text-primary sm:text-current',
-                        )}
-                      />
-                      <span className="hidden sm:inline">Notes</span>
-                      {hasNotes && !desktopNotesOpen && (
-                        <span
-                          aria-hidden="true"
-                          className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
-                        />
+                      })
+                    }}
+                    aria-label={
+                      isChapterBookmarked
+                        ? `Remove bookmark for ${book.name} ${chapter}`
+                        : `Bookmark ${book.name} ${chapter}`
+                    }
+                    aria-pressed={isChapterBookmarked}
+                  >
+                    <Bookmark
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        isChapterBookmarked && 'fill-current text-primary',
                       )}
-                    </Button>
-                  </>
-                )}
-              </>
+                    />
+                    <span className="hidden sm:inline">
+                      {isChapterBookmarked ? 'Saved' : 'Bookmark'}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    onClick={handleToggleNotes}
+                    aria-label={
+                      !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                    }
+                    aria-pressed={!isMobile && desktopNotesOpen}
+                  >
+                    <Feather
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        hasNotes && 'text-primary sm:text-current',
+                      )}
+                    />
+                    <span className="hidden sm:inline">Notes</span>
+                    {hasNotes && !desktopNotesOpen && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                      />
+                    )}
+                  </Button>
+                </>
+              ) : undefined
             }
             footer={
               <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
