@@ -72,6 +72,7 @@ const BottomDrawerContent = React.forwardRef<
   const [isDragging, setIsDragging] = React.useState(false)
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation()
     onTouchStart?.(e)
     if (e.defaultPrevented || e.touches.length !== 1) return
     const scrollable = findScrollableAncestor(e.target, e.currentTarget)
@@ -93,6 +94,7 @@ const BottomDrawerContent = React.forwardRef<
   }
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation()
     onTouchMove?.(e)
     const start = dragStartRef.current
     if (!start || e.touches.length !== 1) return
@@ -129,6 +131,7 @@ const BottomDrawerContent = React.forwardRef<
   }
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation()
     onTouchEnd?.(e)
     const start = dragStartRef.current
     const finalDragY = dragYRef.current
@@ -145,6 +148,7 @@ const BottomDrawerContent = React.forwardRef<
   }
 
   const handleTouchCancel = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation()
     onTouchCancel?.(e)
     dragStartRef.current = null
     dragYRef.current = 0
@@ -171,7 +175,7 @@ const BottomDrawerContent = React.forwardRef<
           transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className={cn(
-          'animate-slide-in-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg touch-none rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
+          'animate-slide-in-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg overscroll-contain rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
           className,
         )}
         {...props}

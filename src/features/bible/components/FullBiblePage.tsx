@@ -180,13 +180,26 @@ export function FullBiblePage() {
   }
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (isPublicMode || !isMobile || mobileNotesOpen || e.touches.length !== 1) {
+    if (
+      isPublicMode ||
+      !isMobile ||
+      mobileNotesOpen ||
+      e.touches.length !== 1 ||
+      Boolean(document.body.dataset.verseDrawerOpen)
+    ) {
+      touchStartRef.current = null
+      return
+    }
+    if (e.target instanceof Node && !e.currentTarget.contains(e.target)) {
+      // Ignore touch events bubbling through React portals (e.g. VerseContextMenu or dialogs)
       touchStartRef.current = null
       return
     }
     if (
       e.target instanceof Element &&
-      e.target.closest('input, textarea, select, [role="slider"], [contenteditable="true"]')
+      e.target.closest(
+        'input, textarea, select, [role="slider"], [role="dialog"], [contenteditable="true"]',
+      )
     ) {
       touchStartRef.current = null
       return
@@ -207,7 +220,15 @@ export function FullBiblePage() {
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = touchStartRef.current
-    if (!isMobile || mobileNotesOpen || !start || e.touches.length !== 1) return
+    if (
+      !isMobile ||
+      mobileNotesOpen ||
+      !start ||
+      e.touches.length !== 1 ||
+      Boolean(document.body.dataset.verseDrawerOpen)
+    ) {
+      return
+    }
     if (window.getSelection()?.toString().trim()) return
 
     const touch = e.touches[0]
