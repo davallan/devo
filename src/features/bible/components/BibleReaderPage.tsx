@@ -48,7 +48,7 @@ import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
-import { hapticSuccess } from '@/lib/haptics'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 export function BibleReaderPage() {
   const search = useSearch({ from: '/read' })
@@ -236,6 +236,7 @@ export function BibleReaderPage() {
     selectVerseRange,
     addSelectedVerseToReflection,
     copySelectedVerse,
+    shareSelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
@@ -422,6 +423,31 @@ export function BibleReaderPage() {
           ? "Today's Reading"
           : 'Reading'
 
+  const handleOpenSelectedVerseInBible =
+    selectedVerse && selectedVerse.book !== 'devo' && selectedVerse.items[0]?.bookId
+      ? () => {
+          const first = selectedVerse.items[0]!
+          const last = selectedVerse.items[selectedVerse.items.length - 1]
+          const sameChapter =
+            last !== undefined &&
+            last.bookId === first.bookId &&
+            last.chapter === first.chapter &&
+            last.verse > first.verse
+          hapticTap()
+          clearSelection()
+          void navigate({
+            to: '/bible',
+            search: {
+              book: first.bookId,
+              chapter: first.chapter,
+              verse: first.verse,
+              endVerse: sameChapter ? last.verse : undefined,
+            },
+          })
+          window.scrollTo({ top: 0 })
+        }
+      : undefined
+
   return (
     <div className="space-y-4">
       <DateNavigator
@@ -581,6 +607,8 @@ export function BibleReaderPage() {
         highlightControl={highlightControl}
         bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}
+        onShare={() => void shareSelectedVerse()}
+        onOpenInBible={handleOpenSelectedVerseInBible}
         onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onClearSelection={clearSelection}

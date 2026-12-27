@@ -404,6 +404,7 @@ export function FullBiblePage() {
     selectVerseRange,
     addSelectedVerseToMarginNote,
     copySelectedVerse,
+    shareSelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection,
   } = useVerseSelection({
@@ -948,6 +949,7 @@ export function FullBiblePage() {
         highlightControl={highlightControl}
         bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}
+        onShare={() => void shareSelectedVerse()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}
         onClearSelection={() => {

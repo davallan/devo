@@ -29,6 +29,16 @@ function formatSelectionQuote(selectedVerse: ExtractedVerse): string {
     .join('\n\n')
 }
 
+function formatSelectionShareText(selectedVerse: ExtractedVerse): string {
+  if (selectedVerse.book === 'devo') {
+    const body = selectedVerse.groups.map((g) => g.text).join('\n\n')
+    return `“${body}”\n— ${selectedVerse.reference}`
+  }
+  return selectedVerse.groups
+    .map((g) => `“${g.text}”\n— ${g.reference} (BSB)`)
+    .join('\n\n')
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -319,6 +329,40 @@ export function useVerseSelection({
     }
   }
 
+  const shareSelectedVerse = async () => {
+    if (!selectedVerse || savingQuote) return
+    setSaveError(null)
+    const shareText = formatSelectionShareText(selectedVerse)
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        hapticTap()
+        await navigator.share({
+          title: selectedVerse.reference,
+          text: shareText,
+        })
+        setSelectionState(null)
+        onSelectionDismissedRef.current?.()
+        return
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return
+        }
+        // Fall through to clipboard copy if Web Share fails
+      }
+    }
+    try {
+      const plain = formatSelectionQuote(selectedVerse)
+      const html = formatSelectionHtmlQuote(selectedVerse)
+      await copyFormattedQuoteToClipboard(plain, html)
+      hapticSuccess()
+      showToast({ message: `Copied ${selectedVerse.reference} to share` })
+      setSelectionState(null)
+      onSelectionDismissedRef.current?.()
+    } catch {
+      setSaveError('Could not share selection. Please try again.')
+    }
+  }
+
   const createPrayerFromSelectedVerse = async () => {
     if (!selectedVerse || !onCreatePrayer || savingQuote) return
     hapticTap()
@@ -377,6 +421,7 @@ export function useVerseSelection({
     addSelectedVerseToReflection,
     addSelectedVerseToMarginNote,
     copySelectedVerse,
+    shareSelectedVerse,
     createPrayerFromSelectedVerse,
     clearSelection: () => {
       setSaveError(null)
