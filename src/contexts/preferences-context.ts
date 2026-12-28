@@ -128,6 +128,8 @@ export interface PreferencesContextValue {
   biblePosition: BiblePosition
   setBiblePosition: (bookId: string, chapter: number) => void
   preferencesLoaded: boolean
+  deviceCount: number
+  syncSettingsToAllDevices: () => Promise<number>
 }
 
 export const PreferencesContext = createContext<PreferencesContextValue | undefined>(undefined)

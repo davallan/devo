@@ -1,9 +1,18 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { KeyRound, Loader2, LogOut, RefreshCw, Sparkles } from 'lucide-react'
+import {
+  KeyRound,
+  Loader2,
+  LogOut,
+  MonitorSmartphone,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/contexts/auth-context'
+import { usePreferences } from '@/contexts/preferences-context'
+import { useToast } from '@/contexts/toast-context'
 import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { checkForAppUpdate } from '@/lib/pwaUpdate'
@@ -27,11 +36,15 @@ function formatResetError(err: unknown): string {
 export function AccountApiSection() {
   const navigate = useNavigate()
   const { user, isFirebaseConfigured, sendPasswordReset, signOut } = useAuth()
+  const { deviceCount, syncSettingsToAllDevices } = usePreferences()
+  const { showToast } = useToast()
   const updateStatus = useAppUpdateStatus()
   const refreshingPwa = updateStatus === 'checking' || updateStatus === 'update-ready'
   const [signingOut, setSigningOut] = useState(false)
   const [sendingReset, setSendingReset] = useState(false)
   const [resetSent, setResetSent] = useState(false)
+  const [syncingDevices, setSyncingDevices] = useState(false)
+  const [syncedDevicesCount, setSyncedDevicesCount] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const hasPasswordProvider = Boolean(
@@ -76,6 +89,29 @@ export function AccountApiSection() {
     void checkForAppUpdate()
   }
 
+  const handleSyncAllDevices = async () => {
+    if (!isFirebaseConfigured || !user || syncingDevices) return
+    hapticTap()
+    setError(null)
+    setSyncedDevicesCount(null)
+    setSyncingDevices(true)
+    try {
+      const count = await syncSettingsToAllDevices()
+      setSyncedDevicesCount(count)
+      hapticSuccess()
+      showToast({
+        message:
+          count > 1
+            ? `Synced settings across ${count} devices`
+            : 'Synced current device settings to your account',
+      })
+    } catch {
+      setError('Could not sync settings across devices. Please try again.')
+    } finally {
+      setSyncingDevices(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader className="pb-6">
@@ -85,9 +121,14 @@ export function AccountApiSection() {
       <CardContent className="space-y-4">
         <div className="space-y-2">
           {isFirebaseConfigured && user ? (
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-xs text-muted-foreground">Signed in as</p>
-              <p className="truncate text-sm font-medium">{user.email ?? 'User'}</p>
+            <div className="min-w-0 space-y-1">
+              <div className="space-y-0.5">
+                <p className="text-xs text-muted-foreground">Signed in as</p>
+                <p className="truncate text-sm font-medium">{user.email ?? 'User'}</p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Settings are saved per device{deviceCount > 1 ? ` (${deviceCount} registered devices)` : ''}. New devices inherit your most recently updated settings.
+              </p>
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
@@ -103,11 +144,22 @@ export function AccountApiSection() {
           </p>
         </div>
 
-        {(error || resetSent || updateStatus === 'up-to-date' || updateStatus === 'error') && (
+        {(error ||
+          resetSent ||
+          syncedDevicesCount !== null ||
+          updateStatus === 'up-to-date' ||
+          updateStatus === 'error') && (
           <div className="space-y-1">
             {error && (
               <p role="alert" className="text-xs text-destructive">
                 {error}
+              </p>
+            )}
+            {syncedDevicesCount !== null && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {syncedDevicesCount > 1
+                  ? `This device’s settings have been synced across all ${syncedDevicesCount} devices.`
+                  : 'This device’s settings have been synced as the default for all devices.'}
               </p>
             )}
             {resetSent && user?.email && (
@@ -127,6 +179,23 @@ export function AccountApiSection() {
         )}
 
         <div className="grid grid-cols-1 gap-2 border-t pt-4 min-[400px]:grid-cols-2">
+          {isFirebaseConfigured && user && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full min-[400px]:col-span-2"
+              disabled={syncingDevices}
+              onClick={() => void handleSyncAllDevices()}
+            >
+              {syncingDevices ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <MonitorSmartphone className="h-3.5 w-3.5" />
+              )}
+              {syncingDevices ? 'Syncing Settings…' : 'Sync Settings Across All Devices'}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

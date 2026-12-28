@@ -1,0 +1,162 @@
+import {
+  DEFAULT_READING_SETTINGS,
+  DEFAULT_TIMER_GOAL_MINUTES,
+  TIMER_GOAL_OPTIONS,
+  type ReadingSettings,
+  type ThemeMode,
+} from '@/contexts/preferences-context'
+
+export const DEVICE_ID_STORAGE_KEY = 'devo:device_id:v1'
+
+export interface DeviceSettingsSnapshot {
+  theme: ThemeMode
+  timerGoalMinutes: number
+  readingSettings: ReadingSettings
+  updatedAt: number
+}
+
+export interface ResolvedDevicePreferences {
+  snapshot: DeviceSettingsSnapshot
+  isRegisteredDevice: boolean
+  registeredDeviceIds: string[]
+}
+
+function generateDeviceId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Returns a stable per-device identifier persisted in localStorage.
+ * Intentionally preserved across sign-out so the device keeps its identity.
+ */
+export function getOrCreateDeviceId(): string {
+  if (typeof window === 'undefined') return 'server'
+  try {
+    const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY)?.trim()
+    if (existing && /^[A-Za-z0-9_-]{6,128}$/.test(existing)) {
+      return existing
+    }
+    const created = generateDeviceId()
+    window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, created)
+    return created
+  } catch {
+    return generateDeviceId()
+  }
+}
+
+export function normalizeThemeMode(val: unknown, fallback: ThemeMode = 'system'): ThemeMode {
+  return val === 'light' || val === 'dark' || val === 'system' ? val : fallback
+}
+
+export function clampGoalMinutes(val: unknown): number {
+  const n = typeof val === 'number' ? Math.round(val) : Number(val)
+  if (!Number.isFinite(n)) return DEFAULT_TIMER_GOAL_MINUTES
+  if (TIMER_GOAL_OPTIONS.includes(n as (typeof TIMER_GOAL_OPTIONS)[number])) return n
+  return DEFAULT_TIMER_GOAL_MINUTES
+}
+
+function toTimestampMillis(val: unknown): number {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val
+  if (
+    typeof val === 'object' &&
+    val !== null &&
+    'toMillis' in val &&
+    typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  ) {
+    const ms = (val as { toMillis: () => number }).toMillis()
+    if (Number.isFinite(ms) && ms > 0) return ms
+  }
+  return 0
+}
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val)
+}
+
+/**
+ * Resolves the effective settings for `deviceId` from a Firestore preferences document.
+ * - If `devices[deviceId]` exists, returns that device's own settings.
+ * - If `deviceId` is new (unregistered), inherits the most recently recorded device
+ *   settings (falling back to legacy top-level fields for pre-per-device accounts).
+ */
+export function resolveDevicePreferencesFromDoc(
+  data: Record<string, unknown>,
+  deviceId: string,
+  mergeReadingSettings: (
+    base: ReadingSettings,
+    patch: Partial<ReadingSettings> & { backgroundAnimated?: unknown },
+    legacyPlanId?: unknown,
+  ) => ReadingSettings,
+): ResolvedDevicePreferences {
+  const rawDevices = isPlainRecord(data.devices) ? data.devices : {}
+  const registeredDeviceIds = Object.keys(rawDevices).filter((id) => isPlainRecord(rawDevices[id]))
+
+  const parseEntry = (
+    raw: Record<string, unknown>,
+    fallbackLegacyPlanId?: unknown,
+  ): DeviceSettingsSnapshot => {
+    const theme = normalizeThemeMode(raw.theme, 'system')
+    const timerGoalMinutes =
+      typeof raw.timerGoalMinutes === 'number'
+        ? clampGoalMinutes(raw.timerGoalMinutes)
+        : DEFAULT_TIMER_GOAL_MINUTES
+    const rawReading = isPlainRecord(raw.readingSettings)
+      ? (raw.readingSettings as Partial<ReadingSettings> & { backgroundAnimated?: unknown })
+      : {}
+    const readingSettings = mergeReadingSettings(
+      DEFAULT_READING_SETTINGS,
+      rawReading,
+      fallbackLegacyPlanId,
+    )
+    return {
+      theme,
+      timerGoalMinutes,
+      readingSettings,
+      updatedAt: toTimestampMillis(raw.updatedAt),
+    }
+  }
+
+  const existingRaw = rawDevices[deviceId]
+  if (isPlainRecord(existingRaw)) {
+    return {
+      snapshot: parseEntry(existingRaw, data.planId),
+      isRegisteredDevice: true,
+      registeredDeviceIds,
+    }
+  }
+
+  // Unregistered device: find the most recently updated device settings across the account.
+  let latestEntry: DeviceSettingsSnapshot | null = null
+  const preferredLastId = typeof data.lastDeviceId === 'string' ? data.lastDeviceId : null
+
+  for (const id of registeredDeviceIds) {
+    const candidateRaw = rawDevices[id]
+    if (!isPlainRecord(candidateRaw)) continue
+    const candidate = parseEntry(candidateRaw, data.planId)
+    if (
+      !latestEntry ||
+      candidate.updatedAt > latestEntry.updatedAt ||
+      (candidate.updatedAt === latestEntry.updatedAt && id === preferredLastId)
+    ) {
+      latestEntry = candidate
+    }
+  }
+
+  if (latestEntry) {
+    return {
+      snapshot: latestEntry,
+      isRegisteredDevice: false,
+      registeredDeviceIds,
+    }
+  }
+
+  // Fallback for legacy accounts without a `devices` map yet: inherit top-level preferences.
+  return {
+    snapshot: parseEntry(data, data.planId),
+    isRegisteredDevice: false,
+    registeredDeviceIds,
+  }
+}
