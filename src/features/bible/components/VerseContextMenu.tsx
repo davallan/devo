@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   Bookmark,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Copy,
   Eraser,
@@ -14,6 +15,7 @@ import {
   Loader2,
   NotebookPen,
   Plus,
+  Search,
   Share2,
   Tag,
   X,
@@ -24,7 +26,7 @@ import {
   BottomDrawerTitle,
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
-import { HighlightTagDialog } from '@/features/bible/components/HighlightTagDialog'
+import { Input } from '@/components/ui/input'
 import { VerseFootnotesList } from '@/features/bible/components/VerseFootnotesList'
 import type { BsbPassageResult } from '@/features/bible/lib/bsbApi'
 import { collectSelectedVerseFootnotes } from '@/features/bible/lib/footnoteRefs'
@@ -34,7 +36,7 @@ import type {
 } from '@/features/bible/lib/highlights'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
-import { hapticTap } from '@/lib/haptics'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 export interface VerseHighlightControl {
@@ -98,15 +100,28 @@ export function VerseContextMenu({
   onClearSelection,
 }: VerseContextMenuProps) {
   const isMobile = useIsMobile()
-  const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [tagPickerOpen, setTagPickerOpen] = useState(false)
+  const [tagQuery, setTagQuery] = useState('')
+  const [creatingTag, setCreatingTag] = useState(false)
+  const [tagError, setTagError] = useState<string | null>(null)
+  const tagInputRef = useRef<HTMLInputElement | null>(null)
   const [expanded, setExpanded] = useState(false)
   const isOpen = Boolean(selectedVerse)
+
+  const closeTagPicker = () => {
+    setTagPickerOpen(false)
+    setTagQuery('')
+    setTagError(null)
+  }
 
   const [prevOpen, setPrevOpen] = useState(isOpen)
   if (prevOpen !== isOpen) {
     setPrevOpen(isOpen)
-    if (!isOpen && expanded) {
-      setExpanded(false)
+    if (!isOpen) {
+      if (expanded) setExpanded(false)
+      if (tagPickerOpen) setTagPickerOpen(false)
+      if (tagQuery) setTagQuery('')
+      if (tagError) setTagError(null)
     }
   }
 
@@ -114,9 +129,29 @@ export function VerseContextMenu({
   if (prevHighlightedFootnoteId !== highlightedFootnoteId) {
     setPrevHighlightedFootnoteId(highlightedFootnoteId)
     if (highlightedFootnoteId !== null) {
+      if (tagPickerOpen) {
+        setTagPickerOpen(false)
+        setTagQuery('')
+        setTagError(null)
+      }
       setExpanded(true)
     }
   }
+
+  const hasTagControl = Boolean(
+    highlightControl && (highlightControl.tags.length > 0 || highlightControl.onCreateTag),
+  )
+  const isTagPickerOpen = hasTagControl && tagPickerOpen
+
+  // Focus the tag filter/create input on desktop, or on mobile only when there are no tags yet.
+  useEffect(() => {
+    if (!isTagPickerOpen) return
+    if (isMobile && (highlightControl?.tags.length ?? 0) > 0) return
+    const frame = requestAnimationFrame(() => {
+      tagInputRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [isTagPickerOpen, isMobile, highlightControl?.tags.length])
 
   // Add bottom reading clearance and reposition toasts on mobile while the drawer is open.
   useEffect(() => {
@@ -161,18 +196,80 @@ export function VerseContextMenu({
 
   const isExpanded = hasExpandableContent && expanded
 
-  const renderHighlightChips = (wrapped: boolean) => {
+  const activeTags = useMemo(() => {
+    if (!highlightControl) return []
+    return highlightControl.tags.filter((tag) => highlightControl.summary.activeTagIds.has(tag.id))
+  }, [highlightControl])
+
+  const trimmedTagQuery = tagQuery.trim()
+  const normalizedTagQuery = trimmedTagQuery.toLowerCase()
+
+  const filteredTags = useMemo(() => {
+    if (!highlightControl) return []
+    if (!normalizedTagQuery) return highlightControl.tags
+    return highlightControl.tags.filter((tag) =>
+      tag.name.toLowerCase().includes(normalizedTagQuery),
+    )
+  }, [highlightControl, normalizedTagQuery])
+
+  const exactMatchingTag = useMemo(() => {
+    if (!highlightControl || !normalizedTagQuery) return null
+    return (
+      highlightControl.tags.find((tag) => tag.name.trim().toLowerCase() === normalizedTagQuery) ??
+      null
+    )
+  }, [highlightControl, normalizedTagQuery])
+
+  const canCreateFromQuery = Boolean(
+    highlightControl?.onCreateTag && trimmedTagQuery.length > 0 && !exactMatchingTag,
+  )
+
+  const handleCreateTagFromQuery = async () => {
+    if (!highlightControl?.onCreateTag || !trimmedTagQuery || creatingTag || savingQuote) return
+    setTagError(null)
+    setCreatingTag(true)
+    try {
+      await highlightControl.onCreateTag(trimmedTagQuery)
+      hapticSuccess()
+      setTagQuery('')
+    } catch {
+      setTagError('Could not create tag. Please try again.')
+    } finally {
+      setCreatingTag(false)
+    }
+  }
+
+  const handleTagFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!highlightControl || !trimmedTagQuery || creatingTag || savingQuote) return
+    if (exactMatchingTag) {
+      hapticTap()
+      void highlightControl.onToggleTag(exactMatchingTag.id)
+      setTagQuery('')
+      return
+    }
+    if (highlightControl.onCreateTag) {
+      void handleCreateTagFromQuery()
+    }
+  }
+
+  const renderHighlightRow = () => {
     if (!highlightControl) return null
+    const activeCount = activeTags.length
+    const singleActiveTag = activeCount === 1 ? activeTags[0] : null
+    const tagsTriggerLabel = singleActiveTag
+      ? singleActiveTag.name
+      : activeCount > 1
+        ? 'Tags'
+        : highlightControl.tags.length > 0
+          ? 'Tags'
+          : 'Add tag'
+
     return (
       <div
         role="group"
         aria-label="Highlight and tag selection"
-        className={cn(
-          'flex items-center gap-2 sm:gap-1.5',
-          wrapped
-            ? 'flex-wrap'
-            : 'overflow-x-auto py-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-        )}
+        className="flex flex-wrap items-center gap-2 sm:gap-1.5"
       >
         <button
           type="button"
@@ -212,58 +309,276 @@ export function VerseContextMenu({
           </button>
         )}
 
-        {!wrapped && (highlightControl.tags.length > 0 || highlightControl.onCreateTag) && (
-          <span className="mx-0.5 h-5 w-px shrink-0 bg-border sm:h-4" aria-hidden="true" />
-        )}
-
-        {highlightControl.tags.map((tag) => {
-          const isActive = highlightControl.summary.activeTagIds.has(tag.id)
-          return (
-            <button
-              key={tag.id}
-              type="button"
-              disabled={savingQuote}
-              aria-pressed={isActive}
-              onClick={() => {
-                hapticTap()
-                void highlightControl.onToggleTag(tag.id)
-              }}
-              className={cn(
-                'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:gap-1 sm:px-2.5 sm:text-xs',
-                !wrapped && 'max-w-[10.5rem] sm:max-w-[9rem]',
-                isActive
-                  ? 'border-primary bg-primary/15 font-medium text-foreground'
-                  : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
-            >
-              {isActive ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-primary sm:h-3 sm:w-3" aria-hidden="true" />
-              ) : (
-                <Tag className="h-3.5 w-3.5 shrink-0 opacity-70 sm:h-3 sm:w-3" aria-hidden="true" />
-              )}
-              <span className="truncate">{tag.name}</span>
-            </button>
-          )
-        })}
-
-        {highlightControl.onCreateTag && (
+        {hasTagControl && (
           <button
             type="button"
             disabled={savingQuote}
+            aria-haspopup="dialog"
+            aria-expanded={isTagPickerOpen}
+            aria-label={
+              activeCount === 0
+                ? 'Choose tags'
+                : activeCount === 1 && singleActiveTag
+                  ? `Tag: ${singleActiveTag.name}. Edit tags`
+                  : `${activeCount} tags applied. Edit tags`
+            }
             onClick={() => {
               hapticTap()
-              setTagDialogOpen(true)
+              setTagPickerOpen(true)
             }}
-            aria-label="New tag"
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-3 text-[13px] text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground sm:h-7 sm:px-2.5 sm:text-xs"
+            className={cn(
+              'inline-flex h-9 min-w-0 max-w-[9.5rem] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:max-w-[9rem] sm:gap-1 sm:px-2.5 sm:text-xs',
+              activeCount > 0
+                ? 'border-primary bg-primary/15 font-medium text-foreground'
+                : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
           >
-            <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
-            <span>{wrapped ? 'New tag' : 'Tag'}</span>
+            <Tag
+              className={cn(
+                'h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3',
+                activeCount > 0 ? 'text-primary' : 'opacity-70',
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate">{tagsTriggerLabel}</span>
+            {activeCount > 1 && (
+              <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary/20 px-1 text-[10px] font-semibold leading-none text-primary">
+                {activeCount}
+              </span>
+            )}
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60 sm:h-3 sm:w-3" aria-hidden="true" />
           </button>
+        )}
+
+        {(bookmarkControl || onCopy) && (
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-1.5">
+            {bookmarkControl && (
+              <button
+                type="button"
+                disabled={savingQuote}
+                aria-pressed={bookmarkControl.bookmarked}
+                aria-label={
+                  bookmarkControl.bookmarked
+                    ? `Remove bookmark for ${bookmarkControl.reference}`
+                    : `Bookmark ${bookmarkControl.reference}`
+                }
+                title={
+                  bookmarkControl.bookmarked
+                    ? `Remove bookmark (${bookmarkControl.reference})`
+                    : `Bookmark ${bookmarkControl.reference}`
+                }
+                onClick={() => {
+                  hapticTap()
+                  void bookmarkControl.onToggle()
+                }}
+                className={cn(
+                  'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors sm:h-7 sm:w-7',
+                  bookmarkControl.bookmarked
+                    ? 'border-primary bg-primary/15 text-primary'
+                    : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <Bookmark
+                  className={cn('h-4 w-4 sm:h-3.5 sm:w-3.5', bookmarkControl.bookmarked && 'fill-current')}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            {onCopy && (
+              <button
+                type="button"
+                disabled={savingQuote}
+                onClick={onCopy}
+                aria-label={`Copy ${selectedVerse?.reference ?? 'selection'}`}
+                title="Copy quote"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-background/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-7"
+              >
+                <Copy className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         )}
       </div>
     )
   }
+
+  const renderTagPickerHeader = (mobile: boolean) => {
+    if (!highlightControl) return null
+    const inputPlaceholder = highlightControl.onCreateTag
+      ? highlightControl.tags.length > 0
+        ? 'Filter or create tag…'
+        : 'Create a tag (e.g. Promises)…'
+      : 'Filter tags…'
+
+    return (
+      <div className="flex shrink-0 flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={creatingTag}
+              onClick={() => {
+                hapticTap()
+                closeTagPicker()
+              }}
+              aria-label="Back to selection actions"
+              className={cn(
+                '-ml-1.5 shrink-0 text-muted-foreground hover:text-foreground',
+                mobile ? 'h-8 w-8' : 'h-7 w-7',
+              )}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            {mobile ? (
+              <BottomDrawerTitle className="truncate">Tags</BottomDrawerTitle>
+            ) : (
+              <p className="truncate text-sm font-semibold leading-snug text-primary">Tags</p>
+            )}
+            {selectedVerse && (
+              <span className="truncate text-xs text-muted-foreground">
+                · {selectedVerse.reference}
+              </span>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={creatingTag}
+            onClick={() => {
+              hapticTap()
+              closeTagPicker()
+            }}
+            className={cn(
+              '-mr-1 shrink-0 px-2 text-xs font-medium text-primary hover:text-primary',
+              mobile ? 'h-8' : 'h-7',
+            )}
+          >
+            Done
+          </Button>
+        </div>
+
+        {(highlightControl.tags.length > 0 || highlightControl.onCreateTag) && (
+          <form onSubmit={handleTagFormSubmit} className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              ref={tagInputRef}
+              type="text"
+              value={tagQuery}
+              onChange={(e) => {
+                setTagQuery(e.target.value)
+                if (tagError) setTagError(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  if (tagQuery) {
+                    setTagQuery('')
+                  } else {
+                    closeTagPicker()
+                  }
+                }
+              }}
+              placeholder={inputPlaceholder}
+              maxLength={32}
+              autoComplete="off"
+              disabled={creatingTag || savingQuote}
+              aria-label={inputPlaceholder}
+              className="h-9 pl-8 pr-8 text-[13px] sm:h-8 sm:text-xs"
+            />
+            {tagQuery && !creatingTag && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTagQuery('')
+                  setTagError(null)
+                  tagInputRef.current?.focus()
+                }}
+                aria-label="Clear tag search"
+                className="absolute right-2 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+        )}
+
+        {tagError && (
+          <p role="alert" className="text-xs text-destructive">
+            {tagError}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  const tagPickerBody = highlightControl ? (
+    <div className="mt-2.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pt-0.5 pr-0.5 touch-pan-y">
+      {canCreateFromQuery && (
+        <button
+          type="button"
+          disabled={creatingTag || savingQuote}
+          onClick={() => void handleCreateTagFromQuery()}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-primary/8 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-primary/15 sm:py-1.5 sm:text-xs"
+        >
+          {creatingTag ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          ) : (
+            <Plus className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          )}
+          <span className="truncate">Create &ldquo;{trimmedTagQuery}&rdquo;</span>
+        </button>
+      )}
+
+      {filteredTags.length > 0 ? (
+        <div
+          role="group"
+          aria-label="Available tags"
+          className="flex flex-wrap items-center gap-2 pb-1 sm:gap-1.5"
+        >
+          {filteredTags.map((tag) => {
+            const isActive = highlightControl.summary.activeTagIds.has(tag.id)
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                disabled={savingQuote || creatingTag}
+                aria-pressed={isActive}
+                onClick={() => {
+                  hapticTap()
+                  void highlightControl.onToggleTag(tag.id)
+                }}
+                className={cn(
+                  'inline-flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:gap-1 sm:px-2.5 sm:text-xs',
+                  isActive
+                    ? 'border-primary bg-primary/15 font-medium text-foreground'
+                    : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                {isActive ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-primary sm:h-3 sm:w-3" aria-hidden="true" />
+                ) : (
+                  <Tag className="h-3.5 w-3.5 shrink-0 opacity-70 sm:h-3 sm:w-3" aria-hidden="true" />
+                )}
+                <span className="truncate">{tag.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      ) : !canCreateFromQuery ? (
+        <p className="py-3 text-center text-xs text-muted-foreground">
+          {highlightControl.tags.length === 0
+            ? 'No tags yet. Type a name above to create your first tag.'
+            : 'No matching tags.'}
+        </p>
+      ) : null}
+    </div>
+  ) : null
 
   const compactActionButtons = showCompactActionRow ? (
     <div className="flex w-full shrink-0 items-center gap-2">
@@ -422,11 +737,12 @@ export function VerseContextMenu({
   )
 
   const renderHeaderUtilityButtons = (compactDesktop: boolean) => {
-    const iconBtnSize = compactDesktop ? 'h-7 w-7' : 'h-8 w-8'
+    const iconBtnSize = compactDesktop ? 'h-7 w-7' : 'h-9 w-9'
     const iconSize = compactDesktop ? 'h-3.5 w-3.5' : 'h-4 w-4'
+    const showUtilityInHeader = !highlightControl
     return (
       <div className="-mr-1 -mt-0.5 flex shrink-0 items-center gap-0.5">
-        {bookmarkControl && (
+        {showUtilityInHeader && bookmarkControl && (
           <Button
             type="button"
             variant="ghost"
@@ -458,7 +774,7 @@ export function VerseContextMenu({
             <Bookmark className={cn(iconSize, bookmarkControl.bookmarked && 'fill-current')} />
           </Button>
         )}
-        {onCopy && (
+        {showUtilityInHeader && onCopy && (
           <Button
             type="button"
             variant="ghost"
@@ -561,11 +877,18 @@ export function VerseContextMenu({
         </p>
       )}
 
-      {renderHighlightChips(false)}
+      {renderHighlightRow()}
       {compactActionButtons}
       {returnButton && <div className="shrink-0">{returnButton}</div>}
     </div>
   ) : null
+
+  const mobileTagPickerFull = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {renderTagPickerHeader(true)}
+      {tagPickerBody}
+    </div>
+  )
 
   return (
     <>
@@ -581,16 +904,34 @@ export function VerseContextMenu({
         >
           {selectedVerse && (
             <BottomDrawerContent
-              aria-label={drawerAriaLabel}
+              aria-label={isTagPickerOpen ? `Tags for ${selectedVerse.reference}` : drawerAriaLabel}
               aria-describedby={undefined}
               expandable={hasExpandableContent}
-              expanded={isExpanded}
-              onExpandedChange={setExpanded}
-              peekContent={hasExpandableContent ? mobilePeekSection : undefined}
+              expanded={isTagPickerOpen || isExpanded}
+              onExpandedChange={(nextExpanded) => {
+                if (isTagPickerOpen) {
+                  if (!nextExpanded) {
+                    closeTagPicker()
+                    setExpanded(false)
+                  }
+                  return
+                }
+                setExpanded(nextExpanded)
+              }}
+              peekContent={
+                hasExpandableContent
+                  ? isTagPickerOpen
+                    ? renderTagPickerHeader(true)
+                    : mobilePeekSection
+                  : undefined
+              }
               className={
                 hasExpandableContent
                   ? undefined
-                  : 'flex max-h-[34dvh] flex-col overflow-hidden pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))]'
+                  : cn(
+                      'flex flex-col overflow-hidden pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))]',
+                      isTagPickerOpen ? 'max-h-[65dvh]' : 'max-h-[34dvh]',
+                    )
               }
               onInteractOutside={(e) => {
                 // Keep the page behind the drawer interactive (scrolling, extending verse range, etc.)
@@ -600,7 +941,13 @@ export function VerseContextMenu({
                 e.preventDefault()
               }}
             >
-              {hasExpandableContent ? expandedBody : mobilePeekSection}
+              {hasExpandableContent
+                ? isTagPickerOpen
+                  ? tagPickerBody
+                  : expandedBody
+                : isTagPickerOpen
+                  ? mobileTagPickerFull
+                  : mobilePeekSection}
             </BottomDrawerContent>
           )}
         </BottomDrawer>
@@ -609,44 +956,45 @@ export function VerseContextMenu({
         createPortal(
           <div
             role="region"
-            aria-label={drawerAriaLabel}
+            aria-label={isTagPickerOpen ? `Tags for ${selectedVerse.reference}` : drawerAriaLabel}
             className={cn(
               'fixed bottom-6 z-40 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5 overflow-hidden rounded-xl border border-primary/40 bg-popover/95 p-3.5 text-popover-foreground shadow-xl ring-1 ring-primary/15 backdrop-blur-md transition-[max-height] duration-200 ease-out motion-reduce:transition-none',
-              isExpanded ? 'max-h-[65dvh]' : 'max-h-[34dvh]',
+              isTagPickerOpen || isExpanded ? 'max-h-[65dvh]' : 'max-h-[34dvh]',
               desktopCenterClass,
             )}
           >
-            <div className="flex shrink-0 items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <p className="truncate text-sm font-semibold leading-snug text-primary">
-                  {selectedVerse.reference}
-                </p>
-                {footnotePill}
-              </div>
-              {renderHeaderUtilityButtons(true)}
-            </div>
+            {isTagPickerOpen ? (
+              <>
+                {renderTagPickerHeader(false)}
+                {tagPickerBody}
+              </>
+            ) : (
+              <>
+                <div className="flex shrink-0 items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <p className="truncate text-sm font-semibold leading-snug text-primary">
+                      {selectedVerse.reference}
+                    </p>
+                    {footnotePill}
+                  </div>
+                  {renderHeaderUtilityButtons(true)}
+                </div>
 
-            {errorMessage && (
-              <p role="alert" className="shrink-0 text-xs text-destructive">
-                {errorMessage}
-              </p>
+                {errorMessage && (
+                  <p role="alert" className="shrink-0 text-xs text-destructive">
+                    {errorMessage}
+                  </p>
+                )}
+
+                {renderHighlightRow()}
+                {compactActionButtons}
+                {isExpanded && expandedBody}
+                {returnButton && <div className="shrink-0">{returnButton}</div>}
+              </>
             )}
-
-            {renderHighlightChips(isExpanded)}
-            {compactActionButtons}
-            {isExpanded && expandedBody}
-            {returnButton && <div className="shrink-0">{returnButton}</div>}
           </div>,
           document.body,
         )
-      )}
-
-      {highlightControl?.onCreateTag && (
-        <HighlightTagDialog
-          open={tagDialogOpen}
-          onOpenChange={setTagDialogOpen}
-          onSave={highlightControl.onCreateTag}
-        />
       )}
     </>
   )
