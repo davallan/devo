@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
@@ -10,19 +10,30 @@ import { usePreferences } from '@/contexts/preferences-context'
 import { Toaster } from '@/contexts/ToastContext'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
+import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+
+const LazyCommandPalette = lazy(() =>
+  import('@/components/shared/CommandPalette').then((mod) => ({
+    default: mod.CommandPalette,
+  })),
+)
 
 export function AppShell() {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
   const { isPublicMode } = useAuth()
-  const { onboardingCompleted, preferencesLoaded } = usePreferences()
+  const { onboardingCompleted, preferencesLoaded, readingSettings } = usePreferences()
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [hasOpenedPalette, setHasOpenedPalette] = useState(false)
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
+  const commandPaletteActive =
+    !isPublicMode && !isOnboardingRoute && readingSettings.commandPaletteEnabled
   const hideFloatingNav =
     isFormRoute ||
     isOnboardingRoute ||
@@ -49,6 +60,26 @@ export function AppShell() {
     }
   }, [preferencesLoaded, needsOnboardingRedirect, isFormRoute, isOnboardingRoute, href])
 
+  useEffect(() => {
+    if (!commandPaletteActive) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setHasOpenedPalette(true)
+        setCommandPaletteOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [commandPaletteActive])
+
+  const handleOpenCommandPalette = () => {
+    if (!commandPaletteActive) return
+    hapticTap()
+    setHasOpenedPalette(true)
+    setCommandPaletteOpen(true)
+  }
+
   if (!preferencesLoaded || needsOnboardingRedirect) {
     return <LoadingSpinner fullScreen />
   }
@@ -58,7 +89,9 @@ export function AppShell() {
       <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
       {!isOnboardingRoute && (
         <div className={cn(isFormRoute && 'hidden sm:block')}>
-          <AppHeader />
+          <AppHeader
+            onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+          />
         </div>
       )}
 
@@ -88,6 +121,14 @@ export function AppShell() {
 
       {!hideFloatingNav && (
         <PrimaryNavTabs mode={isBibleRoute ? 'bible' : 'devo'} variant="floating" />
+      )}
+      {commandPaletteActive && hasOpenedPalette && (
+        <Suspense fallback={null}>
+          <LazyCommandPalette
+            open={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
+          />
+        </Suspense>
       )}
       <Toaster hasFloatingNav={!hideFloatingNav} />
       <AmbientAudioOverlay />

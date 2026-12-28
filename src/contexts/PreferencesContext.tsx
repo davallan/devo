@@ -235,6 +235,10 @@ function mergeReadingSettings(
     audioPlaybackRate: normalizeAudioPlaybackRate(patch.audioPlaybackRate, base.audioPlaybackRate),
     hapticsEnabled:
       typeof patch.hapticsEnabled === 'boolean' ? patch.hapticsEnabled : base.hapticsEnabled,
+    commandPaletteEnabled:
+      typeof patch.commandPaletteEnabled === 'boolean'
+        ? patch.commandPaletteEnabled
+        : base.commandPaletteEnabled,
   }
 
   // Guarantee at least one daily track remains enabled

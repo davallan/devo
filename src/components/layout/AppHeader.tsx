@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
+  Command,
   Feather,
   HeartHandshake,
   Highlighter,
@@ -193,7 +194,11 @@ function ProgressSummaryContent({
   )
 }
 
-export function AppHeader() {
+interface AppHeaderProps {
+  onOpenCommandPalette?: () => void
+}
+
+export function AppHeader({ onOpenCommandPalette }: AppHeaderProps = {}) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
   const { isPublicMode } = useAuth()
@@ -495,6 +500,24 @@ export function AppHeader() {
                 />
               </div>
             </div>
+          )}
+
+          {onOpenCommandPalette && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="group"
+              onClick={() => {
+                setMenuOpen(false)
+                setProgressOpen(false)
+                onOpenCommandPalette()
+              }}
+              aria-label="Open command palette"
+              title="Command palette (⌘K)"
+            >
+              <Command className="h-4 w-4 opacity-65 transition-opacity group-hover:opacity-100" />
+            </Button>
           )}
 
           <div ref={menuContainerRef} className="relative">

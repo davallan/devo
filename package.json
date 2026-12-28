@@ -27,6 +27,7 @@
     "@tanstack/react-router": "^1.171.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
     "firebase": "^13.4.0",
     "free-use-bible-api": "^1.16.0",
     "idb": "^7.1.1",

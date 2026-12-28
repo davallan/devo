@@ -42,6 +42,7 @@ export interface ReadingSettings {
   audioReader: string
   audioPlaybackRate: number
   hapticsEnabled: boolean
+  commandPaletteEnabled: boolean
 }
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
@@ -63,6 +64,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   audioReader: '',
   audioPlaybackRate: 1,
   hapticsEnabled: true,
+  commandPaletteEnabled: false,
 }
 
 export const COLOR_PALETTE_LABELS: Record<ColorTheme, string> = {
