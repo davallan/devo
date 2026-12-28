@@ -56,13 +56,6 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
-function formatTime(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds))
-  const mins = Math.floor(safe / 60)
-  const secs = safe % 60
-  return `${mins}:${String(secs).padStart(2, '0')}`
-}
-
 interface CommandPaletteAudioWidgetProps {
   onEnterAmbient: () => void
 }
@@ -86,48 +79,40 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
     close,
   } = usePassageAudio()
   const { currentTime, duration } = usePassageAudioProgress()
-  const [scrubTime, setScrubTime] = useState<number | null>(null)
-  const trackKey = activeTrack ? `${activeTrack.bookId}:${activeTrack.chapterNumber}` : ''
-  const [prevTrackKey, setPrevTrackKey] = useState(trackKey)
-  if (prevTrackKey !== trackKey) {
-    setPrevTrackKey(trackKey)
-    setScrubTime(null)
-  }
 
   if (!isOpen || !activeTrack) return null
 
+  const trackKey = `${activeTrack.bookId}:${activeTrack.chapterNumber}`
   const hasMultipleTracks = tracks.length > 1
   const canPrev = activeTrackIndex > 0
   const canNext = activeTrackIndex < tracks.length - 1
-  const displayTime = scrubTime !== null ? scrubTime : currentTime
+  const metaText = hasMultipleTracks
+    ? `${activeTrackIndex + 1}/${tracks.length}`
+    : activeReaderLabel
 
   return (
     <div
       role="region"
       aria-label="Audio playback"
-      className="mb-2 rounded-xl border border-border/80 bg-muted/45 p-3"
+      className="mb-1.5 rounded-xl border border-border/80 bg-muted/45 px-2.5 py-2"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
             className={cn(
-              'h-2 w-2 shrink-0 rounded-full',
+              'h-1.5 w-1.5 shrink-0 rounded-full',
               isPlaying ? 'animate-pulse bg-primary' : 'bg-muted-foreground/45',
             )}
           />
-          <div className="min-w-0">
-            <p className="truncate font-serif text-sm font-semibold leading-tight text-foreground">
-              {activeTrack.label}
-            </p>
-            {(activeReaderLabel || hasMultipleTracks) && (
-              <p className="truncate text-[11px] text-muted-foreground">
-                {activeReaderLabel}
-                {activeReaderLabel && hasMultipleTracks ? ' · ' : ''}
-                {hasMultipleTracks ? `${activeTrackIndex + 1} of ${tracks.length}` : ''}
-              </p>
-            )}
-          </div>
+          <span className="truncate font-serif text-xs font-semibold text-foreground">
+            {activeTrack.label}
+          </span>
+          {metaText && (
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+              · {metaText}
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -137,7 +122,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground"
+                className="h-6 w-6 text-muted-foreground"
                 disabled={!canPrev}
                 onClick={() => {
                   hapticTap()
@@ -151,7 +136,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground"
+                className="h-6 w-6 text-muted-foreground"
                 disabled={!canNext}
                 onClick={() => {
                   hapticTap()
@@ -167,7 +152,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground"
+            className="h-6 w-6 text-muted-foreground"
             onClick={onEnterAmbient}
             aria-label="Enter ambient listening mode"
             title="Ambient mode"
@@ -178,7 +163,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground"
+            className="h-6 w-6 text-muted-foreground"
             onClick={() => {
               hapticTap()
               close()
@@ -191,12 +176,12 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <Button
           type="button"
           variant="default"
           size="icon"
-          className="h-9 w-9 shrink-0 rounded-full"
+          className="h-8 w-8 shrink-0 rounded-full"
           onClick={() => {
             hapticTap()
             togglePlayPause()
@@ -204,11 +189,11 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
           aria-label={isLoading ? 'Loading audio' : isPlaying ? 'Pause audio' : 'Play audio'}
         >
           {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : isPlaying ? (
-            <Pause className="h-4 w-4" />
+            <Pause className="h-3.5 w-3.5" />
           ) : (
-            <Play className="h-4 w-4 translate-x-[1px]" />
+            <Play className="h-3.5 w-3.5 translate-x-[1px]" />
           )}
         </Button>
 
@@ -216,7 +201,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground"
+          className="h-7 w-7 shrink-0 text-muted-foreground"
           onClick={() => {
             hapticTap()
             skipBy(-15)
@@ -227,27 +212,20 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AudioScrubberBar
-            trackKey={trackKey}
-            currentTime={currentTime}
-            duration={duration}
-            isPlaying={isPlaying}
-            ariaLabel="Seek audio"
-            onSeek={seek}
-            onScrubTimeChange={setScrubTime}
-          />
-          <div className="-mt-1 flex items-center justify-between text-[10px] tabular-nums text-muted-foreground">
-            <span>{formatTime(displayTime)}</span>
-            <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
-          </div>
-        </div>
+        <AudioScrubberBar
+          trackKey={trackKey}
+          currentTime={currentTime}
+          duration={duration}
+          isPlaying={isPlaying}
+          ariaLabel="Seek audio"
+          onSeek={seek}
+        />
       </div>
 
       {error && (
         <div
           role="alert"
-          className="mt-2 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1 text-xs text-destructive"
+          className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2 py-1 text-xs text-destructive"
         >
           <span className="truncate">{error}</span>
           <button

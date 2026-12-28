@@ -143,21 +143,10 @@ export function PrimaryNavTabs({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            aria-label={
-              isAudioOpen ? 'Open command palette (audio active)' : 'Open command palette'
-            }
-            className="pointer-events-auto relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Open command palette"
+            className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Command className="h-4 w-4" aria-hidden="true" />
-            {isAudioOpen && (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary-foreground',
-                  audio.isPlaying ? 'animate-pulse' : 'opacity-65',
-                )}
-              />
-            )}
           </button>
         </div>
       ) : (
