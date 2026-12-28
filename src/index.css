@@ -592,6 +592,111 @@
   will-change: transform;
 }
 
+@keyframes command-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes command-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes command-mobile-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes command-mobile-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+}
+
+@keyframes command-desktop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes command-desktop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+}
+
+@keyframes command-close-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.command-overlay[data-state="open"] {
+  animation: command-overlay-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.command-overlay[data-state="closed"] {
+  animation: command-overlay-out 140ms ease-out forwards;
+}
+
+.command-dialog-surface[data-state="open"] {
+  animation: command-mobile-in 230ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.command-dialog-surface[data-state="closed"] {
+  animation: command-mobile-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.command-dialog-surface[data-state="open"] .command-mobile-close {
+  animation: command-close-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) 60ms backwards;
+}
+
+@media (min-width: 640px) {
+  .command-dialog-surface[data-state="open"] {
+    animation: command-desktop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .command-dialog-surface[data-state="closed"] {
+    animation: command-desktop-out 130ms ease-out forwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tab-enter,
   .animate-slide-in-right,
@@ -602,7 +707,12 @@
   .animate-ambient-enter,
   .animate-ambient-content-enter,
   .animate-ambient-play-aura,
-  .animate-scrubber-shimmer {
+  .animate-scrubber-shimmer,
+  .command-overlay[data-state="open"],
+  .command-overlay[data-state="closed"],
+  .command-dialog-surface[data-state="open"],
+  .command-dialog-surface[data-state="closed"],
+  .command-dialog-surface[data-state="open"] .command-mobile-close {
     animation: none;
   }
 

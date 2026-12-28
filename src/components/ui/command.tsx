@@ -46,7 +46,7 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay className="command-overlay" />
         <DialogPrimitive.Content
           ref={contentRef}
           tabIndex={-1}
@@ -57,7 +57,7 @@ function CommandDialog({
             }
           }}
           className={cn(
-            'fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-background/95 pt-safe text-foreground backdrop-blur-xl focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
+            'command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-background/95 pt-safe text-foreground backdrop-blur-xl focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
           )}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -77,7 +77,7 @@ function CommandDialog({
               type="button"
               onClick={() => hapticTap()}
               aria-label="Close command palette"
-              className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 z-10 flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border border-border/80 bg-popover/95 text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden dark:border-foreground/15"
+              className="command-mobile-close absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 z-10 flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border border-border/80 bg-popover/95 text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden dark:border-foreground/15"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
