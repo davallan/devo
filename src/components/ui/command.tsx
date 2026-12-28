@@ -3,6 +3,8 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Command as CommandPrimitive } from 'cmdk'
 import { Search, X } from 'lucide-react'
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { useIsMobile } from '@/hooks/useIsMobile'
+import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const Command = React.forwardRef<
@@ -12,7 +14,7 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      'flex h-full w-full flex-col overflow-hidden rounded-xl bg-popover text-popover-foreground',
+      'flex h-full w-full flex-col overflow-hidden bg-popover text-popover-foreground sm:rounded-xl',
       className,
     )}
     {...props}
@@ -28,8 +30,8 @@ interface CommandDialogProps extends React.ComponentPropsWithoutRef<typeof Dialo
 }
 
 /**
- * Top-anchored Radix Dialog + cmdk Command wrapper designed for both desktop (⌘K)
- * and mobile virtual-keyboard viewports.
+ * Full-screen on mobile with a thumb-reachable bottom-right close button,
+ * and a centered top-anchored floating modal on desktop (⌘K).
  */
 function CommandDialog({
   title = 'Command Palette',
@@ -38,13 +40,24 @@ function CommandDialog({
   children,
   ...props
 }: CommandDialogProps) {
+  const isMobile = useIsMobile()
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+
   return (
     <Dialog {...props}>
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
+          ref={contentRef}
+          tabIndex={-1}
+          onOpenAutoFocus={(event) => {
+            if (isMobile) {
+              event.preventDefault()
+              contentRef.current?.focus()
+            }
+          }}
           className={cn(
-            'fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top,0px))] z-50 flex max-h-[min(32rem,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-md focus:outline-none sm:top-[14vh] sm:w-[calc(100%-2rem)] dark:border-foreground/15',
+            'fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-background/95 pt-safe text-foreground backdrop-blur-xl focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
           )}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -58,6 +71,16 @@ function CommandDialog({
           >
             {children}
           </Command>
+          <DialogPrimitive.Close asChild>
+            <button
+              type="button"
+              onClick={() => hapticTap()}
+              aria-label="Close command palette"
+              className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 z-10 flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border border-border/80 bg-popover/95 text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden dark:border-foreground/15"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>
@@ -67,14 +90,16 @@ function CommandDialog({
 interface CommandInputProps
   extends React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input> {
   onClear?: () => void
-  onClose?: () => void
 }
 
 const CommandInput = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Input>,
   CommandInputProps
->(({ className, value, onClear, onClose, ...props }, ref) => (
-  <div className="flex items-center gap-2 border-b border-border/70 px-3.5" cmdk-input-wrapper="">
+>(({ className, value, onClear, ...props }, ref) => (
+  <div
+    className="flex items-center gap-2 border-b border-border/70 px-4 py-1 sm:px-3.5 sm:py-0"
+    cmdk-input-wrapper=""
+  >
     <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     <CommandPrimitive.Input
       ref={ref}
@@ -95,16 +120,6 @@ const CommandInput = React.forwardRef<
         <X className="h-3.5 w-3.5" />
       </button>
     )}
-    {onClose && (
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close command palette"
-        className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:hidden"
-      >
-        <span className="text-xs font-medium">Done</span>
-      </button>
-    )}
     <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
       ESC
     </kbd>
@@ -119,7 +134,7 @@ const CommandList = React.forwardRef<
   <CommandPrimitive.List
     ref={ref}
     className={cn(
-      'min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-1.5',
+      'min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] pt-2 sm:p-1.5',
       className,
     )}
     {...props}

@@ -196,9 +196,13 @@ function ProgressSummaryContent({
 
 interface AppHeaderProps {
   onOpenCommandPalette?: () => void
+  hideCommandPaletteOnMobile?: boolean
 }
 
-export function AppHeader({ onOpenCommandPalette }: AppHeaderProps = {}) {
+export function AppHeader({
+  onOpenCommandPalette,
+  hideCommandPaletteOnMobile = false,
+}: AppHeaderProps = {}) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
   const { isPublicMode } = useAuth()
@@ -507,7 +511,7 @@ export function AppHeader({ onOpenCommandPalette }: AppHeaderProps = {}) {
               type="button"
               variant="ghost"
               size="icon"
-              className="group"
+              className={cn('group', hideCommandPaletteOnMobile && 'hidden sm:inline-flex')}
               onClick={() => {
                 setMenuOpen(false)
                 setProgressOpen(false)

@@ -25,7 +25,8 @@ export function ExperimentalSection() {
           <div className="space-y-0.5">
             <span className="block text-sm">Command Palette</span>
             <p className="text-[11px] text-muted-foreground">
-              Quickly jump to verses, pages, and actions via ⌘K / Ctrl+K or the header button
+              Quickly jump to verses, pages, and actions via ⌘K / Ctrl+K, the header button, or the
+              mobile nav bar
             </p>
           </div>
           <Checkbox

@@ -91,6 +91,7 @@ export function AppShell() {
         <div className={cn(isFormRoute && 'hidden sm:block')}>
           <AppHeader
             onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+            hideCommandPaletteOnMobile={!hideFloatingNav && commandPaletteActive}
           />
         </div>
       )}
@@ -120,7 +121,11 @@ export function AppShell() {
       </main>
 
       {!hideFloatingNav && (
-        <PrimaryNavTabs mode={isBibleRoute ? 'bible' : 'devo'} variant="floating" />
+        <PrimaryNavTabs
+          mode={isBibleRoute ? 'bible' : 'devo'}
+          variant="floating"
+          onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+        />
       )}
       {commandPaletteActive && hasOpenedPalette && (
         <Suspense fallback={null}>

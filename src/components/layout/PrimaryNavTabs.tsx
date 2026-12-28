@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
   BookOpen,
+  Command,
   HeartHandshake,
   Library,
   Loader2,
@@ -43,6 +44,7 @@ function resolveActiveBiblePath(pathname: string): BibleNavPath | null {
 interface PrimaryNavTabsProps {
   mode?: PrimaryNavMode
   variant?: 'header' | 'floating'
+  onOpenCommandPalette?: () => void
   className?: string
 }
 
@@ -50,6 +52,7 @@ interface PrimaryNavTabsProps {
 export function PrimaryNavTabs({
   mode = 'devo',
   variant = 'header',
+  onOpenCommandPalette,
   className,
 }: PrimaryNavTabsProps) {
   const isFloating = variant === 'floating'
@@ -135,35 +138,59 @@ export function PrimaryNavTabs({
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
       {control}
-      <div
-        aria-hidden={!isAudioOpen}
-        className={cn(
-          'shrink-0 transition-[width,margin,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-          isAudioOpen
-            ? 'ml-2.5 w-11 scale-100 opacity-100'
-            : 'pointer-events-none ml-0 w-0 scale-75 overflow-hidden opacity-0',
-        )}
-      >
-        <button
-          type="button"
-          tabIndex={isAudioOpen ? 0 : -1}
-          disabled={!isAudioOpen}
-          onClick={() => {
-            hapticTap()
-            audio.togglePlayPause()
-          }}
-          aria-label={audio.isPlaying ? 'Pause audio' : 'Play audio'}
-          className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 disabled:pointer-events-none"
-        >
-          {audio.isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : audio.isPlaying ? (
-            <Pause className="h-4 w-4" />
-          ) : (
-            <Play className="h-4 w-4 translate-x-[1px]" />
+      {onOpenCommandPalette ? (
+        <div className="ml-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label={
+              isAudioOpen ? 'Open command palette (audio active)' : 'Open command palette'
+            }
+            className="pointer-events-auto relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Command className="h-4 w-4" aria-hidden="true" />
+            {isAudioOpen && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary-foreground',
+                  audio.isPlaying ? 'animate-pulse' : 'opacity-65',
+                )}
+              />
+            )}
+          </button>
+        </div>
+      ) : (
+        <div
+          aria-hidden={!isAudioOpen}
+          className={cn(
+            'shrink-0 transition-[width,margin,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            isAudioOpen
+              ? 'ml-2.5 w-11 scale-100 opacity-100'
+              : 'pointer-events-none ml-0 w-0 scale-75 overflow-hidden opacity-0',
           )}
-        </button>
-      </div>
+        >
+          <button
+            type="button"
+            tabIndex={isAudioOpen ? 0 : -1}
+            disabled={!isAudioOpen}
+            onClick={() => {
+              hapticTap()
+              audio.togglePlayPause()
+            }}
+            aria-label={audio.isPlaying ? 'Pause audio' : 'Play audio'}
+            className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 disabled:pointer-events-none"
+          >
+            {audio.isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : audio.isPlaying ? (
+              <Pause className="h-4 w-4" />
+            ) : (
+              <Play className="h-4 w-4 translate-x-[1px]" />
+            )}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
