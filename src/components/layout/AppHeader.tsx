@@ -2,19 +2,12 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
-  Bookmark,
-  BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
   Command,
-  Feather,
   HeartHandshake,
-  Highlighter,
-  History,
-  Menu,
   NotebookPen,
-  Settings,
 } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
 import { DevoLogo } from '@/components/shared/DevoLogo'
@@ -222,13 +215,6 @@ export function AppHeader({
     pathname.startsWith('/reflect/') ||
     pathname === '/pray' ||
     pathname.startsWith('/pray/')
-  const isBibleStudy =
-    pathname === '/bible/bookmarks' ||
-    pathname === '/bible/highlights' ||
-    pathname === '/bible/notes' ||
-    pathname === '/bible/history'
-  const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
-  const isMenuRoute = isBibleStudy || isSettings
 
   const [lastFeature, setLastFeature] = useState<'devo' | 'bible'>(() =>
     isBible ? 'bible' : 'devo',
@@ -244,40 +230,28 @@ export function AppHeader({
   const isSwappableRoute = isBibleRoot || isReadRoot
   const logoTargetIsRead = isSwappableRoute ? isBibleRoot : !showBibleBrand
 
-  const [menuOpen, setMenuOpen] = useState(false)
   const [progressOpen, setProgressOpen] = useState(false)
   const isProgressOpen = progressOpen && !isBible && !isPublicMode
-  const menuContainerRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
   const progressContainerRef = useRef<HTMLDivElement | null>(null)
   const mobileProgressRef = useRef<HTMLDivElement | null>(null)
   const progressTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
-    if (!menuOpen && !isProgressOpen) return
+    if (!isProgressOpen) return
 
     const handleDocumentPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return
-      if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
-        setMenuOpen(false)
-      }
       const insideProgressPopover = progressContainerRef.current?.contains(e.target) ?? false
       const insideMobileProgress = mobileProgressRef.current?.contains(e.target) ?? false
-      if (isProgressOpen && !insideProgressPopover && !insideMobileProgress) {
+      if (!insideProgressPopover && !insideMobileProgress) {
         setProgressOpen(false)
       }
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (menuOpen) {
-        setMenuOpen(false)
-        triggerRef.current?.focus()
-      }
-      if (isProgressOpen) {
-        setProgressOpen(false)
-        progressTriggerRef.current?.focus()
-      }
+      setProgressOpen(false)
+      progressTriggerRef.current?.focus()
     }
 
     document.addEventListener('pointerdown', handleDocumentPointerDown, true)
@@ -286,7 +260,7 @@ export function AppHeader({
       document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [menuOpen, isProgressOpen])
+  }, [isProgressOpen])
 
   const completedCount = PROGRESS_RINGS.filter(({ id }) => timers[id] >= goalSeconds).length
 
@@ -381,7 +355,6 @@ export function AppHeader({
                 className="flex h-9 w-14 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => {
                   hapticTap()
-                  setMenuOpen(false)
                   setProgressOpen((prev) => !prev)
                 }}
                 aria-label={`Daily progress: ${progressSummary}`}
@@ -513,7 +486,6 @@ export function AppHeader({
               size="icon"
               className={cn('group', hideCommandPaletteOnMobile && 'hidden sm:inline-flex')}
               onClick={() => {
-                setMenuOpen(false)
                 setProgressOpen(false)
                 onOpenCommandPalette()
               }}
@@ -523,159 +495,6 @@ export function AppHeader({
               <Command className="h-4 w-4 opacity-65 transition-opacity group-hover:opacity-100" />
             </Button>
           )}
-
-          <div ref={menuContainerRef} className="relative">
-            <Button
-              ref={triggerRef}
-              type="button"
-              variant={isMenuRoute ? 'secondary' : 'ghost'}
-              size="icon"
-              className="group"
-              onClick={() => {
-                hapticTap()
-                setProgressOpen(false)
-                setMenuOpen((prev) => !prev)
-              }}
-              aria-label="Open menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-            >
-              <Menu
-                className={cn(
-                  'h-5 w-5 transition-opacity',
-                  menuOpen || isMenuRoute
-                    ? 'opacity-100'
-                    : 'opacity-65 group-hover:opacity-100',
-                )}
-              />
-            </Button>
-
-            {menuOpen && (
-              <div
-                role="menu"
-                aria-label="More navigation"
-                className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
-              >
-                {showBibleBrand ? (
-                  <>
-                    <Link
-                      to="/read"
-                      search={readSearch}
-                      role="menuitem"
-                      onClick={() => {
-                        hapticTap()
-                        setMenuOpen(false)
-                      }}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Today</span>
-                    </Link>
-
-                    <div className="my-1 border-t border-border/70" role="separator" />
-                    <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Study
-                    </p>
-
-                    <Link
-                      to="/bible/bookmarks"
-                      role="menuitem"
-                      onClick={() => {
-                        hapticTap()
-                        setMenuOpen(false)
-                      }}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                        pathname === '/bible/bookmarks' && 'bg-accent/70 font-medium text-primary',
-                      )}
-                    >
-                      <Bookmark className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Bookmarks</span>
-                    </Link>
-
-                    <Link
-                      to="/bible/highlights"
-                      role="menuitem"
-                      onClick={() => {
-                        hapticTap()
-                        setMenuOpen(false)
-                      }}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                        pathname === '/bible/highlights' && 'bg-accent/70 font-medium text-primary',
-                      )}
-                    >
-                      <Highlighter className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Highlights</span>
-                    </Link>
-
-                    <Link
-                      to="/bible/notes"
-                      role="menuitem"
-                      onClick={() => {
-                        hapticTap()
-                        setMenuOpen(false)
-                      }}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                        pathname === '/bible/notes' && 'bg-accent/70 font-medium text-primary',
-                      )}
-                    >
-                      <Feather className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Margin Notes</span>
-                    </Link>
-
-                    <Link
-                      to="/bible/history"
-                      role="menuitem"
-                      onClick={() => {
-                        hapticTap()
-                        setMenuOpen(false)
-                      }}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                        pathname === '/bible/history' && 'bg-accent/70 font-medium text-primary',
-                      )}
-                    >
-                      <History className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Reading History</span>
-                    </Link>
-                  </>
-                ) : (
-                  <Link
-                    to="/bible"
-                    role="menuitem"
-                    onClick={() => {
-                      hapticTap()
-                      setMenuOpen(false)
-                    }}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Bible</span>
-                  </Link>
-                )}
-
-                <div className="my-1 border-t border-border/70" role="separator" />
-
-                <Link
-                  to="/settings"
-                  role="menuitem"
-                  onClick={() => {
-                    hapticTap()
-                    setMenuOpen(false)
-                  }}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
-                    isSettings && 'bg-accent/70 font-medium text-primary',
-                  )}
-                >
-                  <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Settings</span>
-                </Link>
-              </div>
-            )}
-          </div>
             </>
           )}
         </div>

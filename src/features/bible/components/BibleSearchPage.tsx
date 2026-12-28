@@ -56,6 +56,48 @@ const PAGE_SIZE = 50
 const SEMANTIC_PAGE_SIZE = 25
 const SEMANTIC_MAX_RESULTS = 60
 
+const SEMANTIC_SKELETON_ROWS = [
+  { refWidth: 'w-28', headingWidth: 'w-24', line2: 'w-[94%]', line3: 'w-[72%]' },
+  { refWidth: 'w-24', headingWidth: 'w-32', line2: 'w-[88%]', line3: 'w-[60%]' },
+  { refWidth: 'w-32', headingWidth: 'w-20', line2: 'w-[96%]', line3: 'w-[78%]' },
+  { refWidth: 'w-24', headingWidth: 'w-28', line2: 'w-[90%]', line3: 'w-[64%]' },
+  { refWidth: 'w-28', headingWidth: 'w-24', line2: 'w-[92%]', line3: 'w-[54%]' },
+] as const
+
+function SemanticResultsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-3">
+      <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+          <span>{label}</span>
+        </span>
+      </div>
+
+      <Card aria-hidden="true">
+        <div className="divide-y divide-border">
+          {SEMANTIC_SKELETON_ROWS.map((row, idx) => (
+            <div key={idx} className="animate-pulse space-y-2.5 px-4 py-3.5 sm:px-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className={`h-4 rounded bg-muted ${row.refWidth}`} />
+                  <div className={`h-3 rounded bg-muted/70 ${row.headingWidth}`} />
+                </div>
+                <div className="h-3 w-14 shrink-0 rounded bg-muted/70" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-full rounded bg-muted/80" />
+                <div className={`h-3.5 rounded bg-muted/80 ${row.line2}`} />
+                <div className={`h-3.5 rounded bg-muted/70 ${row.line3}`} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
 export function BibleSearchPage() {
   const navigate = useNavigate()
   const search = useSearch({ from: '/bible/search' })
@@ -149,7 +191,10 @@ export function BibleSearchPage() {
     warmSemanticEngine,
   ])
 
-  const parsedReference = useMemo(() => parseBibleReferenceQuery(queryInput), [queryInput])
+  const parsedReference = useMemo(
+    () => parseBibleReferenceQuery(queryInput, { allowBookOnly: true }),
+    [queryInput],
+  )
   const scopeTestament = scopedBook
     ? undefined
     : testamentFilter === 'all'
@@ -310,6 +355,12 @@ export function BibleSearchPage() {
           )}
           <Input
             type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             autoFocus={!urlQ}
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
@@ -479,12 +530,6 @@ export function BibleSearchPage() {
               </p>
             </CardContent>
           </Card>
-        ) : semanticSearchQuery.isPending ? (
-          <Card>
-            <CardContent className="py-10">
-              <LoadingSpinner label={semanticPendingLabel} />
-            </CardContent>
-          </Card>
         ) : semanticSearchQuery.isError ? (
           <Card>
             <CardContent className="py-8 text-center">
@@ -495,6 +540,8 @@ export function BibleSearchPage() {
               </p>
             </CardContent>
           </Card>
+        ) : semanticSearchQuery.isPending || semanticResponse?.query !== trimmedQuery ? (
+          <SemanticResultsSkeleton label={semanticPendingLabel} />
         ) : semanticResults.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center">
@@ -511,20 +558,12 @@ export function BibleSearchPage() {
               <span className="tabular-nums">
                 {semanticResults.length} {semanticResults.length === 1 ? 'passage' : 'passages'}
               </span>
-              <div className="flex items-center gap-2">
-                {semanticResponse?.isRefining && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]">
-                    <Loader2 className="h-3 w-3 animate-spin text-primary" aria-hidden="true" />
-                    Refining…
-                  </span>
-                )}
-                {semanticSearchQuery.isFetching && !semanticResponse?.isRefining && (
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin text-primary"
-                    aria-label="Updating semantic results"
-                  />
-                )}
-              </div>
+              {semanticSearchQuery.isFetching && (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin text-primary"
+                  aria-label="Updating semantic results"
+                />
+              )}
             </div>
 
             <Card>

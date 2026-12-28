@@ -144,7 +144,12 @@ export function PrimaryNavTabs({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Open command palette"
-            className="pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary/80 bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              'pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              isAudioOpen && audio.isPlaying
+                ? 'border-primary/80 bg-primary text-primary-foreground hover:bg-primary/90'
+                : 'border-border/80 bg-muted/90 text-foreground/80 hover:text-foreground',
+            )}
           >
             <Command className="h-4 w-4" aria-hidden="true" />
           </button>

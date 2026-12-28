@@ -89,6 +89,10 @@ export type SemanticWorkerResponse =
       requestId: number
       message: string
     }
+  | {
+      type: 'search-cancelled'
+      requestId: number
+    }
   | { type: 'cancelled' }
   | { type: 'error'; message: string }
 
@@ -113,8 +117,9 @@ const HYBRID_LEXICAL_WEIGHT = 0.08
 const RERANKER_MODEL_ID = 'Xenova/ms-marco-MiniLM-L-6-v2'
 const RERANKER_DTYPE = 'q8' as const
 const RERANKER_TOP_K = 18
-const RERANKER_MAX_LENGTH = 160
-const RERANKER_BLEND = 0.7
+const RERANKER_MAX_LENGTH = 256
+const RERANKER_TEMP = 2.0
+const RERANKER_BLEND = 0.5
 const STRUCTURAL_HEADING_RE = /^(?:Book\s+(?:One|Two|Three|Four|Five)|Psalms?\s+\d+(?:[–-]\d+)?)$/i
 const NO_SPACE_AFTER_RE = /[“‘([\u2014]$/
 const NO_SPACE_BEFORE_RE = /^[,.;:?!’”)\]\u2014]/
@@ -1008,23 +1013,21 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
     deduped.length > 1 &&
     deduped.slice(0, RERANKER_TOP_K).some((item) => item.doc.text.length > 0)
 
-  // Phase 1: emit fast bi-encoder + hybrid results immediately (~10–20 ms)
-  workerScope.postMessage({
-    type: 'search-result',
-    requestId: msg.requestId,
-    elapsedMs: Math.round(performance.now() - started),
-    backend: activeBackend,
-    reranked: false,
-    isRefining: canRerank,
-    hits: toWorkerHits(deduped),
-  })
-
   if (!canRerank || !rerankTokenizer || !rerankModel) {
+    workerScope.postMessage({
+      type: 'search-result',
+      requestId: msg.requestId,
+      elapsedMs: Math.round(performance.now() - started),
+      backend: activeBackend,
+      reranked: false,
+      isRefining: false,
+      hits: toWorkerHits(deduped),
+    })
     return
   }
 
-  // Phase 2: progressive cross-encoder reranking over top 18 candidates in 2 length-sorted
-  // micro-batches (short passages aren't padded to long passages), cancelling early if superseded.
+  // Run cross-encoder reranking over top candidates in 2 length-sorted micro-batches before
+  // emitting results so the UI never jumps/re-sorts mid-display.
   const toRerank = deduped.slice(0, RERANKER_TOP_K)
   const tail = deduped.slice(RERANKER_TOP_K)
   const indexed = toRerank
@@ -1041,6 +1044,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
 
   for (const batch of batches) {
     if (msg.requestId !== latestSearchRequestId) {
+      workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
       return
     }
     const inputs = rerankTokenizer(new Array<string>(batch.length).fill(trimmedQuery), {
@@ -1057,17 +1061,40 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   }
 
   if (msg.requestId !== latestSearchRequestId) {
+    workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
     return
   }
 
-  const rescored = toRerank.map((item, idx) => {
-    const prob = 1 / (1 + Math.exp(-logitsByIdx[idx]))
+  // Blend temperature-scaled cross-encoder probability equally with the stage-1 bi-encoder +
+  // heading/lexical score so noisy MS MARCO logits cannot bury much stronger semantic matches,
+  // and project final match percentages monotonically onto [floor, ceiling] above the tail.
+  const baseMin = toRerank[toRerank.length - 1].baseScore
+  const baseMax = toRerank[0].baseScore
+  const floor = tail.length > 0 ? Math.max(baseMin, tail[0].baseScore) : baseMin
+  const ceiling = Math.min(0.99, Math.max(baseMax, floor + 0.05))
+
+  const raw = toRerank.map((item, idx) => {
+    const prob = 1 / (1 + Math.exp(-logitsByIdx[idx] / RERANKER_TEMP))
     return {
       doc: item.doc,
-      baseScore: RERANKER_BLEND * prob + (1 - RERANKER_BLEND) * item.baseScore,
+      rankKey: RERANKER_BLEND * prob + (1 - RERANKER_BLEND) * item.baseScore,
     }
   })
-  rescored.sort((a, b) => b.baseScore - a.baseScore)
+
+  let rkMin = Infinity
+  let rkMax = -Infinity
+  for (const entry of raw) {
+    if (entry.rankKey < rkMin) rkMin = entry.rankKey
+    if (entry.rankKey > rkMax) rkMax = entry.rankKey
+  }
+  const rkSpan = Math.max(1e-6, rkMax - rkMin)
+
+  const rescored = raw.map((entry) => ({
+    doc: entry.doc,
+    rankKey: entry.rankKey,
+    baseScore: floor + ((entry.rankKey - rkMin) / rkSpan) * (ceiling - floor),
+  }))
+  rescored.sort((a, b) => b.rankKey - a.rankKey)
 
   workerScope.postMessage({
     type: 'search-result',

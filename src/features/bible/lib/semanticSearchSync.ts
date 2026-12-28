@@ -134,7 +134,6 @@ const pendingSearches = new Map<
     reject: (err: Error) => void
   }
 >()
-const pendingRefinements = new Map<number, (result: WorkerSearchPayload) => void>()
 
 function setState(patch: Partial<SemanticSyncState>): void {
   state = { ...state, ...patch }
@@ -148,7 +147,6 @@ function rejectAllPending(message: string): void {
     pending.reject(new Error(message))
   }
   pendingSearches.clear()
-  pendingRefinements.clear()
 }
 
 function terminateWorker(): void {
@@ -235,22 +233,21 @@ function ensureWorker(): Worker {
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
         pendingSearches.delete(msg.requestId)
-        if (!msg.isRefining) {
-          pendingRefinements.delete(msg.requestId)
-        }
         pending.resolve(payload)
-        return
       }
-      const onRefine = pendingRefinements.get(msg.requestId)
-      if (onRefine) {
-        pendingRefinements.delete(msg.requestId)
-        onRefine(payload)
+      return
+    }
+
+    if (msg.type === 'search-cancelled') {
+      const pending = pendingSearches.get(msg.requestId)
+      if (pending) {
+        pendingSearches.delete(msg.requestId)
+        pending.reject(new DOMException('Search superseded', 'AbortError'))
       }
       return
     }
 
     if (msg.type === 'search-error') {
-      pendingRefinements.delete(msg.requestId)
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
         pendingSearches.delete(msg.requestId)
@@ -503,14 +500,12 @@ async function hydrateWorkerSearchPayload(
 }
 
 /**
- * Executes a client-side semantic vector query and hydrates matched passages from IndexedDB.
- * When cross-encoder reranking is enabled, resolves immediately with fast stage-1 results
- * (`isRefining: true`) and invokes `onRefined` once the cross-encoder finishes re-ordering.
+ * Executes a client-side semantic vector query (including optional cross-encoder reranking)
+ * and hydrates the final matched passages from IndexedDB.
  */
 export async function searchSemanticBible(
   rawQuery: string,
   filters: SemanticBibleSearchFilters = {},
-  options?: { onRefined?: (refined: SemanticBibleSearchResponse) => void },
 ): Promise<SemanticBibleSearchResponse> {
   const query = rawQuery.trim()
   if (!query) {
@@ -535,15 +530,6 @@ export async function searchSemanticBible(
 
   const instance = ensureWorker()
   const requestId = nextRequestId++
-
-  // Drop any stale refinement listeners from older superseded queries
-  pendingRefinements.clear()
-  if (options?.onRefined) {
-    const callback = options.onRefined
-    pendingRefinements.set(requestId, (refinedPayload) => {
-      void hydrateWorkerSearchPayload(query, refinedPayload).then(callback)
-    })
-  }
 
   const workerResult = await new Promise<WorkerSearchPayload>((resolve, reject) => {
     pendingSearches.set(requestId, { resolve, reject })

@@ -63,6 +63,7 @@ function CommandDialog({
           <DialogTitle className="sr-only">{title}</DialogTitle>
           <DialogDescription className="sr-only">{description}</DialogDescription>
           <Command
+            disablePointerSelection={isMobile}
             {...commandProps}
             className={cn(
               'bg-transparent [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground',
@@ -88,28 +89,40 @@ function CommandDialog({
 }
 
 interface CommandInputProps
-  extends React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input> {
+  extends Omit<React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>, 'asChild'> {
   onClear?: () => void
 }
 
 const CommandInput = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Input>,
   CommandInputProps
->(({ className, value, onClear, ...props }, ref) => (
+>(({ className, value, onValueChange, onClear, ...props }, ref) => (
   <div
     className="flex items-center gap-2 border-b border-border/70 px-4 py-1 sm:px-3.5 sm:py-0"
     cmdk-input-wrapper=""
   >
     <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    <CommandPrimitive.Input
-      ref={ref}
-      value={value}
-      className={cn(
-        'flex h-12 w-full bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm',
-        className,
-      )}
-      {...props}
-    />
+    <CommandPrimitive.Input ref={ref} asChild value={value} onValueChange={onValueChange}>
+      <input
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        name="command-palette-search"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        data-form-type="other"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
+        className={cn(
+          'flex h-12 w-full bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
+          className,
+        )}
+        {...props}
+      />
+    </CommandPrimitive.Input>
     {typeof value === 'string' && value.length > 0 && onClear && (
       <button
         type="button"
@@ -185,7 +198,7 @@ const CommandItem = React.forwardRef<
   <CommandPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex min-h-[42px] cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-sm outline-none transition-colors data-[disabled=true]:pointer-events-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 sm:min-h-0 sm:py-2',
+      'relative flex min-h-[42px] cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-sm outline-none transition-colors [-webkit-tap-highlight-color:transparent] data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 sm:min-h-0 sm:py-2 sm:data-[selected=true]:bg-accent sm:data-[selected=true]:text-accent-foreground',
       className,
     )}
     {...props}

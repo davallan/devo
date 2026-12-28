@@ -263,19 +263,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const dateSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
   const trimmedQuery = query.trim()
   const isSearching = trimmedQuery.length > 0
-
   const isBibleMode = pathname === '/bible' || pathname.startsWith('/bible/')
-  const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
-  const isReadRoute = pathname === '/read' || pathname === '/read/'
-  const isReflectRoute = pathname === '/reflect' || pathname === '/reflect/'
-  const isReflectEditRoute = pathname === '/reflect/edit'
-  const isReflectArchiveRoute = pathname === '/reflect/archive'
-  const isPrayRoute = pathname === '/pray' || pathname === '/pray/'
-  const isPrayNewRoute = pathname === '/pray/new'
-  const isLordsPrayerRoute = pathname === '/pray/lords-prayer'
-  const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
 
-  const parsedRef = useMemo(() => parseBibleReferenceQuery(trimmedQuery), [trimmedQuery])
+  const parsedRef = useMemo(
+    () => parseBibleReferenceQuery(trimmedQuery, { allowBookOnly: true }),
+    [trimmedQuery],
+  )
   const parsedRefLabel = parsedRef
     ? `${parsedRef.book.name} ${parsedRef.chapter}${
         parsedRef.verse !== undefined
@@ -308,169 +301,140 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'
 
   const showAudioWidget = audio.isOpen && Boolean(audio.activeTrack) && !isSearching
-  const showReadingToggles = isBibleMode || isReadRoute || isSearching
+
+  const dailyPracticeGroup = !isPublicMode && (
+    <CommandGroup heading="Daily Practice">
+      <CommandItem
+        value="Today's Reading daily devo read plan"
+        onSelect={() => runAction(() => void navigate({ to: '/read', search: dateSearch }))}
+      >
+        <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Today’s Reading</span>
+        <CommandShortcut>Devo</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Reflect journal daily reflection"
+        onSelect={() => runAction(() => void navigate({ to: '/reflect', search: dateSearch }))}
+      >
+        <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Reflect</span>
+        <CommandShortcut>Devo</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Write Edit Today's Reflection journal entry"
+        onSelect={() =>
+          runAction(() => void navigate({ to: '/reflect/edit', search: dateSearch }))
+        }
+      >
+        <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Write Today’s Reflection</span>
+        <CommandShortcut>Action</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Reflection Archive past reflections history"
+        onSelect={() => runAction(() => void navigate({ to: '/reflect/archive' }))}
+      >
+        <Archive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Reflection Archive</span>
+        <CommandShortcut>Devo</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Pray prayer list"
+        onSelect={() => runAction(() => void navigate({ to: '/pray' }))}
+      >
+        <HeartHandshake className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Pray</span>
+        <CommandShortcut>Devo</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="New Prayer create add prayer request"
+        onSelect={() => runAction(() => void navigate({ to: '/pray/new' }))}
+      >
+        <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>New Prayer</span>
+        <CommandShortcut>Action</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="The Lord's Prayer guided prayer"
+        onSelect={() => runAction(() => void navigate({ to: '/pray/lords-prayer' }))}
+      >
+        <ScrollText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>The Lord’s Prayer</span>
+        <CommandShortcut>Devo</CommandShortcut>
+      </CommandItem>
+    </CommandGroup>
+  )
 
   const bibleAndStudyGroup = (
-    <CommandGroup heading={isBibleMode ? 'Bible & Study' : 'Bible'}>
-      {(!isBibleReaderRoute || isSearching) && (
-        <CommandItem
-          value="Bible Reader scripture open read"
-          onSelect={() => runAction(() => void navigate({ to: '/bible' }))}
-        >
-          <BookMarked className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>{isBibleMode ? 'Bible Reader' : 'Open Bible Reader'}</span>
-          <CommandShortcut>Bible</CommandShortcut>
-        </CommandItem>
-      )}
-      {(pathname !== '/bible/browse' || isSearching) && (
-        <CommandItem
-          value="Bible Books browse chapters testament"
-          onSelect={() => runAction(() => void navigate({ to: '/bible/browse' }))}
-        >
-          <Library className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Browse Books</span>
-          <CommandShortcut>Bible</CommandShortcut>
-        </CommandItem>
-      )}
-      {(pathname !== '/bible/search' || isSearching) && (
-        <CommandItem
-          value="Bible Search keyword semantic meaning"
-          onSelect={() => runAction(() => void navigate({ to: '/bible/search' }))}
-        >
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Search Bible</span>
-          <CommandShortcut>Bible</CommandShortcut>
-        </CommandItem>
-      )}
-      {!isPublicMode && (isBibleMode || isSearching) && (
+    <CommandGroup heading="Bible & Study">
+      <CommandItem
+        value="Bible Reader scripture open read"
+        onSelect={() => runAction(() => void navigate({ to: '/bible' }))}
+      >
+        <BookMarked className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Bible Reader</span>
+        <CommandShortcut>Bible</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Bible Books browse chapters testament"
+        onSelect={() => runAction(() => void navigate({ to: '/bible/browse' }))}
+      >
+        <Library className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Browse Books</span>
+        <CommandShortcut>Bible</CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value="Bible Search keyword semantic meaning"
+        onSelect={() => runAction(() => void navigate({ to: '/bible/search' }))}
+      >
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>Search Bible</span>
+        <CommandShortcut>Bible</CommandShortcut>
+      </CommandItem>
+      {!isPublicMode && (
         <>
-          {(pathname !== '/bible/bookmarks' || isSearching) && (
-            <CommandItem
-              value="Bookmarks saved chapters verses"
-              onSelect={() => runAction(() => void navigate({ to: '/bible/bookmarks' }))}
-            >
-              <Bookmark className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Bookmarks</span>
-              <CommandShortcut>Study</CommandShortcut>
-            </CommandItem>
-          )}
-          {(pathname !== '/bible/highlights' || isSearching) && (
-            <CommandItem
-              value="Highlights tagged verses categories"
-              onSelect={() => runAction(() => void navigate({ to: '/bible/highlights' }))}
-            >
-              <Highlighter
-                className="h-4 w-4 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <span>Highlights</span>
-              <CommandShortcut>Study</CommandShortcut>
-            </CommandItem>
-          )}
-          {(pathname !== '/bible/notes' || isSearching) && (
-            <CommandItem
-              value="Margin Notes study notes journal"
-              onSelect={() => runAction(() => void navigate({ to: '/bible/notes' }))}
-            >
-              <Feather className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Margin Notes</span>
-              <CommandShortcut>Study</CommandShortcut>
-            </CommandItem>
-          )}
-          {(pathname !== '/bible/history' || isSearching) && (
-            <CommandItem
-              value="Reading History recent chapters"
-              onSelect={() => runAction(() => void navigate({ to: '/bible/history' }))}
-            >
-              <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Reading History</span>
-              <CommandShortcut>Study</CommandShortcut>
-            </CommandItem>
-          )}
+          <CommandItem
+            value="Bookmarks saved chapters verses"
+            onSelect={() => runAction(() => void navigate({ to: '/bible/bookmarks' }))}
+          >
+            <Bookmark className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Bookmarks</span>
+            <CommandShortcut>Study</CommandShortcut>
+          </CommandItem>
+          <CommandItem
+            value="Highlights tagged verses categories"
+            onSelect={() => runAction(() => void navigate({ to: '/bible/highlights' }))}
+          >
+            <Highlighter
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span>Highlights</span>
+            <CommandShortcut>Study</CommandShortcut>
+          </CommandItem>
+          <CommandItem
+            value="Margin Notes study notes journal"
+            onSelect={() => runAction(() => void navigate({ to: '/bible/notes' }))}
+          >
+            <Feather className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Margin Notes</span>
+            <CommandShortcut>Study</CommandShortcut>
+          </CommandItem>
+          <CommandItem
+            value="Reading History recent chapters"
+            onSelect={() => runAction(() => void navigate({ to: '/bible/history' }))}
+          >
+            <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Reading History</span>
+            <CommandShortcut>Study</CommandShortcut>
+          </CommandItem>
         </>
       )}
     </CommandGroup>
   )
 
-  const dailyDevoGroup = !isPublicMode && (
-    <CommandGroup heading={isBibleMode ? 'Daily Devo' : 'Daily Practice'}>
-      {(!isReadRoute || isSearching) && (
-        <CommandItem
-          value="Today's Reading daily devo read plan"
-          onSelect={() => runAction(() => void navigate({ to: '/read', search: dateSearch }))}
-        >
-          <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Today’s Reading</span>
-          <CommandShortcut>Devo</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isBibleMode || isSearching) && (!isReflectEditRoute || isSearching) && (
-        <CommandItem
-          value="Write Edit Today's Reflection journal entry"
-          onSelect={() =>
-            runAction(() => void navigate({ to: '/reflect/edit', search: dateSearch }))
-          }
-        >
-          <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Write Today’s Reflection</span>
-          <CommandShortcut>Action</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isBibleMode || isSearching) && (!isPrayNewRoute || isSearching) && (
-        <CommandItem
-          value="New Prayer create add prayer request"
-          onSelect={() => runAction(() => void navigate({ to: '/pray/new' }))}
-        >
-          <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>New Prayer</span>
-          <CommandShortcut>Action</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isReflectRoute || isSearching) && (
-        <CommandItem
-          value="Reflect journal daily reflection"
-          onSelect={() => runAction(() => void navigate({ to: '/reflect', search: dateSearch }))}
-        >
-          <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Reflect</span>
-          <CommandShortcut>Devo</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isPrayRoute || isSearching) && (
-        <CommandItem
-          value="Pray prayer list"
-          onSelect={() => runAction(() => void navigate({ to: '/pray' }))}
-        >
-          <HeartHandshake className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Pray</span>
-          <CommandShortcut>Devo</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isBibleMode || isSearching) && (!isReflectArchiveRoute || isSearching) && (
-        <CommandItem
-          value="Reflection Archive past reflections history"
-          onSelect={() => runAction(() => void navigate({ to: '/reflect/archive' }))}
-        >
-          <Archive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Reflection Archive</span>
-          <CommandShortcut>Devo</CommandShortcut>
-        </CommandItem>
-      )}
-      {(!isBibleMode || isSearching) && (!isLordsPrayerRoute || isSearching) && (
-        <CommandItem
-          value="The Lord's Prayer guided prayer"
-          onSelect={() => runAction(() => void navigate({ to: '/pray/lords-prayer' }))}
-        >
-          <ScrollText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>The Lord’s Prayer</span>
-          <CommandShortcut>Devo</CommandShortcut>
-        </CommandItem>
-      )}
-    </CommandGroup>
-  )
-
   const preferencesGroup = (
-    <CommandGroup heading={isBibleMode ? 'Reading & Display' : 'Preferences'}>
+    <CommandGroup heading="Preferences">
       {audio.isOpen && isSearching && (
         <>
           <CommandItem
@@ -503,7 +467,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           </CommandItem>
         </>
       )}
-      {!isPublicMode && showReadingToggles && (
+      {!isPublicMode && (
         <>
           <CommandItem
             value="Toggle Red Letters words of Christ Jesus"
@@ -534,10 +498,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             </span>
             <CommandShortcut>{readingSettings.showVerseNumbers ? 'On' : 'Off'}</CommandShortcut>
           </CommandItem>
-        </>
-      )}
-      {!isPublicMode && (
-        <>
           <CommandItem
             value={`${nextThemeLabel} appearance dark light mode`}
             onSelect={() => runAction(() => setTheme(theme === 'dark' ? 'light' : 'dark'))}
@@ -558,15 +518,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <span>Use System Theme</span>
             </CommandItem>
           )}
-          {(!isSettingsRoute || isSearching) && (
-            <CommandItem
-              value="Settings preferences appearance audio"
-              onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
-            >
-              <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Settings</span>
-            </CommandItem>
-          )}
+          <CommandItem
+            value="Settings preferences appearance audio"
+            onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
+          >
+            <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Settings</span>
+          </CommandItem>
         </>
       )}
     </CommandGroup>
@@ -582,11 +540,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         value={query}
         onValueChange={setQuery}
         onClear={() => setQuery('')}
-        placeholder={
-          isBibleMode
-            ? 'Jump to a verse, book, or study tool…'
-            : 'Jump to a verse, daily practice, or action…'
-        }
+        placeholder="Jump to a verse, page, or action…"
         aria-label="Command palette search"
       />
       <CommandList>
@@ -649,19 +603,19 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         {isBibleMode ? (
           <>
             {bibleAndStudyGroup}
-            <CommandSeparator />
-            {preferencesGroup}
-            {dailyDevoGroup && (
+            {dailyPracticeGroup && (
               <>
                 <CommandSeparator />
-                {dailyDevoGroup}
+                {dailyPracticeGroup}
               </>
             )}
+            <CommandSeparator />
+            {preferencesGroup}
           </>
         ) : (
           <>
-            {dailyDevoGroup}
-            {dailyDevoGroup && <CommandSeparator />}
+            {dailyPracticeGroup}
+            {dailyPracticeGroup && <CommandSeparator />}
             {bibleAndStudyGroup}
             <CommandSeparator />
             {preferencesGroup}

@@ -24,7 +24,7 @@ export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
   const { isPublicMode } = useAuth()
-  const { onboardingCompleted, preferencesLoaded, readingSettings } = usePreferences()
+  const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [hasOpenedPalette, setHasOpenedPalette] = useState(false)
   const isFormRoute = isStandaloneFormRoute(pathname)
@@ -32,8 +32,7 @@ export function AppShell() {
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
-  const commandPaletteActive =
-    !isPublicMode && !isOnboardingRoute && readingSettings.commandPaletteEnabled
+  const commandPaletteActive = !isPublicMode && !isOnboardingRoute
   const hideFloatingNav =
     isFormRoute ||
     isOnboardingRoute ||

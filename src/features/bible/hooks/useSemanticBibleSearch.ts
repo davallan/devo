@@ -1,11 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   getSemanticSyncState,
   searchSemanticBible,
   subscribeSemanticSync,
   type SemanticBibleSearchFilters,
-  type SemanticBibleSearchResponse,
 } from '@/features/bible/lib/semanticSearchSync'
 
 const SEMANTIC_SEARCH_DEBOUNCE_MS = 280
@@ -16,7 +15,6 @@ export function useSemanticBibleSearchQuery(
   filters: SemanticBibleSearchFilters,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient()
   const sync = useSyncExternalStore(subscribeSemanticSync, getSemanticSyncState)
   const [debouncedQuery, setDebouncedQuery] = useState(rawQuery.trim())
 
@@ -31,25 +29,38 @@ export function useSemanticBibleSearchQuery(
   }, [rawQuery])
 
   const hasQueryableInput = debouncedQuery.length >= 3
+  const testamentKey = filters.testament ?? 'all'
+  const bookKey = filters.bookId ?? 'all'
+  const modeKey = sync.rerankerEnabled ? 'rerank' : 'base'
   const queryKey = [
     'bible-semantic-search',
     debouncedQuery,
-    filters.testament ?? 'all',
-    filters.bookId ?? 'all',
+    testamentKey,
+    bookKey,
     filters.limit ?? 25,
-    sync.rerankerEnabled ? 'rerank' : 'base',
+    modeKey,
   ] as const
 
   return useQuery({
     queryKey,
-    queryFn: () =>
-      searchSemanticBible(debouncedQuery, filters, {
-        onRefined: (refined) => {
-          queryClient.setQueryData<SemanticBibleSearchResponse>(queryKey, refined)
-        },
-      }),
+    queryFn: () => searchSemanticBible(debouncedQuery, filters),
     enabled: enabled && hasQueryableInput,
-    placeholderData: keepPreviousData,
+    // Keep previous page only when expanding `limit` for the exact same query and scope;
+    // any new query or filter change clears stale hits so loading placeholders appear cleanly.
+    placeholderData: (previousData, previousQuery) => {
+      const prevKey = previousQuery?.queryKey
+      if (
+        previousData &&
+        Array.isArray(prevKey) &&
+        prevKey[1] === debouncedQuery &&
+        prevKey[2] === testamentKey &&
+        prevKey[3] === bookKey &&
+        prevKey[5] === modeKey
+      ) {
+        return previousData
+      }
+      return undefined
+    },
     staleTime: Infinity,
     gcTime: 1000 * 60 * 10,
     refetchOnWindowFocus: false,

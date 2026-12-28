@@ -135,55 +135,123 @@ export function getAdjacentChapter(
   return prevBook ? { book: prevBook, chapter: prevBook.chapters } : null
 }
 
+const SHORT_BOOK_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  gn: 'GEN',
+  ex: 'EXO',
+  ps: 'PSA',
+  mt: 'MAT',
+  mk: 'MRK',
+  lk: 'LUK',
+  jn: 'JHN',
+  rm: 'ROM',
+}
+
+const BOOK_ONLY_IGNORED_TERMS = new Set(['son', 'the'])
+
+function findClosestBibleBook(
+  bookQuery: string,
+  options?: { strictPrefixOnly?: boolean },
+): BibleBook | undefined {
+  const normalized = bookQuery.trim().toLowerCase()
+  const compact = normalized.replace(/\s+/g, '')
+  if (!normalized || !compact) return undefined
+
+  const abbrevId = SHORT_BOOK_ABBREVIATIONS[compact]
+  if (abbrevId) {
+    return BOOKS_BY_ID.get(abbrevId)
+  }
+
+  const exact = BIBLE_BOOKS.find(
+    (b) =>
+      b.name.toLowerCase() === normalized ||
+      b.bookId.toLowerCase() === compact,
+  )
+  if (exact) return exact
+
+  const prefixMatches = BIBLE_BOOKS.filter(
+    (b) =>
+      b.name.toLowerCase().startsWith(normalized) ||
+      b.name.toLowerCase().replace(/\s+/g, '').startsWith(compact) ||
+      b.bookId.toLowerCase().startsWith(compact),
+  )
+  if (prefixMatches.length > 0) {
+    // Prefer the closest length match (e.g. "jud" -> Jude over Judges, "joh" -> John)
+    return prefixMatches.reduce((best, candidate) =>
+      candidate.name.length < best.name.length ? candidate : best,
+    )
+  }
+
+  // Match base names of numbered books when typing e.g. "corinthians", "timothy", "samuel"
+  if (normalized.length >= 4) {
+    const numberedBaseMatch = BIBLE_BOOKS.find((b) => {
+      const stripped = b.name.toLowerCase().replace(/^[1-3]\s+/, '')
+      return stripped !== b.name.toLowerCase() && stripped.startsWith(normalized)
+    })
+    if (numberedBaseMatch) return numberedBaseMatch
+  }
+
+  if (options?.strictPrefixOnly) return undefined
+
+  return BIBLE_BOOKS.find(
+    (b) =>
+      b.name.toLowerCase().includes(normalized) ||
+      b.name.toLowerCase().replace(/\s+/g, '').includes(compact),
+  )
+}
+
 /**
  * Parses quick reference queries like "john 3", "ps 23", "1 jn 3", "John 3:16",
  * or "Romans 8:28-30" into a book, chapter, and optional verse range.
+ * When `allowBookOnly` is true, book-only queries like "John", "Psalms", or "1 cor"
+ * resolve to the closest matching book at chapter 1.
  */
 export function parseBibleReferenceQuery(
   query: string,
+  options?: { allowBookOnly?: boolean },
 ): { book: BibleBook; chapter: number; verse?: number; endVerse?: number } | null {
   const trimmed = query.trim().replace(/\s+/g, ' ')
   if (!trimmed) return null
 
   const match = /^(.+?)\s+(\d+)(?::(\d+)(?:\s*[-\u2013]\s*(\d+))?)?$/.exec(trimmed)
-  if (!match) return null
+  if (match) {
+    const bookQuery = match[1].trim().toLowerCase()
+    const chapterNum = Number.parseInt(match[2], 10)
+    if (!bookQuery || !Number.isFinite(chapterNum) || chapterNum < 1) return null
 
-  const bookQuery = match[1].trim().toLowerCase()
-  const compactQuery = bookQuery.replace(/\s+/g, '')
-  const chapterNum = Number.parseInt(match[2], 10)
-  if (!bookQuery || !Number.isFinite(chapterNum) || chapterNum < 1) return null
+    const verseNum = match[3] ? Number.parseInt(match[3], 10) : undefined
+    const rawEndVerse = match[4] ? Number.parseInt(match[4], 10) : undefined
+    const endVerseNum =
+      verseNum !== undefined && rawEndVerse !== undefined && rawEndVerse >= verseNum
+        ? rawEndVerse
+        : undefined
 
-  const verseNum = match[3] ? Number.parseInt(match[3], 10) : undefined
-  const rawEndVerse = match[4] ? Number.parseInt(match[4], 10) : undefined
-  const endVerseNum =
-    verseNum !== undefined && rawEndVerse !== undefined && rawEndVerse >= verseNum
-      ? rawEndVerse
-      : undefined
+    const matchedBook = findClosestBibleBook(bookQuery)
+    if (!matchedBook || chapterNum > matchedBook.chapters) return null
+    return {
+      book: matchedBook,
+      chapter: clampChapter(matchedBook, chapterNum),
+      ...(verseNum !== undefined && verseNum >= 1 ? { verse: verseNum } : {}),
+      ...(endVerseNum !== undefined ? { endVerse: endVerseNum } : {}),
+    }
+  }
 
-  const exact = BIBLE_BOOKS.find(
-    (b) =>
-      b.name.toLowerCase() === bookQuery ||
-      b.bookId.toLowerCase() === compactQuery,
-  )
-  const matchedBook =
-    exact ??
-    BIBLE_BOOKS.find(
-      (b) =>
-        b.name.toLowerCase().startsWith(bookQuery) ||
-        b.name.toLowerCase().replace(/\s+/g, '').startsWith(compactQuery),
-    ) ??
-    BIBLE_BOOKS.find(
-      (b) =>
-        b.name.toLowerCase().includes(bookQuery) ||
-        b.name.toLowerCase().replace(/\s+/g, '').includes(compactQuery),
-    )
+  if (!options?.allowBookOnly) return null
 
-  if (!matchedBook || chapterNum > matchedBook.chapters) return null
+  // Only match clean book-name shapes (optional leading 1-3 + letters/spaces)
+  if (!/^(?:[1-3]\s*)?[a-z][a-z\s]*$/i.test(trimmed)) return null
+
+  const normalized = trimmed.toLowerCase()
+  const compact = normalized.replace(/\s+/g, '')
+  const isKnownShortAbbrev = Object.hasOwn(SHORT_BOOK_ABBREVIATIONS, compact)
+  if (!isKnownShortAbbrev && compact.length < 3) return null
+  if (BOOK_ONLY_IGNORED_TERMS.has(compact)) return null
+
+  const matchedBook = findClosestBibleBook(normalized, { strictPrefixOnly: true })
+  if (!matchedBook) return null
+
   return {
     book: matchedBook,
-    chapter: clampChapter(matchedBook, chapterNum),
-    ...(verseNum !== undefined && verseNum >= 1 ? { verse: verseNum } : {}),
-    ...(endVerseNum !== undefined ? { endVerse: endVerseNum } : {}),
+    chapter: 1,
   }
 }
 
