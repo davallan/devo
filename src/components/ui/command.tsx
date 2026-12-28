@@ -41,21 +41,12 @@ function CommandDialog({
   ...props
 }: CommandDialogProps) {
   const isMobile = useIsMobile()
-  const contentRef = React.useRef<HTMLDivElement | null>(null)
 
   return (
     <Dialog {...props}>
       <DialogPortal>
         <DialogOverlay className="command-overlay" />
         <DialogPrimitive.Content
-          ref={contentRef}
-          tabIndex={-1}
-          onOpenAutoFocus={(event) => {
-            if (isMobile) {
-              event.preventDefault()
-              contentRef.current?.focus()
-            }
-          }}
           className={cn(
             'command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-background/95 pt-safe text-foreground backdrop-blur-xl focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
           )}
@@ -96,48 +87,53 @@ interface CommandInputProps
 const CommandInput = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Input>,
   CommandInputProps
->(({ className, value, onValueChange, onClear, ...props }, ref) => (
-  <div
-    className="flex items-center gap-2 border-b border-border/70 px-4 py-1 sm:px-3.5 sm:py-0"
-    cmdk-input-wrapper=""
-  >
-    <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    <CommandPrimitive.Input ref={ref} asChild value={value} onValueChange={onValueChange}>
-      <input
-        type="search"
-        inputMode="search"
-        enterKeyHint="search"
-        name="command-palette-search"
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        data-form-type="other"
-        data-lpignore="true"
-        data-1p-ignore="true"
-        data-bwignore="true"
-        className={cn(
-          'flex h-12 w-full bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
-          className,
-        )}
-        {...props}
-      />
-    </CommandPrimitive.Input>
-    {typeof value === 'string' && value.length > 0 && onClear && (
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label="Clear search"
-        className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-    )}
-    <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
-      ESC
-    </kbd>
-  </div>
-))
+>(({ className, value, onValueChange, onClear, autoFocus, ...props }, ref) => {
+  const isMobile = useIsMobile()
+
+  return (
+    <div
+      className="flex items-center gap-2 border-b border-border/70 px-4 py-1 sm:px-3.5 sm:py-0"
+      cmdk-input-wrapper=""
+    >
+      <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <CommandPrimitive.Input ref={ref} asChild value={value} onValueChange={onValueChange}>
+        <input
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          name="command-palette-search"
+          autoFocus={autoFocus ?? isMobile}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          data-form-type="other"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          className={cn(
+            'flex h-12 w-full bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
+            className,
+          )}
+          {...props}
+        />
+      </CommandPrimitive.Input>
+      {typeof value === 'string' && value.length > 0 && onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Clear search"
+          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+      <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+        ESC
+      </kbd>
+    </div>
+  )
+})
 CommandInput.displayName = CommandPrimitive.Input.displayName
 
 const CommandList = React.forwardRef<

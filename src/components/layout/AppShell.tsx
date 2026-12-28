@@ -72,6 +72,22 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [commandPaletteActive])
 
+  useEffect(() => {
+    if (!commandPaletteActive || hasOpenedPalette) return
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      const id = idleWindow.requestIdleCallback(() => setHasOpenedPalette(true), {
+        timeout: 2000,
+      })
+      return () => idleWindow.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(() => setHasOpenedPalette(true), 1200)
+    return () => window.clearTimeout(timer)
+  }, [commandPaletteActive, hasOpenedPalette])
+
   const handleOpenCommandPalette = () => {
     if (!commandPaletteActive) return
     hapticTap()
