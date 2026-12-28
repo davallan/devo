@@ -8,6 +8,7 @@ import {
   type QuoteNode,
 } from '@lexical/rich-text'
 import {
+  activeEditor$,
   applyFormat$,
   applyListType$,
   convertSelectionToNode$,
@@ -15,9 +16,7 @@ import {
   currentBlockType$,
   currentFormat$,
   currentListType$,
-  activeEditor$,
   headingsPlugin,
-  insertMarkdown$,
   IS_BOLD,
   IS_ITALIC,
   listsPlugin,
@@ -31,7 +30,10 @@ import {
   usePublisher,
 } from '@mdxeditor/editor'
 import {
+  $createLineBreakNode,
   $createParagraphNode,
+  $createTextNode,
+  $getRoot,
   $getSelection,
   $isElementNode,
   $isLineBreakNode,
@@ -41,10 +43,15 @@ import {
   COMMAND_PRIORITY_HIGH,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
+  PASTE_TAG,
   type LexicalNode,
 } from 'lexical'
 import { Bold, Heading1, Heading2, Heading3, Italic, List, Quote } from 'lucide-react'
 import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
+import {
+  parsePastedVerseQuotes,
+  type ParsedQuoteBlock,
+} from '@/features/bible/lib/verseClipboard'
 import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -94,20 +101,80 @@ function isAtEndOfQuote(anchorNode: LexicalNode, offset: number, quoteNode: Quot
   return current === quoteNode
 }
 
-function isMarkdownBlockquoteText(text: string): boolean {
-  const trimmed = text.trim()
-  if (!trimmed) return false
-  const lines = trimmed.split(/\r?\n/)
-  let hasQuoteContent = false
-  for (const line of lines) {
-    const t = line.trim()
-    if (!t) continue
-    if (!t.startsWith('>')) return false
-    if (t.slice(1).trim().length > 0) {
-      hasQuoteContent = true
+function $appendFormattedInlineText(paragraph: ReturnType<typeof $createParagraphNode>, text: string): void {
+  const lines = text.split(/\r?\n/)
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    if (lineIdx > 0) {
+      paragraph.append($createLineBreakNode())
+    }
+    const line = lines[lineIdx]!
+    const boldPattern = /\*\*([^*]+)\*\*/g
+    let lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = boldPattern.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        paragraph.append($createTextNode(line.slice(lastIndex, match.index)))
+      }
+      const boldNode = $createTextNode(match[1]!)
+      boldNode.toggleFormat('bold')
+      paragraph.append(boldNode)
+      lastIndex = match.index + match[0].length
+    }
+    if (lastIndex < line.length) {
+      paragraph.append($createTextNode(line.slice(lastIndex)))
     }
   }
-  return hasQuoteContent
+}
+
+function $createLexicalQuoteNodes(blocks: ParsedQuoteBlock[]): QuoteNode[] {
+  return blocks.map((block) => {
+    const quoteNode = $createQuoteNode()
+    if (block.paragraphs.length === 1) {
+      const p = $createParagraphNode()
+      $appendFormattedInlineText(p, block.paragraphs[0]!)
+      if (block.attribution) {
+        p.append($createLineBreakNode())
+        p.append($createTextNode('— '))
+        const attrNode = $createTextNode(block.attribution)
+        attrNode.toggleFormat('bold')
+        p.append(attrNode)
+      }
+      quoteNode.append(p)
+    } else {
+      for (const paraText of block.paragraphs) {
+        const p = $createParagraphNode()
+        $appendFormattedInlineText(p, paraText)
+        quoteNode.append(p)
+      }
+      if (block.attribution) {
+        const attrP = $createParagraphNode()
+        attrP.append($createTextNode('— '))
+        const attrNode = $createTextNode(block.attribution)
+        attrNode.toggleFormat('bold')
+        attrP.append(attrNode)
+        quoteNode.append(attrP)
+      }
+    }
+    return quoteNode
+  })
+}
+
+function getPasteDataTransfer(event: unknown): DataTransfer | null {
+  if (typeof ClipboardEvent !== 'undefined' && event instanceof ClipboardEvent) {
+    return event.clipboardData
+  }
+  if (typeof InputEvent !== 'undefined' && event instanceof InputEvent) {
+    return event.dataTransfer
+  }
+  if (event && typeof event === 'object') {
+    if ('clipboardData' in event && event.clipboardData) {
+      return event.clipboardData as DataTransfer
+    }
+    if ('dataTransfer' in event && event.dataTransfer) {
+      return event.dataTransfer as DataTransfer
+    }
+  }
+  return null
 }
 
 const quoteBreakoutPlugin = realmPlugin({
@@ -195,15 +262,89 @@ const quoteBreakoutPlugin = realmPlugin({
       const unregisterPaste = editor.registerCommand(
         PASTE_COMMAND,
         (event) => {
-          if (!(event instanceof ClipboardEvent) || !event.clipboardData) return false
-          const plain = event.clipboardData.getData('text/plain')
-          if (!isMarkdownBlockquoteText(plain)) return false
+          const dataTransfer = getPasteDataTransfer(event)
+          if (!dataTransfer) return false
 
-          const selection = $getSelection()
-          if (!$isRangeSelection(selection) || selection.getNodes().length === 0) return false
+          const html = dataTransfer.getData('text/html')
+          const plain = dataTransfer.getData('text/plain')
+          const quoteBlocks = parsePastedVerseQuotes(html, plain)
+          if (!quoteBlocks || quoteBlocks.length === 0) return false
 
-          event.preventDefault()
-          realm.pub(insertMarkdown$, plain.trim())
+          if (event && typeof event === 'object' && 'preventDefault' in event) {
+            ;(event as Event).preventDefault()
+          }
+
+          editor.update(
+            () => {
+              const selection = $getSelection()
+              const quoteNodes = $createLexicalQuoteNodes(quoteBlocks)
+              const trailingParagraph = $createParagraphNode()
+
+              if (!$isRangeSelection(selection)) {
+                const root = $getRoot()
+                for (const q of quoteNodes) root.append(q)
+                root.append(trailingParagraph)
+                trailingParagraph.select()
+                return
+              }
+
+              if (!selection.isCollapsed()) {
+                selection.removeText()
+              }
+
+              const anchorNode = selection.anchor.getNode()
+              const topLevel = anchorNode.getTopLevelElement()
+
+              if (!topLevel) {
+                const root = $getRoot()
+                for (const q of quoteNodes) root.append(q)
+                root.append(trailingParagraph)
+                trailingParagraph.select()
+                return
+              }
+
+              // Replace an empty top-level paragraph in place; otherwise insert before/after current block.
+              if ($isParagraphNode(topLevel) && topLevel.getTextContent().trim() === '') {
+                let cursor: LexicalNode = topLevel
+                for (const q of quoteNodes) {
+                  cursor.insertAfter(q)
+                  cursor = q
+                }
+                cursor.insertAfter(trailingParagraph)
+                topLevel.remove()
+                trailingParagraph.select()
+                return
+              }
+
+              let atStart = selection.anchor.offset === 0
+              if (atStart) {
+                let cur: LexicalNode | null = anchorNode
+                while (cur && cur !== topLevel) {
+                  if (cur.getPreviousSibling() !== null) {
+                    atStart = false
+                    break
+                  }
+                  cur = cur.getParent()
+                }
+              }
+
+              if (atStart) {
+                for (const q of quoteNodes) {
+                  topLevel.insertBefore(q)
+                }
+                return
+              }
+
+              let cursor: LexicalNode = topLevel
+              for (const q of quoteNodes) {
+                cursor.insertAfter(q)
+                cursor = q
+              }
+              cursor.insertAfter(trailingParagraph)
+              trailingParagraph.select()
+            },
+            { tag: PASTE_TAG },
+          )
           return true
         },
         COMMAND_PRIORITY_HIGH,

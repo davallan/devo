@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useToast } from '@/contexts/toast-context'
 import {
+  copyVerseQuoteToClipboard,
+  formatSelectionHtmlQuote,
+  formatSelectionMarkdownQuote,
+  formatSelectionPlainTextQuote,
+} from '@/features/bible/lib/verseClipboard'
+import {
   collectSegmentKeysBetween,
   extractSelectedSegments,
   extractVerseAtPoint,
@@ -18,88 +24,6 @@ interface UseVerseSelectionOptions {
   onAddToMarginNote?: (quote: string) => Promise<void>
   onCreatePrayer?: (payload: { quote: string; reference: string }) => Promise<void> | void
   onSelectionDismissed?: () => void
-}
-
-function formatSelectionQuote(selectedVerse: ExtractedVerse): string {
-  if (selectedVerse.book === 'devo') {
-    return `${selectedVerse.groups.map((g) => `> ${g.text}`).join('\n>\n')}\n> — **${selectedVerse.reference}**`
-  }
-  return selectedVerse.groups
-    .map((g) => `> ${g.text}\n> — **${g.reference} (BSB)**`)
-    .join('\n\n')
-}
-
-function formatSelectionShareText(selectedVerse: ExtractedVerse): string {
-  if (selectedVerse.book === 'devo') {
-    const body = selectedVerse.groups.map((g) => g.text).join('\n\n')
-    return `“${body}”\n— ${selectedVerse.reference}`
-  }
-  return selectedVerse.groups
-    .map((g) => `“${g.text}”\n— ${g.reference} (BSB)`)
-    .join('\n\n')
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-function formatSelectionHtmlQuote(selectedVerse: ExtractedVerse): string {
-  if (selectedVerse.book === 'devo') {
-    const paragraphs = selectedVerse.groups
-      .map((g) => `<p>${escapeHtml(g.text)}</p>`)
-      .join('')
-    return `<blockquote>${paragraphs}<p>— <strong>${escapeHtml(selectedVerse.reference)}</strong></p></blockquote>`
-  }
-  return selectedVerse.groups
-    .map(
-      (g) =>
-        `<blockquote><p>${escapeHtml(g.text)}<br />— <strong>${escapeHtml(g.reference)} (BSB)</strong></p></blockquote>`,
-    )
-    .join('')
-}
-
-async function copyFormattedQuoteToClipboard(plainMarkdown: string, html: string): Promise<void> {
-  if (
-    typeof navigator !== 'undefined' &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.write === 'function' &&
-    typeof ClipboardItem !== 'undefined'
-  ) {
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/plain': new Blob([plainMarkdown], { type: 'text/plain' }),
-          'text/html': new Blob([html], { type: 'text/html' }),
-        }),
-      ])
-      return
-    } catch {
-      // Fall back to plain-text clipboard write when rich ClipboardItem is blocked or unsupported
-    }
-  }
-
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(plainMarkdown)
-    return
-  }
-
-  const textarea = document.createElement('textarea')
-  textarea.value = plainMarkdown
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  const ok = document.execCommand('copy')
-  document.body.removeChild(textarea)
-  if (!ok) {
-    throw new Error('Copy command failed')
-  }
 }
 
 interface SelectionState {
@@ -285,7 +209,7 @@ export function useVerseSelection({
     setSaveError(null)
     setSavingQuote(true)
     try {
-      const quote = formatSelectionQuote(selectedVerse)
+      const quote = formatSelectionMarkdownQuote(selectedVerse)
       await handler(quote)
       hapticSuccess()
       showToast({ message: `Added ${selectedVerse.reference} ${destinationLabel}` })
@@ -317,9 +241,9 @@ export function useVerseSelection({
     if (!selectedVerse || savingQuote) return
     setSaveError(null)
     try {
-      const plain = formatSelectionQuote(selectedVerse)
+      const plain = formatSelectionPlainTextQuote(selectedVerse)
       const html = formatSelectionHtmlQuote(selectedVerse)
-      await copyFormattedQuoteToClipboard(plain, html)
+      await copyVerseQuoteToClipboard(plain, html)
       hapticSuccess()
       showToast({ message: `Copied ${selectedVerse.reference}` })
       setSelectionState(null)
@@ -332,7 +256,7 @@ export function useVerseSelection({
   const shareSelectedVerse = async () => {
     if (!selectedVerse || savingQuote) return
     setSaveError(null)
-    const shareText = formatSelectionShareText(selectedVerse)
+    const shareText = formatSelectionPlainTextQuote(selectedVerse)
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         hapticTap()
@@ -351,9 +275,8 @@ export function useVerseSelection({
       }
     }
     try {
-      const plain = formatSelectionQuote(selectedVerse)
       const html = formatSelectionHtmlQuote(selectedVerse)
-      await copyFormattedQuoteToClipboard(plain, html)
+      await copyVerseQuoteToClipboard(shareText, html)
       hapticSuccess()
       showToast({ message: `Copied ${selectedVerse.reference} to share` })
       setSelectionState(null)
@@ -366,7 +289,7 @@ export function useVerseSelection({
   const createPrayerFromSelectedVerse = async () => {
     if (!selectedVerse || !onCreatePrayer || savingQuote) return
     hapticTap()
-    const quote = formatSelectionQuote(selectedVerse)
+    const quote = formatSelectionMarkdownQuote(selectedVerse)
     const reference = selectedVerse.reference
     setSelectionState(null)
     await onCreatePrayer({ quote, reference })
