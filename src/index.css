@@ -959,3 +959,73 @@ body[data-verse-drawer-open="true"] main {
 .devo-input-group > :not(:first-child) {
   border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
+
+/* Branded customizable <select> with graceful native fallback */
+@supports (appearance: base-select) {
+  .devo-select,
+  .devo-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .devo-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .devo-select::picker-icon {
+    color: var(--muted-foreground);
+    transition: rotate 180ms ease;
+  }
+
+  .devo-select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .devo-select::picker(select) {
+    width: anchor-size(width);
+    margin-top: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.14), 0 4px 10px -4px rgb(0 0 0 / 0.08);
+  }
+
+  .devo-select option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: calc(var(--radius) - 4px);
+    color: var(--popover-foreground);
+    font-size: 0.875rem;
+    font-weight: 400;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+
+  .devo-select option:hover,
+  .devo-select option:focus-visible {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .devo-select option:checked {
+    background-color: color-mix(in oklch, var(--primary) 12%, transparent);
+    font-weight: 500;
+  }
+
+  .devo-select option::checkmark {
+    color: var(--primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .devo-select::picker-icon,
+    .devo-select option {
+      transition: none;
+    }
+  }
+}

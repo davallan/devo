@@ -14,7 +14,16 @@ export type ReadingFontFamily =
   | 'mono'
 export type ConcreteColorTheme = 'parchment' | 'sepia' | 'sage' | 'slate' | 'midnight'
 export type ColorTheme = ConcreteColorTheme | 'random'
-export type BackgroundEffect = 'mesh' | 'smoke' | 'rays' | 'random' | 'none'
+export type BackgroundEffect =
+  | 'mesh'
+  | 'smoke'
+  | 'rays'
+  | 'grain'
+  | 'warp'
+  | 'neuro'
+  | 'panels'
+  | 'random'
+  | 'none'
 export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'
 export type PrayerViewMode = 'list' | 'stack'
 

@@ -1,7 +1,6 @@
 import { useId } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   COLOR_PALETTE_LABELS,
@@ -205,8 +204,12 @@ const BACKGROUND_EFFECTS: ReadonlyArray<{
   { id: 'mesh', label: 'Lava Lamp', description: 'Soft drifting color waves' },
   { id: 'smoke', label: 'Ambient Halo', description: 'Gentle glowing ring' },
   { id: 'rays', label: 'Sunbeams', description: 'Soft light from above' },
-  { id: 'none', label: 'Boring', description: 'Solid background' },
+  { id: 'grain', label: 'Paper Wave', description: 'Soft textured gradient waves' },
+  { id: 'warp', label: 'Flowing Silk', description: 'Gentle marbled silk folds' },
+  { id: 'neuro', label: 'Water Caustics', description: 'Shimmering light filaments' },
+  { id: 'panels', label: 'Aurora Curtains', description: 'Soft sweeping light veils' },
   { id: 'random', label: 'Random', description: 'New animation each visit' },
+  { id: 'none', label: 'Boring', description: 'Solid background' },
 ]
 
 const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundAnimationSpeed>> = [
@@ -219,51 +222,35 @@ const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundA
 /** Selects the ambient background shader style and animation speed. */
 export function BackgroundEffectSelector() {
   const { readingSettings, updateReadingSettings } = usePreferences()
-  const groupId = useId()
-  const labelId = `${groupId}-label`
+  const selectId = useId()
   const isDisabled = readingSettings.backgroundEffect === 'none'
+  const selectedEffect =
+    BACKGROUND_EFFECTS.find((effect) => effect.id === readingSettings.backgroundEffect) ??
+    BACKGROUND_EFFECTS[0]
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2.5">
-        <span id={labelId} className="block text-sm font-medium leading-none">
+      <div className="space-y-2">
+        <label htmlFor={selectId} className="block text-sm font-medium leading-none">
           Background
-        </span>
-        <RadioGroup
-          aria-labelledby={labelId}
+        </label>
+        <select
+          id={selectId}
+          name="backgroundEffect"
           value={readingSettings.backgroundEffect}
-          onValueChange={(nextEffect) => {
+          onChange={(e) => {
             hapticTap()
-            void updateReadingSettings({ backgroundEffect: nextEffect as BackgroundEffect })
+            void updateReadingSettings({ backgroundEffect: e.target.value as BackgroundEffect })
           }}
+          className="devo-select w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {BACKGROUND_EFFECTS.map(({ id, label, description }) => {
-            const itemId = `${groupId}-${id}`
-            const selected = readingSettings.backgroundEffect === id
-            return (
-              <label
-                key={id}
-                htmlFor={itemId}
-                className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors',
-                  selected
-                    ? 'border-primary/60 bg-primary/10 text-foreground'
-                    : 'border-border text-foreground hover:bg-accent/50',
-                )}
-              >
-                <RadioGroupItem id={itemId} value={id} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium leading-tight text-foreground">
-                    {label}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-                    {description}
-                  </span>
-                </span>
-              </label>
-            )
-          })}
-        </RadioGroup>
+          {BACKGROUND_EFFECTS.map(({ id, label, description }) => (
+            <option key={id} value={id}>
+              {label} — {description}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">{selectedEffect.description}</p>
       </div>
 
       {!isDisabled && (

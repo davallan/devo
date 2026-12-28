@@ -8,7 +8,15 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react'
-import { GodRays, MeshGradient, SmokeRing } from '@paper-design/shaders-react'
+import {
+  ColorPanels,
+  GodRays,
+  GrainGradient,
+  MeshGradient,
+  NeuroNoise,
+  SmokeRing,
+  Warp,
+} from '@paper-design/shaders-react'
 import {
   resolveEffectiveColorTheme,
   usePreferences,
@@ -23,7 +31,7 @@ interface AmbientGradientBackdropProps {
   className?: string
 }
 
-type ActiveEffect = 'mesh' | 'smoke' | 'rays'
+type ActiveEffect = 'mesh' | 'smoke' | 'rays' | 'grain' | 'warp' | 'neuro' | 'panels'
 
 interface PaperShaderMountLike {
   gl?: WebGL2RenderingContext | null
@@ -53,9 +61,21 @@ const EFFECT_SPEED_MULTIPLIER: Record<ActiveEffect, number> = {
   mesh: 1,
   smoke: 2.2,
   rays: 2.2,
+  grain: 1.1,
+  warp: 1.4,
+  neuro: 0.8,
+  panels: 0.9,
 }
 
-const RANDOM_EFFECT_POOL: readonly ActiveEffect[] = ['mesh', 'smoke', 'rays']
+const RANDOM_EFFECT_POOL: readonly ActiveEffect[] = [
+  'mesh',
+  'smoke',
+  'rays',
+  'grain',
+  'warp',
+  'neuro',
+  'panels',
+]
 const SESSION_RANDOM_EFFECT: ActiveEffect =
   RANDOM_EFFECT_POOL[Math.floor(Math.random() * RANDOM_EFFECT_POOL.length)]
 
@@ -403,6 +423,58 @@ function ShaderBackdropInstance({
             midIntensity={0.5}
             intensity={isDark ? 0.78 : 0.62}
             bloom={isDark ? 0.45 : 0}
+          />
+        ) : effect === 'grain' ? (
+          <GrainGradient
+            {...commonProps}
+            colorBack={colors[0]}
+            colors={[colors[1], colors[2], colors[3]]}
+            shape="wave"
+            softness={0.75}
+            intensity={isDark ? 0.38 : 0.3}
+            noise={0.32}
+            scale={isOverlay ? 1.15 : 1.25}
+          />
+        ) : effect === 'warp' ? (
+          <Warp
+            {...commonProps}
+            colors={colors}
+            proportion={0.45}
+            softness={1}
+            distortion={0.22}
+            swirl={0.65}
+            swirlIterations={6}
+            shape="edge"
+            shapeScale={0.55}
+            scale={isOverlay ? 1.1 : 1.2}
+          />
+        ) : effect === 'neuro' ? (
+          <NeuroNoise
+            {...commonProps}
+            colorBack={colors[0]}
+            colorMid={colors[2]}
+            colorFront={colors[3]}
+            brightness={isDark ? 0.08 : 0.14}
+            contrast={isDark ? 0.25 : 0.2}
+            scale={isOverlay ? 0.95 : 1.05}
+          />
+        ) : effect === 'panels' ? (
+          <ColorPanels
+            {...commonProps}
+            fit="cover"
+            colorBack={colors[0]}
+            colors={[colors[1], colors[2], colors[3], colors[2]]}
+            angle1={0.35}
+            angle2={0.35}
+            length={2.2}
+            edges={false}
+            blur={0.55}
+            fadeIn={1}
+            fadeOut={0.45}
+            gradient={0.7}
+            density={1.6}
+            rotation={270}
+            scale={isOverlay ? 1.4 : 1.6}
           />
         ) : (
           <MeshGradient
