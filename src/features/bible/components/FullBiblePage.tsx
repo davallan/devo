@@ -437,7 +437,7 @@ export function FullBiblePage() {
   })
 
   const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote({
-    passageData: readingSettings.showFootnotes ? chapterData : null,
+    passageData: chapterData,
     selectedVerse,
     selectVerseRange,
   })
@@ -939,7 +939,7 @@ export function FullBiblePage() {
 
       <VerseContextMenu
         selectedVerse={selectedVerse}
-        passageData={readingSettings.showFootnotes ? chapterData : null}
+        passageData={chapterData}
         highlightedFootnoteId={highlightedFootnoteId}
         enableFootnoteReferrerReturn
         savingQuote={savingQuote}

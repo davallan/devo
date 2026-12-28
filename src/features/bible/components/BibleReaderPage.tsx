@@ -259,8 +259,7 @@ export function BibleReaderPage() {
     },
   })
 
-  const activePassageData =
-    readingSettings.showFootnotes && !isBonusDevotional ? passageData : null
+  const activePassageData = !isBonusDevotional ? passageData : null
 
   const { highlightedFootnoteId, highlightFootnote } = useHighlightedFootnote({
     passageData: activePassageData,

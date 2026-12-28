@@ -230,7 +230,7 @@ export function PassageCard({
                 passage={passageData}
                 highlightedVerses={highlightedVerses}
                 bookmarkedVerses={bookmarkedVerses}
-                onFootnoteClick={readingSettings.showFootnotes ? onFootnoteClick : undefined}
+                onFootnoteClick={onFootnoteClick}
               />
             </div>
 
