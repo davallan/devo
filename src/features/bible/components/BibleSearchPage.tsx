@@ -350,10 +350,11 @@ export function BibleSearchPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <SegmentedControl
             layout="inline"
             ariaLabel="Search mode"
+            className="shrink-0"
             options={SEARCH_MODE_OPTIONS}
             value={searchMode}
             onChange={(next) =>

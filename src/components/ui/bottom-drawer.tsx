@@ -10,6 +10,7 @@ const BottomDrawerPortal = DialogPrimitive.Portal
 const BottomDrawerClose = DialogPrimitive.Close
 
 const OVERFLOW_SCROLL_VALUES = new Set(['auto', 'scroll', 'overlay'])
+const OVERSCROLL_SKIRT_PX = 80
 
 function findScrollableAncestor(target: EventTarget | null, boundary: HTMLElement): HTMLElement | null {
   let node = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
@@ -49,6 +50,8 @@ const BottomDrawerContent = React.forwardRef<
     expandable?: boolean
     expanded?: boolean
     onExpandedChange?: (expanded: boolean) => void
+    /** Always-visible top section for expandable sheets; `children` render below and slide up from off-screen. */
+    peekContent?: React.ReactNode
   }
 >(({
   className,
@@ -57,6 +60,7 @@ const BottomDrawerContent = React.forwardRef<
   expandable = false,
   expanded = false,
   onExpandedChange,
+  peekContent,
   style,
   onOpenAutoFocus,
   onTouchStart,
@@ -65,7 +69,9 @@ const BottomDrawerContent = React.forwardRef<
   onTouchCancel,
   ...props
 }, ref) => {
+  const isSnapSheet = Boolean(expandable && peekContent !== undefined)
   const [contentEl, setContentEl] = React.useState<HTMLDivElement | null>(null)
+  const [peekEl, setPeekEl] = React.useState<HTMLDivElement | null>(null)
   const setRefs = React.useCallback(
     (node: HTMLDivElement | null) => {
       setContentEl(node)
@@ -82,13 +88,48 @@ const BottomDrawerContent = React.forwardRef<
     x: number
     y: number
     time: number
+    startOffset: number
     scrollable: HTMLElement | null
     horizontalScrollable: HTMLElement | null
     axisLocked: 'none' | 'vertical'
   } | null>(null)
-  const dragYRef = React.useRef(0)
-  const [dragY, setDragY] = React.useState(0)
+
+  const [collapsedOffset, setCollapsedOffset] = React.useState(0)
+  const [entered, setEntered] = React.useState(!isSnapSheet)
+  const dragDeltaRef = React.useRef(0)
+  const [dragDelta, setDragDelta] = React.useState(0)
   const [isDragging, setIsDragging] = React.useState(false)
+
+  // Measure the off-screen collapsed offset synchronously before paint and whenever sizes change.
+  React.useLayoutEffect(() => {
+    if (!isSnapSheet || !contentEl || !peekEl) return
+
+    const measure = () => {
+      const paddingBottom = Number.parseFloat(window.getComputedStyle(contentEl).paddingBottom) || 0
+      const visibleBottomPad = Math.max(0, paddingBottom - OVERSCROLL_SKIRT_PX)
+      const visibleFullHeight = Math.max(0, contentEl.offsetHeight - OVERSCROLL_SKIRT_PX)
+      const visiblePeekHeight = peekEl.offsetTop + peekEl.offsetHeight + visibleBottomPad
+      const nextOffset = Math.max(0, Math.round(visibleFullHeight - visiblePeekHeight))
+      setCollapsedOffset((prev) => (prev === nextOffset ? prev : nextOffset))
+    }
+
+    measure()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(contentEl)
+    ro.observe(peekEl)
+    return () => ro.disconnect()
+  }, [isSnapSheet, contentEl, peekEl])
+
+  // Slide snap sheet up smoothly from off-screen after initial collapsedOffset measurement.
+  React.useEffect(() => {
+    if (!isSnapSheet || !contentEl) return
+    const rafId = window.requestAnimationFrame(() => {
+      setEntered(true)
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [isSnapSheet, contentEl])
 
   // Prevent vertical touch-drags on the fixed drawer from scrolling the passage behind it.
   React.useEffect(() => {
@@ -120,6 +161,8 @@ const BottomDrawerContent = React.forwardRef<
     }
   }, [contentEl])
 
+  const baseOffset = isSnapSheet && !expanded ? collapsedOffset : 0
+
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     e.stopPropagation()
     onTouchStart?.(e)
@@ -134,11 +177,12 @@ const BottomDrawerContent = React.forwardRef<
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
       time: Date.now(),
+      startOffset: baseOffset,
       scrollable,
       horizontalScrollable,
       axisLocked: horizontalScrollable ? 'none' : 'vertical',
     }
-    dragYRef.current = 0
+    dragDeltaRef.current = 0
     setIsDragging(!horizontalScrollable)
   }
 
@@ -154,9 +198,9 @@ const BottomDrawerContent = React.forwardRef<
       if (Math.abs(deltaX) > 6 && Math.abs(deltaX) >= Math.abs(delta)) {
         // Yield to horizontal scrolling (e.g., highlight category chip strip)
         dragStartRef.current = null
-        dragYRef.current = 0
+        dragDeltaRef.current = 0
         setIsDragging(false)
-        setDragY(0)
+        setDragDelta(0)
         return
       }
       if (Math.abs(delta) > 8 && Math.abs(delta) > Math.abs(deltaX) * 1.2) {
@@ -169,41 +213,81 @@ const BottomDrawerContent = React.forwardRef<
 
     if (start.scrollable && (delta <= 0 || start.scrollable.scrollTop > 0)) {
       dragStartRef.current = null
-      dragYRef.current = 0
+      dragDeltaRef.current = 0
       setIsDragging(false)
-      setDragY(0)
+      setDragDelta(0)
       return
     }
-    const nextDragY =
+
+    if (isSnapSheet) {
+      const rawOffset = start.startOffset + delta
+      const clampedOffset =
+        rawOffset < 0 ? Math.max(-56, rawOffset * 0.18) : rawOffset
+      const nextDelta = clampedOffset - start.startOffset
+      dragDeltaRef.current = nextDelta
+      setDragDelta(nextDelta)
+      return
+    }
+
+    const nextDelta =
       delta > 0
         ? delta
         : expandable && !expanded
           ? Math.max(-72, delta * 0.45)
           : delta * 0.15
-    dragYRef.current = nextDragY
-    setDragY(nextDragY)
+    dragDeltaRef.current = nextDelta
+    setDragDelta(nextDelta)
   }
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     e.stopPropagation()
     onTouchEnd?.(e)
     const start = dragStartRef.current
-    const finalDragY = dragYRef.current
+    const finalDelta = dragDeltaRef.current
     dragStartRef.current = null
-    dragYRef.current = 0
+    dragDeltaRef.current = 0
     setIsDragging(false)
-    setDragY(0)
+    setDragDelta(0)
     if (!start) return
     const elapsed = Math.max(1, Date.now() - start.time)
-    const velocity = finalDragY / elapsed
+    const velocity = finalDelta / elapsed
+
+    if (isSnapSheet && onExpandedChange) {
+      const finalOffset = start.startOffset + finalDelta
+      if (!expanded) {
+        if (finalDelta < -Math.min(48, Math.max(24, collapsedOffset * 0.25)) || (finalDelta < -14 && velocity < -0.35)) {
+          hapticTap()
+          onExpandedChange(true)
+          return
+        }
+        if (finalDelta > 64 || (finalDelta > 20 && velocity > 0.4)) {
+          closeBtnRef.current?.click()
+        }
+        return
+      }
+
+      // Expanded: swipe past collapsed + dismiss threshold closes; moderate swipe collapses to peek.
+      if (
+        finalOffset > collapsedOffset + 72 ||
+        (finalOffset > collapsedOffset + 24 && velocity > 0.55)
+      ) {
+        closeBtnRef.current?.click()
+        return
+      }
+      if (finalDelta > Math.min(64, Math.max(28, collapsedOffset * 0.28)) || (finalDelta > 20 && velocity > 0.4)) {
+        hapticTap()
+        onExpandedChange(false)
+      }
+      return
+    }
 
     if (expandable && onExpandedChange) {
-      if (!expanded && (finalDragY < -36 || (finalDragY < -14 && velocity < -0.35))) {
+      if (!expanded && (finalDelta < -36 || (finalDelta < -14 && velocity < -0.35))) {
         hapticTap()
         onExpandedChange(true)
         return
       }
-      if (expanded && (finalDragY > 64 || (finalDragY > 22 && velocity > 0.4))) {
+      if (expanded && (finalDelta > 64 || (finalDelta > 22 && velocity > 0.4))) {
         hapticTap()
         onExpandedChange(false)
         return
@@ -211,7 +295,7 @@ const BottomDrawerContent = React.forwardRef<
       if (expanded) return
     }
 
-    if (finalDragY > 72 || (finalDragY > 24 && velocity > 0.45)) {
+    if (finalDelta > 72 || (finalDelta > 24 && velocity > 0.45)) {
       closeBtnRef.current?.click()
     }
   }
@@ -220,10 +304,58 @@ const BottomDrawerContent = React.forwardRef<
     e.stopPropagation()
     onTouchCancel?.(e)
     dragStartRef.current = null
-    dragYRef.current = 0
+    dragDeltaRef.current = 0
     setIsDragging(false)
-    setDragY(0)
+    setDragDelta(0)
   }
+
+  const currentOffset = baseOffset + dragDelta
+  const expandProgress =
+    isSnapSheet && collapsedOffset > 0
+      ? Math.max(0, Math.min(1, 1 - currentOffset / collapsedOffset))
+      : expanded
+        ? 1
+        : 0
+  const expandedContentOpacity = isSnapSheet
+    ? Math.min(1, expandProgress * 1.45)
+    : 1
+
+  const computedTransform = isSnapSheet
+    ? entered
+      ? `translateY(${currentOffset}px)`
+      : 'translateY(100%)'
+    : dragDelta !== 0
+      ? `translateY(${dragDelta}px)`
+      : undefined
+
+  const computedTransition =
+    isDragging || (isSnapSheet && !entered)
+      ? 'none'
+      : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+
+  const handleBar =
+    expandable && onExpandedChange ? (
+      <button
+        type="button"
+        aria-label={expanded ? 'Collapse drawer' : 'Expand drawer'}
+        aria-expanded={expanded}
+        onClick={() => {
+          hapticTap()
+          onExpandedChange(!expanded)
+        }}
+        className="mx-auto -mt-1 mb-1.5 flex w-20 cursor-pointer items-center justify-center rounded-full py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span
+          aria-hidden="true"
+          className="h-1 w-9 rounded-full bg-muted-foreground/30 transition-colors"
+        />
+      </button>
+    ) : (
+      <div
+        aria-hidden="true"
+        className="mx-auto mb-3 h-1 w-9 rounded-full bg-muted-foreground/25"
+      />
+    )
 
   return (
     <BottomDrawerPortal>
@@ -240,43 +372,50 @@ const BottomDrawerContent = React.forwardRef<
         onTouchCancel={handleTouchCancel}
         style={{
           ...style,
-          transform: dragY !== 0 ? `translateY(${dragY}px)` : undefined,
-          transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transform: computedTransform,
+          transition: computedTransition,
         }}
         className={cn(
-          'animate-slide-in-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg touch-none overscroll-contain rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
+          'fixed inset-x-0 z-40 mx-auto w-full max-w-lg touch-none overscroll-contain rounded-t-2xl border border-b-0 border-border/80 bg-popover/95 px-4 pt-2.5 text-popover-foreground shadow-2xl backdrop-blur-md focus:outline-none dark:border-foreground/15',
+          isSnapSheet
+            ? 'bottom-[-80px] flex max-h-[calc(72dvh+80px)] flex-col overflow-hidden pb-[calc(1.75rem+80px+env(safe-area-inset-bottom,0px))]'
+            : 'animate-slide-in-bottom bottom-0 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]',
           className,
         )}
         {...props}
       >
-        {expandable && onExpandedChange ? (
-          <button
-            type="button"
-            aria-label={expanded ? 'Collapse drawer' : 'Expand drawer'}
-            aria-expanded={expanded}
-            onClick={() => {
-              hapticTap()
-              onExpandedChange(!expanded)
-            }}
-            className="mx-auto -mt-1 mb-1.5 flex w-20 cursor-pointer items-center justify-center py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
-          >
-            <span
-              aria-hidden="true"
-              className="h-1 w-9 rounded-full bg-muted-foreground/30 transition-colors"
-            />
-          </button>
+        {isSnapSheet ? (
+          <>
+            <div ref={setPeekEl} className="shrink-0">
+              {handleBar}
+              {peekContent}
+            </div>
+            <div
+              aria-hidden={!expanded}
+              inert={!expanded}
+              style={{
+                opacity: expandedContentOpacity,
+                transition: isDragging ? 'none' : 'opacity 180ms ease-out',
+              }}
+              className={cn(
+                'flex min-h-0 flex-1 flex-col',
+                !expanded && 'pointer-events-none',
+              )}
+            >
+              {children}
+            </div>
+          </>
         ) : (
-          <div
-            aria-hidden="true"
-            className="mx-auto mb-3 h-1 w-9 rounded-full bg-muted-foreground/25"
-          />
+          <>
+            {handleBar}
+            {children}
+          </>
         )}
-        {children}
         <DialogPrimitive.Close
           ref={closeBtnRef}
           className={cn(
             showClose
-              ? 'absolute right-3.5 top-3.5 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer'
+              ? 'absolute right-3.5 top-3.5 cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
               : 'sr-only',
           )}
           tabIndex={showClose ? 0 : -1}

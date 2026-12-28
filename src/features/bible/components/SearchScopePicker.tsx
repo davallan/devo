@@ -48,6 +48,13 @@ export function SearchScopePicker({
       : testament === 'NT'
         ? 'New Testament'
         : 'All Books'
+  const compactTriggerLabel = scopedBook
+    ? scopedBook.name
+    : testament === 'OT'
+      ? 'OT'
+      : testament === 'NT'
+        ? 'NT'
+        : 'All Books'
 
   const filteredBooks = useMemo(() => {
     const q = bookFilter.trim().toLowerCase()
@@ -109,7 +116,7 @@ export function SearchScopePicker({
     <>
       <div
         className={cn(
-          'inline-flex h-9 items-center rounded-lg border text-xs font-medium transition-colors',
+          'inline-flex h-9 min-w-0 max-w-full shrink items-center rounded-lg border text-xs font-medium transition-colors',
           isFiltered
             ? 'border-primary/35 bg-primary/10 text-primary'
             : 'border-border bg-background/80 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -123,13 +130,20 @@ export function SearchScopePicker({
           }}
           aria-label={`Search scope: ${triggerLabel}. Change filter`}
           className={cn(
-            'inline-flex h-full cursor-pointer items-center gap-1.5 px-2.5 transition-colors',
+            'inline-flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 px-2 transition-colors sm:gap-1.5 sm:px-2.5',
             isFiltered ? 'rounded-l-lg hover:bg-primary/10' : 'rounded-lg',
           )}
         >
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="max-w-[9.5rem] truncate">{triggerLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          <span className="truncate sm:hidden">{compactTriggerLabel}</span>
+          <span className="hidden max-w-[10rem] truncate sm:inline">{triggerLabel}</span>
+          <ChevronDown
+            className={cn(
+              'h-3.5 w-3.5 shrink-0 opacity-70',
+              isFiltered && 'hidden sm:inline',
+            )}
+            aria-hidden="true"
+          />
         </button>
 
         {isFiltered && (
@@ -140,7 +154,7 @@ export function SearchScopePicker({
               hapticTap()
               onSelectScope({ testament: undefined, book: undefined })
             }}
-            className="inline-flex h-full cursor-pointer items-center justify-center rounded-r-lg border-l border-primary/25 px-2 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary"
+            className="inline-flex h-full shrink-0 cursor-pointer items-center justify-center rounded-r-lg border-l border-primary/25 px-1.5 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary sm:px-2"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

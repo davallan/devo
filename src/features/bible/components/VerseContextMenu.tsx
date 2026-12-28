@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   Bookmark,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
@@ -74,7 +73,6 @@ interface VerseContextMenuProps {
   bookmarkControl?: VerseBookmarkControl | null
   onCopy?: () => void
   onShare?: () => void
-  onOpenInBible?: () => void
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
   onCreatePrayer?: () => void
@@ -94,7 +92,6 @@ export function VerseContextMenu({
   bookmarkControl = null,
   onCopy,
   onShare,
-  onOpenInBible,
   onAddToReflection,
   onAddToMarginNote,
   onCreatePrayer,
@@ -151,7 +148,6 @@ export function VerseContextMenu({
     onAddToReflection,
     onAddToMarginNote,
     onCreatePrayer,
-    onOpenInBible,
     onShare,
   ].filter(Boolean).length
 
@@ -161,7 +157,7 @@ export function VerseContextMenu({
   const hasExpandableContent =
     verseFootnotes.length > 0 ||
     (highlightControl !== null && expandedActionsCount > 0) ||
-    (!highlightControl && (Boolean(onShare) || Boolean(onOpenInBible)))
+    (!highlightControl && Boolean(onShare))
 
   const isExpanded = hasExpandableContent && expanded
 
@@ -172,7 +168,7 @@ export function VerseContextMenu({
         role="group"
         aria-label="Highlight and tag selection"
         className={cn(
-          'flex items-center gap-1.5',
+          'flex items-center gap-2 sm:gap-1.5',
           wrapped
             ? 'flex-wrap'
             : 'overflow-x-auto py-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
@@ -187,13 +183,13 @@ export function VerseContextMenu({
             void highlightControl.onToggleHighlight()
           }}
           className={cn(
-            'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+            'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:px-2.5 sm:text-xs',
             highlightControl.summary.highlightState === 'all'
               ? 'border-primary bg-primary/15 font-medium text-foreground'
               : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
           )}
         >
-          <Highlighter className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <Highlighter className="h-3.5 w-3.5 shrink-0 text-primary sm:h-3 sm:w-3" aria-hidden="true" />
           <span>
             {highlightControl.summary.highlightState === 'all' ? 'Highlighted' : 'Highlight'}
           </span>
@@ -209,15 +205,15 @@ export function VerseContextMenu({
             }}
             aria-label="Remove highlight"
             title="Remove highlight"
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-3 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2 sm:text-xs"
           >
-            <Eraser className="h-3 w-3" aria-hidden="true" />
+            <Eraser className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
             <span>Clear</span>
           </button>
         )}
 
         {!wrapped && (highlightControl.tags.length > 0 || highlightControl.onCreateTag) && (
-          <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-border sm:h-4" aria-hidden="true" />
         )}
 
         {highlightControl.tags.map((tag) => {
@@ -233,17 +229,17 @@ export function VerseContextMenu({
                 void highlightControl.onToggleTag(tag.id)
               }}
               className={cn(
-                'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
-                !wrapped && 'max-w-[9rem]',
+                'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:gap-1 sm:px-2.5 sm:text-xs',
+                !wrapped && 'max-w-[10.5rem] sm:max-w-[9rem]',
                 isActive
                   ? 'border-primary bg-primary/15 font-medium text-foreground'
                   : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
               {isActive ? (
-                <Check className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                <Check className="h-3.5 w-3.5 shrink-0 text-primary sm:h-3 sm:w-3" aria-hidden="true" />
               ) : (
-                <Tag className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                <Tag className="h-3.5 w-3.5 shrink-0 opacity-70 sm:h-3 sm:w-3" aria-hidden="true" />
               )}
               <span className="truncate">{tag.name}</span>
             </button>
@@ -259,9 +255,9 @@ export function VerseContextMenu({
               setTagDialogOpen(true)
             }}
             aria-label="New tag"
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border px-3 text-[13px] text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground sm:h-7 sm:px-2.5 sm:text-xs"
           >
-            <Plus className="h-3 w-3" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
             <span>{wrapped ? 'New tag' : 'Tag'}</span>
           </button>
         )}
@@ -386,19 +382,6 @@ export function VerseContextMenu({
             >
               <HeartHandshake className="h-3.5 w-3.5" />
               <span>Create prayer</span>
-            </Button>
-          )}
-          {onOpenInBible && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={savingQuote}
-              onClick={onOpenInBible}
-              className="h-9 gap-1.5 px-3 text-xs sm:h-8"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Open in Bible</span>
             </Button>
           )}
           {onShare && (
@@ -542,32 +525,8 @@ export function VerseContextMenu({
       </button>
     ) : null
 
-  const expandedBody = isExpanded ? (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-0.5 touch-pan-y">
-      {highlightControl && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Highlight & Tags
-            </p>
-            {highlightControl.summary.highlightState !== 'none' && (
-              <button
-                type="button"
-                disabled={savingQuote}
-                onClick={() => {
-                  hapticTap()
-                  void highlightControl.onRemoveHighlight()
-                }}
-                className="cursor-pointer text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-              >
-                Clear highlight
-              </button>
-            )}
-          </div>
-          {renderHighlightChips(true)}
-        </div>
-      )}
-
+  const expandedBody = hasExpandableContent ? (
+    <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain border-t border-border/60 pt-3 pr-0.5 touch-pan-y">
       {expandedActionGrid}
 
       {verseFootnotes.length > 0 && (
@@ -583,6 +542,28 @@ export function VerseContextMenu({
           />
         </div>
       )}
+    </div>
+  ) : null
+
+  const mobilePeekSection = selectedVerse ? (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <BottomDrawerTitle className="truncate">{selectedVerse.reference}</BottomDrawerTitle>
+          {footnotePill}
+        </div>
+        {renderHeaderUtilityButtons(false)}
+      </div>
+
+      {errorMessage && (
+        <p role="alert" className="shrink-0 text-xs text-destructive">
+          {errorMessage}
+        </p>
+      )}
+
+      {renderHighlightChips(false)}
+      {compactActionButtons}
+      {returnButton && <div className="shrink-0">{returnButton}</div>}
     </div>
   ) : null
 
@@ -605,10 +586,12 @@ export function VerseContextMenu({
               expandable={hasExpandableContent}
               expanded={isExpanded}
               onExpandedChange={setExpanded}
-              className={cn(
-                'flex flex-col overflow-hidden pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] transition-[max-height] duration-200 ease-out motion-reduce:transition-none',
-                isExpanded ? 'max-h-[72dvh]' : 'max-h-[34dvh]',
-              )}
+              peekContent={hasExpandableContent ? mobilePeekSection : undefined}
+              className={
+                hasExpandableContent
+                  ? undefined
+                  : 'flex max-h-[34dvh] flex-col overflow-hidden pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))]'
+              }
               onInteractOutside={(e) => {
                 // Keep the page behind the drawer interactive (scrolling, extending verse range, etc.)
                 e.preventDefault()
@@ -617,34 +600,7 @@ export function VerseContextMenu({
                 e.preventDefault()
               }}
             >
-              <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-                <div className="flex shrink-0 items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <BottomDrawerTitle className="truncate">
-                      {selectedVerse.reference}
-                    </BottomDrawerTitle>
-                    {footnotePill}
-                  </div>
-                  {renderHeaderUtilityButtons(false)}
-                </div>
-
-                {errorMessage && (
-                  <p role="alert" className="shrink-0 text-xs text-destructive">
-                    {errorMessage}
-                  </p>
-                )}
-
-                {isExpanded ? (
-                  expandedBody
-                ) : (
-                  <>
-                    {renderHighlightChips(false)}
-                    {compactActionButtons}
-                  </>
-                )}
-
-                {returnButton && <div className="shrink-0">{returnButton}</div>}
-              </div>
+              {hasExpandableContent ? expandedBody : mobilePeekSection}
             </BottomDrawerContent>
           )}
         </BottomDrawer>
@@ -676,15 +632,9 @@ export function VerseContextMenu({
               </p>
             )}
 
-            {isExpanded ? (
-              expandedBody
-            ) : (
-              <>
-                {renderHighlightChips(false)}
-                {compactActionButtons}
-              </>
-            )}
-
+            {renderHighlightChips(isExpanded)}
+            {compactActionButtons}
+            {isExpanded && expandedBody}
             {returnButton && <div className="shrink-0">{returnButton}</div>}
           </div>,
           document.body,

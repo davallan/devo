@@ -339,7 +339,7 @@ export function BibleHighlightsPage() {
             <div
               role="group"
               aria-label="Filter by tag"
-              className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] sm:gap-1.5 [&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
@@ -349,7 +349,7 @@ export function BibleHighlightsPage() {
                   setTagFilter('all')
                 }}
                 className={cn(
-                  'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+                  'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:px-2.5 sm:text-xs',
                   effectiveTagFilter === 'all'
                     ? 'border-primary bg-primary/15 font-medium text-foreground'
                     : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -368,7 +368,7 @@ export function BibleHighlightsPage() {
                     setTagFilter('untagged')
                   }}
                   className={cn(
-                    'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+                    'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:px-2.5 sm:text-xs',
                     effectiveTagFilter === 'untagged'
                       ? 'border-primary bg-primary/15 font-medium text-foreground'
                       : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -391,7 +391,7 @@ export function BibleHighlightsPage() {
                       setTagFilter(tag.id)
                     }}
                     className={cn(
-                      'inline-flex h-7 max-w-[11rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
+                      'inline-flex h-9 max-w-[12rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:max-w-[11rem] sm:gap-1 sm:px-2.5 sm:text-xs',
                       effectiveTagFilter === tag.id
                         ? 'border-primary bg-primary/15 font-medium text-foreground'
                         : 'border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
