@@ -101,47 +101,55 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
-      <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
-      {!isOnboardingRoute && (
-        <div className={cn(isFormRoute && 'hidden sm:block')}>
-          <AppHeader
-            onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
-            hideCommandPaletteOnMobile={!hideFloatingNav && commandPaletteActive}
-          />
-        </div>
-      )}
-
-      <main
+      <div
         className={cn(
-          'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5',
-          isBibleReaderRoute ? 'max-w-5xl' : 'max-w-2xl',
-          isOnboardingRoute && 'flex flex-col',
-          isOnboardingRoute
-            ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5'
-            : hideFloatingNav
-              ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-10'
-              : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:pb-10',
+          'flex min-h-dvh flex-1 flex-col transition-opacity duration-150 motion-reduce:transition-none',
+          commandPaletteOpen &&
+            'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100',
         )}
       >
-        <div
-          key={isOnboardingRoute ? '/onboarding' : pathname}
+        <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
+        {!isOnboardingRoute && (
+          <div className={cn(isFormRoute && 'hidden sm:block')}>
+            <AppHeader
+              onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+              hideCommandPaletteOnMobile={!hideFloatingNav && commandPaletteActive}
+            />
+          </div>
+        )}
+
+        <main
           className={cn(
-            isOnboardingRoute && 'flex flex-1 flex-col',
-            !isFormRoute && !isOnboardingRoute && 'animate-tab-enter',
+            'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5',
+            isBibleReaderRoute ? 'max-w-5xl' : 'max-w-2xl',
+            isOnboardingRoute && 'flex flex-col',
+            isOnboardingRoute
+              ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5'
+              : hideFloatingNav
+                ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-10'
+                : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:pb-10',
           )}
         >
-          {!isFormRoute && !isOnboardingRoute && !isBibleRoute && <PwaInstallPrompt />}
-          <Outlet />
-        </div>
-      </main>
+          <div
+            key={isOnboardingRoute ? '/onboarding' : pathname}
+            className={cn(
+              isOnboardingRoute && 'flex flex-1 flex-col',
+              !isFormRoute && !isOnboardingRoute && 'animate-tab-enter',
+            )}
+          >
+            {!isFormRoute && !isOnboardingRoute && !isBibleRoute && <PwaInstallPrompt />}
+            <Outlet />
+          </div>
+        </main>
 
-      {!hideFloatingNav && (
-        <PrimaryNavTabs
-          mode={isBibleRoute ? 'bible' : 'devo'}
-          variant="floating"
-          onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
-        />
-      )}
+        {!hideFloatingNav && (
+          <PrimaryNavTabs
+            mode={isBibleRoute ? 'bible' : 'devo'}
+            variant="floating"
+            onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+          />
+        )}
+      </div>
       {commandPaletteActive && hasOpenedPalette && (
         <Suspense fallback={null}>
           <LazyCommandPalette
