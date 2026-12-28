@@ -434,12 +434,6 @@ export const BsbPassageContent = memo(function BsbPassageContent({
           </Fragment>
         )
       })}
-      <p className="copyright">
-        Scripture ·{' '}
-        <a href="https://berean.bible" target="_blank" rel="noreferrer">
-          BSB
-        </a>
-      </p>
     </>
   )
 })

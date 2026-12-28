@@ -209,7 +209,7 @@ export function findVerseKeyAtPoint(
   if (!rawTarget) return null
 
   const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
-  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle, .footnote-marker'))
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.bible-subtitle, .footnote-marker'))
     return null
 
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
@@ -247,7 +247,7 @@ export function extractVerseAtPoint(
   if (!rawTarget) return null
 
   const targetEl = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement
-  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.copyright, p.bible-subtitle, .footnote-marker'))
+  if (!targetEl || targetEl.closest('a, h2, h3, h4, p.bible-subtitle, .footnote-marker'))
     return null
 
   const targetNode = getTargetNodeFromPoint(clientX, clientY, rawTarget)
