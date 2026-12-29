@@ -950,20 +950,36 @@ function InlineLinkEditBar({
         ref={urlInputRef}
         type="url"
         inputMode="url"
+        enterKeyHint={showAnchorText ? 'next' : 'done'}
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         placeholder="https://example.com"
         aria-label="Link URL"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        data-1p-ignore="true"
+        data-lpignore="true"
+        data-bwignore="true"
+        data-form-type="other"
         className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none"
       />
       {showAnchorText && (
         <input
-          type="text"
+          type="search"
+          inputMode="text"
+          enterKeyHint="done"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Link text"
           aria-label="Link text"
-          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:max-w-[180px]"
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:max-w-[180px] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         />
       )}
       <div className="flex items-center gap-0.5">

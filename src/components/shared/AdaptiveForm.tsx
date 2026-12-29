@@ -180,6 +180,7 @@ export function AdaptiveForm({
 
   const formElement = (
     <form
+      autoComplete="off"
       onFocusCapture={(e) => {
         onFocusCapture?.(e)
         if (isMobile) scheduleViewportSync()

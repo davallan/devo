@@ -69,20 +69,28 @@ function HighlightTagForm({
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+    <form autoComplete="off" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="highlight-tag-name" className="text-xs font-medium text-foreground">
+        <label htmlFor="highlight-tag-label" className="text-xs font-medium text-foreground">
           Tag name
         </label>
         <Input
-          id="highlight-tag-name"
-          type="text"
+          id="highlight-tag-label"
+          type="search"
+          inputMode="text"
+          enterKeyHint="done"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Promises, Prayer, Comfort"
           maxLength={32}
           autoFocus
           autoComplete="off"
+          autoCapitalize="words"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          className="[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           required
         />
       </div>

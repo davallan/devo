@@ -468,12 +468,19 @@ export function BibleHighlightsPage() {
                           aria-hidden="true"
                         />
                         <Input
-                          type="text"
+                          type="search"
+                          inputMode="search"
+                          enterKeyHint="search"
                           value={filterSearchQuery}
                           onChange={(e) => setFilterSearchQuery(e.target.value)}
                           placeholder="Filter tags…"
                           aria-label="Filter tags"
-                          className="h-8 pl-8 pr-7 text-xs"
+                          autoComplete="off"
+                          data-1p-ignore="true"
+                          data-lpignore="true"
+                          data-bwignore="true"
+                          data-form-type="other"
+                          className="h-8 pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
                         />
                         {filterSearchQuery && (
                           <button

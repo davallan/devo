@@ -477,14 +477,20 @@ export function VerseContextMenu({
         </div>
 
         {(highlightControl.tags.length > 0 || highlightControl.onCreateTag) && (
-          <form onSubmit={handleTagFormSubmit} className="relative flex items-center">
+          <form
+            autoComplete="off"
+            onSubmit={handleTagFormSubmit}
+            className="relative flex items-center"
+          >
             <Search
               className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
               ref={tagInputRef}
-              type="text"
+              type="search"
+              inputMode="text"
+              enterKeyHint="done"
               value={tagQuery}
               onChange={(e) => {
                 setTagQuery(e.target.value)
@@ -503,9 +509,13 @@ export function VerseContextMenu({
               placeholder={inputPlaceholder}
               maxLength={32}
               autoComplete="off"
+              data-1p-ignore="true"
+              data-lpignore="true"
+              data-bwignore="true"
+              data-form-type="other"
               disabled={creatingTag || savingQuote}
               aria-label={inputPlaceholder}
-              className="h-9 pl-8 pr-8 text-[13px] sm:h-8 sm:text-xs"
+              className="h-9 pl-8 pr-8 text-[13px] sm:h-8 sm:text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
             />
             {tagQuery && !creatingTag && (
               <button
