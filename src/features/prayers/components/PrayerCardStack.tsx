@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Plus, RotateCcw } from 'lucide-react'
+import { PlayingCardsFan, Plus, RotateCcw } from 'lucide-react'
 import { CardStack } from '@/components/shared/CardStack'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { StackCardLayout } from '@/components/shared/StackCardLayout'
@@ -130,12 +130,16 @@ export function PrayerCardStack({
               </div>
 
               {prayers.length > 0 && (
-                <div className="flex justify-center sm:hidden">
+                <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <PlayingCardsFan className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Swipe to go back</span>
+                  </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="text-muted-foreground"
+                    className="h-7 px-2 text-xs text-muted-foreground sm:hidden"
                     onClick={resetToStart}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />

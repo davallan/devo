@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useState } from 'react'
+import { PlayingCardsFan } from 'lucide-react'
 import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
 import { useHasMoreBelow } from '@/hooks/useHasMoreBelow'
 
@@ -10,7 +11,7 @@ interface StackCardLayoutProps {
   children: React.ReactNode
   index: number
   total: number
-  footerHint?: string
+  footerHint?: React.ReactNode
 }
 
 export function StackCardLayout({
@@ -20,10 +21,17 @@ export function StackCardLayout({
   children,
   index,
   total,
-  footerHint = 'Swipe card to continue',
+  footerHint,
 }: StackCardLayoutProps) {
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const hasMoreBelow = useHasMoreBelow(scrollEl)
+
+  const defaultFooterHint = (
+    <span className="inline-flex items-center gap-1.5">
+      <PlayingCardsFan className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Swipe to proceed</span>
+    </span>
+  )
 
   return (
     <>
@@ -45,7 +53,7 @@ export function StackCardLayout({
       </div>
 
       <div className="mt-4 flex items-center justify-between pt-2 text-xs text-muted-foreground">
-        <span>{footerHint}</span>
+        <span>{footerHint ?? defaultFooterHint}</span>
         <span>
           {index + 1} / {total}
         </span>
