@@ -10,6 +10,10 @@ interface HoldToDeleteButtonProps {
   durationMs?: number
   disabled?: boolean
   iconOnly?: boolean
+  label?: string
+  holdingLabel?: string
+  deletingLabel?: string
+  icon?: React.ReactNode
   ariaLabel?: string
   title?: string
   className?: string
@@ -24,6 +28,10 @@ export function HoldToDeleteButton({
   durationMs = DEFAULT_DURATION_MS,
   disabled = false,
   iconOnly = false,
+  label = 'Delete',
+  holdingLabel = 'Hold to delete',
+  deletingLabel = 'Deleting…',
+  icon,
   ariaLabel,
   title,
   className,
@@ -186,8 +194,8 @@ export function HoldToDeleteButton({
         className={cn(
           'relative overflow-hidden select-none touch-none',
           iconOnly
-            ? 'h-7 w-7 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive'
-            : 'border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive',
+            ? 'h-9 w-9 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive sm:h-8 sm:w-8'
+            : 'border-destructive/35 text-destructive hover:bg-destructive/10 hover:text-destructive',
           holding && (iconOnly ? 'text-destructive ring-1 ring-destructive/50' : 'border-destructive'),
           className,
         )}
@@ -204,9 +212,9 @@ export function HoldToDeleteButton({
           {deleting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Trash2 className="h-3.5 w-3.5" />
+            icon ?? <Trash2 className="h-3.5 w-3.5" />
           )}
-          {!iconOnly && <span>{deleting ? 'Deleting…' : 'Delete'}</span>}
+          {!iconOnly && <span>{deleting ? deletingLabel : label}</span>}
         </span>
       </Button>
 
@@ -251,7 +259,7 @@ export function HoldToDeleteButton({
                 </span>
               </div>
               <div className="whitespace-nowrap">
-                <p className="text-sm font-medium leading-tight">Hold to delete</p>
+                <p className="text-sm font-medium leading-tight">{holdingLabel}</p>
                 <p className="text-xs text-muted-foreground">
                   Keep holding for {remainingSeconds}s…
                 </p>

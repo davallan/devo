@@ -91,7 +91,6 @@ export function OfflineBibleNudgeBanner({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs"
             onClick={() => {
               hapticTap()
               void startDownload()
@@ -99,14 +98,16 @@ export function OfflineBibleNudgeBanner({
           >
             Download
           </Button>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label="Dismiss offline Bible suggestion"
             onClick={handleDismiss}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Headphones, Pause, RefreshCw } from 'lucide-react'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { PassageSkeleton } from '@/components/shared/ContentSkeleton'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -30,6 +30,7 @@ interface PassageCardProps {
   onRetry: () => void
   headerActions?: React.ReactNode
   stickyHeaderActions?: React.ReactNode
+  hideHeaderTitle?: boolean
   footer?: React.ReactNode
 }
 
@@ -51,6 +52,7 @@ export function PassageCard({
   onRetry,
   headerActions,
   stickyHeaderActions,
+  hideHeaderTitle = false,
   footer,
 }: PassageCardProps) {
   const {
@@ -138,7 +140,7 @@ export function PassageCard({
             type="button"
             variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
             size="sm"
-            className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+            className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
             onClick={() => {
               hapticTap()
               if (!isCurrentAudioOpen) {
@@ -170,10 +172,7 @@ export function PassageCard({
     <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
       <CardContent className="px-4 py-5 sm:p-7">
         {loading ? (
-          <LoadingSpinner
-            label={`Loading ${loadingLabel}…`}
-            className="py-16"
-          />
+          <PassageSkeleton label={`Loading ${loadingLabel}…`} className="py-4" />
         ) : errorCode ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm text-destructive">Could not load passage ({errorCode}).</p>
@@ -219,7 +218,9 @@ export function PassageCard({
               className="mb-4 flex items-center justify-between gap-3 border-b pb-3"
             >
               <div className="min-w-0">
-                <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+                {!hideHeaderTitle && (
+                  <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+                )}
                 <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
               </div>
               {actionButtons}

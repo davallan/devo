@@ -706,7 +706,7 @@ export function FullBiblePage() {
             type="button"
             onClick={() => openBrowse('books')}
             aria-label="Choose Bible book and chapter"
-            className="cursor-pointer font-serif text-xl font-semibold leading-tight tracking-tight transition-colors hover:text-primary"
+            className="cursor-pointer rounded-lg px-2.5 py-0.5 font-serif text-xl font-semibold leading-tight tracking-tight transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {book.name} {chapter}
           </button>
@@ -715,7 +715,7 @@ export function FullBiblePage() {
             <button
               type="button"
               onClick={() => openBrowse('chapters')}
-              className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Chapter {chapter} of {book.chapters}
             </button>
@@ -751,6 +751,7 @@ export function FullBiblePage() {
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={readingSettings}
+            hideHeaderTitle
             selectable={!isPublicMode}
             highlightedVerses={isPublicMode ? undefined : highlightedVerseSet}
             bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
@@ -781,7 +782,7 @@ export function FullBiblePage() {
                     type="button"
                     variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
                     size="sm"
-                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
                     onClick={handleToggleNotes}
                     aria-label={
                       !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
@@ -824,7 +825,7 @@ export function FullBiblePage() {
                     type="button"
                     variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
                     size="sm"
-                    className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+                    className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
                     onClick={handleToggleNotes}
                     aria-label={
                       !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'

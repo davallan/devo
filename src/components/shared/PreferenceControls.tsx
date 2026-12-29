@@ -180,7 +180,7 @@ export function ColorPaletteSelector() {
                 void updateReadingSettings({ colorTheme: id })
               }}
               className={cn(
-                'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected
                   ? 'border-primary bg-primary/10 text-foreground'
                   : 'hover:bg-accent/50 text-muted-foreground hover:text-foreground',
@@ -396,10 +396,10 @@ export function ReadingTypographyControls() {
                   void updateReadingSettings({ fontFamily: id })
                 }}
                 className={cn(
-                  'flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-2 text-center transition-colors',
+                  'flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   selected
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'text-foreground hover:bg-accent/50',
+                    ? 'border-primary bg-primary/12 font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                 )}
               >
                 <span

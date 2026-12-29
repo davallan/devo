@@ -39,24 +39,24 @@ export function SettingsPage() {
       <OfflineBibleSection />
       <AccountApiSection />
 
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 pt-1">
         <Link
           to="/privacy"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>Privacy Policy</span>
           <ChevronRight className="h-3.5 w-3.5" />
         </Link>
         <Link
           to="/terms"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>Terms of Use</span>
           <ChevronRight className="h-3.5 w-3.5" />
         </Link>
         <Link
           to="/copyright"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>Copyright &amp; Attribution</span>
           <ChevronRight className="h-3.5 w-3.5" />

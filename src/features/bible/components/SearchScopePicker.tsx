@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { BookOpen, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, SlidersHorizontal, X } from 'lucide-react'
+import { SearchInput } from '@/components/shared/SearchInput'
 import {
   Dialog,
   DialogContent,
@@ -8,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   BIBLE_BOOKS,
   type BibleBook,
@@ -19,22 +20,32 @@ import {
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
+type ScopeTestamentOption = 'ALL' | Testament
+
+const SCOPE_TESTAMENT_OPTIONS: ReadonlyArray<SegmentedControlOption<ScopeTestamentOption>> = [
+  { value: 'ALL', label: 'All Books' },
+  { value: 'OT', label: 'Old Testament' },
+  { value: 'NT', label: 'New Testament' },
+]
+
 interface SearchScopePickerProps {
   testament?: Testament
   scopedBook?: BibleBook
-  currentBook: BibleBook
+  currentBook?: BibleBook
+  dialogTitle?: string
+  dialogDescription?: string
   onSelectScope: (next: { testament?: Testament; book?: string }) => void
 }
 
 /**
- * Compact scope trigger pill + searchable book/testament picker dialog for Bible search.
- * Replaces the full-width testament bar and makes per-book scoping first-class in both
- * Keyword and Meaning search modes.
+ * Compact scope trigger pill + searchable book/testament picker dialog for Bible search and study lists.
  */
 export function SearchScopePicker({
   testament,
   scopedBook,
   currentBook,
+  dialogTitle = 'Search Scope',
+  dialogDescription = 'Limit results to a testament or a single book of the Bible.',
   onSelectScope,
 }: SearchScopePickerProps) {
   const [open, setOpen] = useState(false)
@@ -86,7 +97,7 @@ export function SearchScopePicker({
         type="button"
         onClick={() => selectAndClose({ testament: undefined, book: book.bookId })}
         className={cn(
-          'flex cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors',
+          'flex cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           isSelected
             ? 'border-primary/40 bg-primary/12 text-primary'
             : 'border-border/70 bg-background/60 text-foreground hover:bg-accent',
@@ -130,7 +141,7 @@ export function SearchScopePicker({
           }}
           aria-label={`Search scope: ${triggerLabel}. Change filter`}
           className={cn(
-            'inline-flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 px-2 transition-colors sm:gap-1.5 sm:px-2.5',
+            'inline-flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-2.5',
             isFiltered ? 'rounded-l-lg hover:bg-primary/10' : 'rounded-lg',
           )}
         >
@@ -154,7 +165,7 @@ export function SearchScopePicker({
               hapticTap()
               onSelectScope({ testament: undefined, book: undefined })
             }}
-            className="inline-flex h-full shrink-0 cursor-pointer items-center justify-center rounded-r-lg border-l border-primary/25 px-1.5 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary sm:px-2"
+            className="inline-flex h-full shrink-0 cursor-pointer items-center justify-center rounded-r-lg border-l border-primary/25 px-2 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -164,49 +175,24 @@ export function SearchScopePicker({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="flex max-h-[82vh] flex-col gap-3 p-4 sm:p-5">
           <DialogHeader>
-            <DialogTitle className="text-base">Search Scope</DialogTitle>
-            <DialogDescription className="text-xs">
-              Limit results to a testament or a single book of the Bible.
-            </DialogDescription>
+            <DialogTitle className="text-base">{dialogTitle}</DialogTitle>
+            <DialogDescription className="text-xs">{dialogDescription}</DialogDescription>
           </DialogHeader>
 
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                { label: 'All Books', active: !scopedBook && !testament, next: {} },
-                {
-                  label: 'Old Testament',
-                  active: !scopedBook && testament === 'OT',
-                  next: { testament: 'OT' as const },
-                },
-                {
-                  label: 'New Testament',
-                  active: !scopedBook && testament === 'NT',
-                  next: { testament: 'NT' as const },
-                },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.label}
-                type="button"
-                onClick={() => selectAndClose(opt.next)}
-                className={cn(
-                  'cursor-pointer rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors',
-                  opt.active
-                    ? 'border-primary/40 bg-primary/12 text-primary'
-                    : 'border-border bg-muted/40 text-foreground hover:bg-accent',
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Testament scope"
+            options={SCOPE_TESTAMENT_OPTIONS}
+            value={scopedBook ? null : (testament ?? 'ALL')}
+            onChange={(next) =>
+              selectAndClose(next === 'ALL' ? {} : { testament: next })
+            }
+          />
 
-          {scopedBook?.bookId !== currentBook.bookId && (
+          {currentBook && scopedBook?.bookId !== currentBook.bookId && (
             <button
               type="button"
               onClick={() => selectAndClose({ testament: undefined, book: currentBook.bookId })}
-              className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-border/80 bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-border/80 bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex items-center gap-2">
                 <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -216,27 +202,13 @@ export function SearchScopePicker({
             </button>
           )}
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={bookFilter}
-              onChange={(e) => setBookFilter(e.target.value)}
-              placeholder="Filter books…"
-              aria-label="Filter Bible books"
-              className="h-9 pr-8 pl-8 text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-            />
-            {bookFilter && (
-              <button
-                type="button"
-                aria-label="Clear book filter"
-                onClick={() => setBookFilter('')}
-                className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={bookFilter}
+            onValueChange={setBookFilter}
+            placeholder="Filter books…"
+            aria-label="Filter Bible books"
+            clearLabel="Clear book filter"
+          />
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
             {filteredBooks ? (

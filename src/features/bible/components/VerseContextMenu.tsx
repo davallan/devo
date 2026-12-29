@@ -296,7 +296,7 @@ export function VerseContextMenu({
             void highlightControl.onToggleHighlight()
           }}
           className={cn(
-            'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:px-2.5 sm:text-xs',
+            'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2.5 sm:text-xs',
             highlightControl.summary.highlightState === 'all'
               ? 'border-primary bg-primary/15 font-medium text-foreground'
               : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -318,7 +318,7 @@ export function VerseContextMenu({
             }}
             aria-label="Remove highlight"
             title="Remove highlight"
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-3 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2 sm:text-xs"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/60 px-3 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2 sm:text-xs"
           >
             <Eraser className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
             <span>Clear</span>
@@ -343,7 +343,7 @@ export function VerseContextMenu({
               setTagPickerOpen(true)
             }}
             className={cn(
-              'inline-flex h-9 min-w-0 max-w-[9.5rem] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:max-w-[9rem] sm:gap-1 sm:px-2.5 sm:text-xs',
+              'inline-flex h-9 min-w-0 max-w-[9.5rem] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:max-w-[9rem] sm:gap-1 sm:px-2.5 sm:text-xs',
               activeCount > 0
                 ? 'border-primary bg-primary/15 font-medium text-foreground'
                 : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -388,7 +388,7 @@ export function VerseContextMenu({
                   void bookmarkControl.onToggle()
                 }}
                 className={cn(
-                  'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors sm:h-7 sm:w-7',
+                  'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:w-7',
                   bookmarkControl.bookmarked
                     ? 'border-primary bg-primary/15 text-primary'
                     : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -407,7 +407,7 @@ export function VerseContextMenu({
                 onClick={onCopy}
                 aria-label={`Copy ${selectedVerse?.reference ?? 'selection'}`}
                 title="Copy quote"
-                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-background/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:w-7"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-background/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:w-7"
               >
                 <Copy className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </button>
@@ -515,7 +515,7 @@ export function VerseContextMenu({
               data-form-type="other"
               disabled={creatingTag || savingQuote}
               aria-label={inputPlaceholder}
-              className="h-9 pl-8 pr-8 text-[13px] sm:h-8 sm:text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              className="h-9 pl-8 pr-9 text-base sm:h-8 sm:text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
             />
             {tagQuery && !creatingTag && (
               <button
@@ -526,7 +526,7 @@ export function VerseContextMenu({
                   tagInputRef.current?.focus()
                 }}
                 aria-label="Clear tag search"
-                className="absolute right-2 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="absolute right-1 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -580,7 +580,7 @@ export function VerseContextMenu({
                   void highlightControl.onToggleTag(tag.id)
                 }}
                 className={cn(
-                  'inline-flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors sm:h-7 sm:gap-1 sm:px-2.5 sm:text-xs',
+                  'inline-flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:gap-1 sm:px-2.5 sm:text-xs',
                   isActive
                     ? 'border-primary bg-primary/15 font-medium text-foreground'
                     : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -875,7 +875,7 @@ export function VerseContextMenu({
           setExpanded(true)
           setRevealSelectedFootnotes(true)
         }}
-        className="inline-flex h-5 shrink-0 cursor-pointer items-center rounded-full bg-primary/12 px-2 text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
+        className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full bg-primary/12 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {verseFootnotes.length === 1 ? '1 note' : `${verseFootnotes.length} notes`}
       </button>

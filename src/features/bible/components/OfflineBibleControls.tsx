@@ -1,5 +1,7 @@
-import { CheckCircle2, Download, HardDrive, Loader2, RefreshCw, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Download, HardDrive, Loader2, RefreshCw, X } from 'lucide-react'
+import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/contexts/toast-context'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 import { formatReadableDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -22,10 +24,10 @@ interface OfflineBibleControlsProps {
  * the local IndexedDB database.
  */
 export function OfflineBibleControls({
-  compact = false,
   showHeader = true,
   className,
 }: OfflineBibleControlsProps) {
+  const { showToast } = useToast()
   const {
     meta,
     cachedChapterCount,
@@ -41,6 +43,11 @@ export function OfflineBibleControls({
     cancelDownload,
     removeDatabase,
   } = useOfflineBible()
+
+  const handleRemoveDatabase = async () => {
+    await removeDatabase()
+    showToast({ message: 'Offline Bible database removed' })
+  }
 
   const errorMessage = sync.error ?? (meta?.status === 'error' ? meta.error : null)
 
@@ -174,24 +181,20 @@ export function OfflineBibleControls({
                 <RefreshCw className="h-3.5 w-3.5" />
                 Rebuild Database
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  hapticTap()
-                  void removeDatabase()
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Database
-              </Button>
+              <HoldToDeleteButton
+                durationMs={1500}
+                label="Remove Database"
+                holdingLabel="Hold to remove"
+                deletingLabel="Removing…"
+                ariaLabel="Hold to remove offline Bible database"
+                onConfirm={handleRemoveDatabase}
+              />
             </>
           ) : (
             <>
               <Button
                 type="button"
-                variant={compact ? 'default' : 'outline'}
+                variant="default"
                 size="sm"
                 onClick={() => {
                   hapticTap()
@@ -202,18 +205,14 @@ export function OfflineBibleControls({
                 Download Offline Bible
               </Button>
               {hasStoredData && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    hapticTap()
-                    void removeDatabase()
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove Database
-                </Button>
+                <HoldToDeleteButton
+                  durationMs={1500}
+                  label="Remove Database"
+                  holdingLabel="Hold to remove"
+                  deletingLabel="Removing…"
+                  ariaLabel="Hold to remove offline Bible database"
+                  onConfirm={handleRemoveDatabase}
+                />
               )}
             </>
           )}

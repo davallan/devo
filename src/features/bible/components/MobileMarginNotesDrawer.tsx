@@ -69,6 +69,17 @@ export function MobileMarginNotesDrawer({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!open || isDismissing || e.touches.length !== 1) return
+    if (window.getSelection()?.toString().trim()) {
+      dragRef.current = null
+      return
+    }
+    if (
+      e.target instanceof Element &&
+      e.target.closest('[data-toolbar-scroll="true"]')
+    ) {
+      dragRef.current = null
+      return
+    }
     const t = e.touches[0]
     dragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: false }
   }

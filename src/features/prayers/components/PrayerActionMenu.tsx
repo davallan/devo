@@ -27,6 +27,7 @@ export function PrayerActionMenu({
 }: PrayerActionMenuProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -40,6 +41,7 @@ export function PrayerActionMenu({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpen(false)
+        triggerRef.current?.focus()
       }
     }
 
@@ -61,6 +63,7 @@ export function PrayerActionMenu({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => {
           hapticTap()
@@ -69,7 +72,7 @@ export function PrayerActionMenu({
         aria-label="Prayer options"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8"
       >
         <ChevronDown
           className={cn('h-4 w-4 transition-transform duration-150', open && 'rotate-180')}

@@ -66,7 +66,7 @@ export function PassageAudioPlayer({
           type="button"
           variant="default"
           size="icon"
-          className="h-8 w-8 shrink-0 rounded-full"
+          className="h-9 w-9 shrink-0 rounded-full sm:h-8 sm:w-8"
           onClick={() => {
             hapticTap()
             onTogglePlayPause()
@@ -86,7 +86,7 @@ export function PassageAudioPlayer({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0 text-muted-foreground"
+          className="h-8 w-8 shrink-0 text-muted-foreground sm:h-7 sm:w-7"
           onClick={() => {
             hapticTap()
             onSkipBy(-15)
@@ -110,7 +110,7 @@ export function PassageAudioPlayer({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0 text-muted-foreground"
+          className="h-8 w-8 shrink-0 text-muted-foreground sm:h-7 sm:w-7"
           onClick={() => {
             hapticTap()
             onEnterAmbient()
@@ -125,7 +125,7 @@ export function PassageAudioPlayer({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0 text-muted-foreground"
+          className="h-8 w-8 shrink-0 text-muted-foreground sm:h-7 sm:w-7"
           onClick={() => {
             hapticTap()
             onClose()
@@ -142,7 +142,7 @@ export function PassageAudioPlayer({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6 shrink-0"
+            className="h-8 w-8 shrink-0 sm:h-7 sm:w-7"
             disabled={!canPrev}
             onClick={() => {
               hapticTap()
@@ -162,7 +162,7 @@ export function PassageAudioPlayer({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6 shrink-0"
+            className="h-8 w-8 shrink-0 sm:h-7 sm:w-7"
             disabled={!canNext}
             onClick={() => {
               hapticTap()
@@ -187,7 +187,7 @@ export function PassageAudioPlayer({
               hapticTap()
               onRetry()
             }}
-            className="inline-flex cursor-pointer items-center gap-1 font-medium underline underline-offset-2"
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RefreshCw className="h-3 w-3" />
             Retry

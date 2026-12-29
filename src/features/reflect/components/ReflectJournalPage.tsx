@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ChevronRight, Library, NotebookPen } from 'lucide-react'
+import { ChevronRight, Library, NotebookPen, Pencil } from 'lucide-react'
+import { CardTextSkeleton } from '@/components/shared/ContentSkeleton'
 import { DateNavigator } from '@/components/shared/DateNavigator'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendarDialog'
 import { Button } from '@/components/ui/button'
@@ -79,11 +79,7 @@ export function ReflectJournalPage() {
         subtitle={formatDisplayDate(parseDateKey(dateKey))}
         onShiftDay={(delta) => {
           if (delta < 0) {
-            if (dateKey > yesterdayKey) {
-              selectDate(shiftDateKey(dateKey, -1))
-            } else {
-              setCalendarOpen(true)
-            }
+            selectDate(shiftDateKey(dateKey, -1))
           } else {
             const next = shiftDateKey(dateKey, 1)
             selectDate(next > tomorrowKey ? tomorrowKey : next)
@@ -91,49 +87,58 @@ export function ReflectJournalPage() {
         }}
       />
 
-      <Card>
-        <CardContent className="p-4 sm:p-5">
-          {loading ? (
-            <LoadingSpinner />
-          ) : syncError ? (
-            <p role="alert" className="py-6 text-center text-sm text-destructive">
-              {syncError}
-            </p>
-          ) : hasEntry ? (
-            <Link
-              to="/reflect/edit"
-              search={editSearch}
-              aria-label="Edit reflection"
-              onClick={() => hapticTap()}
-              className="block -m-2 space-y-3 rounded-lg p-2 transition-colors hover:bg-accent/30"
-            >
-              <div className="min-w-0 space-y-1 border-b pb-3">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
-                  {hasCustomTitle ? shortDate : 'Reflection'}
-                </p>
-                <h2 className="font-serif text-xl font-medium leading-snug text-foreground">
-                  {entryTitle}
-                </h2>
-              </div>
-              {entryBody && <MarkdownContent disableLinks>{entryBody}</MarkdownContent>}
-            </Link>
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-              <p className="text-sm text-muted-foreground">
-                {dateKey === todayKey
-                  ? 'What stood out in today’s reading?'
-                  : 'No reflection written for this day.'}
+      {loading ? (
+        <CardTextSkeleton label="Loading reflection…" />
+      ) : (
+        <Card>
+          <CardContent className="p-4 sm:p-5">
+            {syncError ? (
+              <p role="alert" className="py-6 text-center text-sm text-destructive">
+                {syncError}
               </p>
-              <Button asChild onClick={() => hapticTap()}>
-                <Link to="/reflect/edit" search={editSearch}>
-                  <NotebookPen className="h-4 w-4" />
-                  Write Reflection
-                </Link>
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            ) : hasEntry ? (
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3 border-b pb-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
+                      {hasCustomTitle ? shortDate : 'Reflection'}
+                    </p>
+                    <h2 className="font-serif text-xl font-medium leading-snug text-foreground">
+                      {entryTitle}
+                    </h2>
+                  </div>
+                  <Button asChild variant="outline" size="sm" className="shrink-0">
+                    <Link
+                      to="/reflect/edit"
+                      search={editSearch}
+                      onClick={() => hapticTap()}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Edit</span>
+                    </Link>
+                  </Button>
+                </div>
+                {entryBody && <MarkdownContent>{entryBody}</MarkdownContent>}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+                <NotebookPen className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+                <p className="text-sm text-muted-foreground">
+                  {dateKey === todayKey
+                    ? 'What stood out in today’s reading?'
+                    : 'No reflection written for this day.'}
+                </p>
+                <Button asChild onClick={() => hapticTap()}>
+                  <Link to="/reflect/edit" search={editSearch}>
+                    <NotebookPen className="h-4 w-4" />
+                    Write Reflection
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {!loading && recentEntries.length > 0 && (
         <Link
@@ -164,6 +169,7 @@ export function ReflectJournalPage() {
         onOpenChange={setCalendarOpen}
         selectedDateKey={dateKey}
         todayKey={todayKey}
+        maxDateKey={tomorrowKey}
         filledDateKeys={filledDateKeys}
         onSelectDate={selectDate}
       />

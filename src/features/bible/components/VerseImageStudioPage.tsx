@@ -446,6 +446,8 @@ export function VerseImageStudioPage() {
       const blob = await exportVerseImagePngBlob(config, shaderEl)
       const filename = buildVerseImageFilename(config.reference, config.colorTheme)
       downloadVerseImageBlob(blob, filename)
+      setSavedConfigs(saveVerseImageConfig(config))
+      setJustSaved(true)
       hapticSuccess()
       showToast({ message: 'Verse image downloaded' })
     } catch {
@@ -472,6 +474,8 @@ export function VerseImageStudioPage() {
         title: config.reference || 'Scripture Verse',
         files: [file],
       })
+      setSavedConfigs(saveVerseImageConfig(config))
+      setJustSaved(true)
       hapticSuccess()
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
@@ -618,7 +622,7 @@ export function VerseImageStudioPage() {
           <div
             role="radiogroup"
             aria-label="Color theme"
-            className="grid grid-cols-3 gap-2 min-[420px]:grid-cols-5"
+            className="grid grid-cols-5 gap-1.5 sm:gap-2"
           >
             {VERSE_IMAGE_THEME_OPTIONS.map((opt) => {
               const p = resolveVerseImagePalette(opt.value, config.mode)
@@ -634,7 +638,7 @@ export function VerseImageStudioPage() {
                     updateConfig({ colorTheme: opt.value })
                   }}
                   className={cn(
-                    'flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs transition-colors',
+                    'flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl border px-1 py-2 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2 sm:py-2.5 sm:text-xs',
                     selected
                       ? 'border-primary bg-primary/10 font-medium text-foreground'
                       : 'border-border/80 bg-background/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground',
@@ -652,7 +656,7 @@ export function VerseImageStudioPage() {
                       style={{ backgroundColor: p.primary }}
                     />
                   </span>
-                  <span className="truncate">{opt.label}</span>
+                  <span className="max-w-full truncate">{opt.label}</span>
                 </button>
               )
             })}
@@ -674,7 +678,7 @@ export function VerseImageStudioPage() {
                       frameSeed: Math.round(config.frameSeed + 3500 + Math.random() * 9500),
                     })
                   }}
-                  className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-7"
                 >
                   <Shuffle className="h-3.5 w-3.5" />
                   <span>Shuffle</span>
@@ -694,7 +698,7 @@ export function VerseImageStudioPage() {
                       updateConfig({ backgroundEffect: opt.value })
                     }}
                     className={cn(
-                      'cursor-pointer rounded-full border px-3 py-1.5 text-xs transition-colors',
+                      'inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8',
                       selected
                         ? 'border-primary bg-primary/12 font-medium text-foreground'
                         : 'border-border/80 bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -745,7 +749,7 @@ export function VerseImageStudioPage() {
                     }}
                     style={{ fontFamily: VERSE_IMAGE_FONT_SPECS[font].stack }}
                     className={cn(
-                      'cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs transition-colors',
+                      'inline-flex min-h-9 cursor-pointer items-center rounded-lg border px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8',
                       selected
                         ? 'border-primary bg-primary/12 font-medium text-foreground'
                         : 'border-border/80 bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground',

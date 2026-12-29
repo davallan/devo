@@ -37,6 +37,7 @@ function readVisualViewport(): ViewportRect {
 interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElement>, 'title' | 'children'> {
   title: string
   subtitle?: string
+  headerActions?: React.ReactNode
   onBack: () => void
   backLabel?: string
   containerClassName?: string
@@ -51,6 +52,7 @@ interface AdaptiveFormProps extends Omit<React.FormHTMLAttributes<HTMLFormElemen
 export function AdaptiveForm({
   title,
   subtitle,
+  headerActions,
   onBack,
   backLabel = 'Back',
   containerClassName,
@@ -218,6 +220,7 @@ export function AdaptiveForm({
           <PageHeader
             title={title}
             subtitle={subtitle}
+            actions={headerActions}
             onBack={onBack}
             backLabel={backLabel}
           />
@@ -233,6 +236,7 @@ export function AdaptiveForm({
       <PageHeader
         title={title}
         subtitle={subtitle}
+        actions={headerActions}
         onBack={onBack}
         backLabel={backLabel}
       />

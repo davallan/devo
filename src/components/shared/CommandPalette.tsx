@@ -129,7 +129,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 text-muted-foreground"
+                className="h-8 w-8 text-muted-foreground sm:h-7 sm:w-7"
                 disabled={!canPrev}
                 onClick={() => {
                   hapticTap()
@@ -143,7 +143,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 text-muted-foreground"
+                className="h-8 w-8 text-muted-foreground sm:h-7 sm:w-7"
                 disabled={!canNext}
                 onClick={() => {
                   hapticTap()
@@ -159,7 +159,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6 text-muted-foreground"
+            className="h-8 w-8 text-muted-foreground sm:h-7 sm:w-7"
             onClick={onEnterAmbient}
             aria-label="Enter ambient listening mode"
             title="Ambient mode"
@@ -170,7 +170,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6 text-muted-foreground"
+            className="h-8 w-8 text-muted-foreground sm:h-7 sm:w-7"
             onClick={() => {
               hapticTap()
               close()
@@ -188,7 +188,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
           type="button"
           variant="default"
           size="icon"
-          className="h-8 w-8 shrink-0 rounded-full"
+          className="h-9 w-9 shrink-0 rounded-full sm:h-8 sm:w-8"
           onClick={() => {
             hapticTap()
             togglePlayPause()
@@ -208,7 +208,7 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
           type="button"
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0 text-muted-foreground"
+          className="h-8 w-8 shrink-0 text-muted-foreground sm:h-7 sm:w-7"
           onClick={() => {
             hapticTap()
             skipBy(-15)

@@ -90,7 +90,7 @@ export function PrimaryNavTabs({
           to={option.value}
           aria-current={isActive ? 'page' : undefined}
           onClick={() => hapticTap()}
-          className={itemClassName}
+          className={cn(itemClassName, isFloating && 'px-2 min-[380px]:px-3')}
         >
           {content}
         </Link>
@@ -112,7 +112,7 @@ export function PrimaryNavTabs({
             to="/pray"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => hapticTap()}
-            className={itemClassName}
+            className={cn(itemClassName, isFloating && 'px-2 min-[380px]:px-3')}
           >
             {content}
           </Link>
@@ -123,7 +123,7 @@ export function PrimaryNavTabs({
             search={dateSearch}
             aria-current={isActive ? 'page' : undefined}
             onClick={() => hapticTap()}
-            className={itemClassName}
+            className={cn(itemClassName, isFloating && 'px-2 min-[380px]:px-3')}
           >
             {content}
           </Link>

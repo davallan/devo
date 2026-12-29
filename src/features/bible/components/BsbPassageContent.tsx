@@ -270,19 +270,27 @@ function renderRuns(
     if (run.kind === 'footnote') {
       const marker = footnoteMarkers.get(run.noteId)
       if (!marker) return null
+      if (!onFootnoteClick) {
+        return (
+          <sup key={runIdx} className="footnote-marker" data-footnote-id={run.noteId}>
+            {marker}
+          </sup>
+        )
+      }
       return (
-        <sup
+        <button
           key={runIdx}
+          type="button"
           className="footnote-marker"
           data-footnote-id={run.noteId}
+          aria-label={`View footnote ${marker}`}
           onClick={(e) => {
-            if (!onFootnoteClick) return
             e.stopPropagation()
             onFootnoteClick(run.noteId)
           }}
         >
           {marker}
-        </sup>
+        </button>
       )
     }
     return run.wordsOfJesus ? (

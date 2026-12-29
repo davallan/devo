@@ -1,6 +1,8 @@
-import { CheckCircle2, Download, Loader2, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/contexts/toast-context'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { formatReadableDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -28,6 +30,7 @@ export function SemanticBibleControls({
   showHeader = true,
   className,
 }: SemanticBibleControlsProps) {
+  const { showToast } = useToast()
   const {
     summary,
     isLoadingSummary,
@@ -49,6 +52,11 @@ export function SemanticBibleControls({
     cancelDownload,
     removeIndex,
   } = useSemanticBible()
+
+  const handleRemoveIndex = async () => {
+    await removeIndex()
+    showToast({ message: 'Semantic search data removed' })
+  }
 
   const showProgressBar = isDownloading || isClearing || rerankerLoading
 
@@ -202,23 +210,19 @@ export function SemanticBibleControls({
                 <RefreshCw className="h-3.5 w-3.5" />
                 {needsUpdate ? 'Update Index' : 'Rebuild Index'}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  hapticTap()
-                  void removeIndex()
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Semantic Data
-              </Button>
+              <HoldToDeleteButton
+                durationMs={1500}
+                label="Remove Semantic Data"
+                holdingLabel="Hold to remove"
+                deletingLabel="Removing…"
+                ariaLabel="Hold to remove semantic search data"
+                onConfirm={handleRemoveIndex}
+              />
             </>
           ) : (
             <Button
               type="button"
-              variant={compact ? 'default' : 'outline'}
+              variant="default"
               size="sm"
               onClick={() => {
                 hapticTap()
@@ -253,7 +257,7 @@ export function SemanticBibleControls({
             </div>
             <Button
               type="button"
-              variant={rerankerEnabled ? 'outline' : 'default'}
+              variant="outline"
               size="sm"
               disabled={rerankerLoading}
               className="shrink-0"

@@ -87,7 +87,7 @@ export function Toaster({ hasFloatingNav = true }: ToasterProps) {
   if (!toast || typeof document === 'undefined') return null
 
   const bottomOffsetClass = hasFloatingNav
-    ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
+    ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))]'
     : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
 
   return createPortal(
@@ -98,7 +98,7 @@ export function Toaster({ hasFloatingNav = true }: ToasterProps) {
         'fixed left-1/2 z-[60] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover/95 px-3.5 py-2 text-xs font-medium text-popover-foreground shadow-lg backdrop-blur-md sm:top-auto sm:bottom-6',
         toast.variant === 'destructive' ? 'border-destructive/40' : 'border-border/80',
         hasBottomDrawer
-          ? 'top-[calc(env(safe-area-inset-top,0px)+3.75rem)]'
+          ? 'top-[calc(env(safe-area-inset-top,0px)+0.75rem)]'
           : bottomOffsetClass,
       )}
     >
@@ -117,7 +117,7 @@ export function Toaster({ hasFloatingNav = true }: ToasterProps) {
             dismissToast(toast.id)
             void action?.onClick()
           }}
-          className="ml-1 shrink-0 cursor-pointer rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/25"
+          className="ml-1 -my-1 inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {toast.action.label}
         </button>

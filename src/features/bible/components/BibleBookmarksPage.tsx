@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowRight, ArrowUpDown, Bookmark, Search, X } from 'lucide-react'
-import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { ArrowRight, ArrowUpDown, Bookmark, Trash2 } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+import { usePreferences } from '@/contexts/preferences-context'
 import { useToast } from '@/contexts/toast-context'
 import { OfflineBibleNudgeBanner } from '@/features/bible/components/OfflineBibleNudgeBanner'
+import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
 import {
   getBibleBook,
   parseBibleReferenceQuery,
@@ -27,30 +27,28 @@ import {
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 
-type TestamentFilter = 'ALL' | Testament
 type SortOrder = 'recent' | 'canonical'
 
 const PAGE_SIZE = 30
-
-const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<{ value: TestamentFilter; label: string }> = [
-  { value: 'ALL', label: 'All' },
-  { value: 'OT', label: 'Old Testament' },
-  { value: 'NT', label: 'New Testament' },
-]
 
 export function BibleBookmarksPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
   const queryClient = useQueryClient()
+  const { biblePosition } = usePreferences()
   const { showToast } = useToast()
   const { bookmarks, loading, error, addBookmark, removeBookmark } = useBookmarks()
   const [searchQuery, setSearchQuery] = useState('')
-  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL')
+  const [scope, setScope] = useState<{ testament?: Testament; book?: string }>({})
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
-  const filterKey = `${searchQuery.trim()}|${testamentFilter}|${sortOrder}`
+  const currentBook = getBibleBook(biblePosition.bookId)
+  const scopedBook = getBibleBook(scope.book)
+  const hasActiveFilters = Boolean(searchQuery.trim() || scope.testament || scopedBook)
+
+  const filterKey = `${searchQuery.trim()}|${scope.testament ?? ''}|${scopedBook?.bookId ?? ''}|${sortOrder}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey)
@@ -63,7 +61,10 @@ export function BibleBookmarksPage() {
     const parsedRef = trimmed ? parseBibleReferenceQuery(trimmed) : null
 
     const filtered = bookmarks.filter((bookmark) => {
-      if (testamentFilter !== 'ALL' && bookmark.book.testament !== testamentFilter) {
+      if (scopedBook && bookmark.bookId !== scopedBook.bookId) {
+        return false
+      }
+      if (!scopedBook && scope.testament && bookmark.book.testament !== scope.testament) {
         return false
       }
       if (!lower) return true
@@ -102,7 +103,7 @@ export function BibleBookmarksPage() {
       return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
     }
     return [...filtered].sort((a, b) => b.createdAt - a.createdAt)
-  }, [bookmarks, searchQuery, testamentFilter, sortOrder, queryClient])
+  }, [bookmarks, searchQuery, scopedBook, scope.testament, sortOrder, queryClient])
 
   const visibleBookmarks = useMemo(
     () => filteredBookmarks.slice(0, limit),
@@ -239,14 +240,20 @@ export function BibleBookmarksPage() {
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </Link>
 
-        <HoldToDeleteButton
-          iconOnly
-          durationMs={1500}
-          ariaLabel={`Hold to remove bookmark for ${bookmark.reference}`}
-          title="Hold to remove bookmark"
-          onConfirm={() => handleDeleteBookmark(bookmark)}
-          className="mr-2 shrink-0"
-        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Remove bookmark for ${bookmark.reference}`}
+          title="Remove bookmark"
+          onClick={() => {
+            hapticTap()
+            void handleDeleteBookmark(bookmark)
+          }}
+          className="mr-2 h-9 w-9 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:h-8 sm:w-8"
+        >
+          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+        </Button>
       </div>
     )
   }
@@ -287,7 +294,7 @@ export function BibleBookmarksPage() {
       />
 
       {loading ? (
-        <LoadingSpinner label="Loading bookmarks…" className="py-12" />
+        <ListRowsSkeleton rows={5} showBody={false} label="Loading bookmarks…" />
       ) : error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -314,54 +321,55 @@ export function BibleBookmarksPage() {
             benefitLabel="instant bookmark previews"
           />
 
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search bookmarks or passages…"
-                aria-label="Search bookmarked Bible passages"
-                className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+          <div className="space-y-2.5">
+            <SearchInput
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              placeholder="Search bookmarks or passages…"
+              aria-label="Search bookmarked Bible passages"
+            />
+
+            <div className="flex items-center justify-between gap-2">
+              <SearchScopePicker
+                testament={scope.testament}
+                scopedBook={scopedBook}
+                currentBook={currentBook}
+                dialogTitle="Filter Bookmarks"
+                dialogDescription="Limit bookmarks to a testament or a single book of the Bible."
+                onSelectScope={setScope}
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    hapticTap()
-                    setSearchQuery('')
-                  }}
-                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+
+              {hasActiveFilters && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {filteredBookmarks.length.toLocaleString()}{' '}
+                  {filteredBookmarks.length === 1 ? 'bookmark' : 'bookmarks'}
+                </span>
               )}
             </div>
-
-            <SegmentedControl
-              ariaLabel="Testament filter"
-              options={TESTAMENT_FILTER_OPTIONS}
-              value={testamentFilter}
-              onChange={setTestamentFilter}
-            />
           </div>
 
           {filteredBookmarks.length === 0 ? (
             <Card>
-              <CardContent className="py-10 text-center">
+              <CardContent className="flex flex-col items-center gap-2.5 py-10 text-center">
                 <p className="text-sm text-muted-foreground">No matching bookmarks found.</p>
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      setSearchQuery('')
+                      setScope({})
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-4">
-              {(searchQuery.trim() || testamentFilter !== 'ALL') && (
-                <div className="px-0.5 text-xs text-muted-foreground tabular-nums">
-                  {filteredBookmarks.length.toLocaleString()}{' '}
-                  {filteredBookmarks.length === 1 ? 'bookmark' : 'bookmarks'}
-                </div>
-              )}
 
               {groupedByBook ? (
                 <div className="space-y-4">

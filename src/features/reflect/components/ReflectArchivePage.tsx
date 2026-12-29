@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowUpDown, NotebookPen, Search, X } from 'lucide-react'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { ArrowUpDown, NotebookPen } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import {
   formatDefaultReflectionTitle,
   useReflections,
@@ -135,7 +135,7 @@ export function ReflectArchivePage() {
       />
 
       {loading ? (
-        <LoadingSpinner label="Loading reflections…" className="py-12" />
+        <ListRowsSkeleton rows={4} label="Loading reflections…" />
       ) : syncError ? (
         <p role="alert" className="text-sm text-destructive">
           {syncError}
@@ -159,35 +159,30 @@ export function ReflectArchivePage() {
         </Card>
       ) : (
         <>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search reflections by title, text, or date…"
-              aria-label="Search past reflections"
-              className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  hapticTap()
-                  setSearchQuery('')
-                }}
-                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            placeholder="Search reflections by title, text, or date…"
+            aria-label="Search past reflections"
+          />
 
           {filteredEntries.length === 0 ? (
             <Card>
-              <CardContent className="py-10 text-center">
+              <CardContent className="flex flex-col items-center gap-2.5 py-10 text-center">
                 <p className="text-sm text-muted-foreground">No matching reflections found.</p>
+                {searchQuery.trim() && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      setSearchQuery('')
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (

@@ -346,7 +346,20 @@ export function CardStack<T>({
   const visibleLayers = Math.min(3, totalCards - currentIndex)
 
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      onKeyDown={(e) => {
+        const target = e.target as HTMLElement | null
+        if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+        if (e.key === 'ArrowRight' && canSwipeLeft) {
+          e.preventDefault()
+          advanceCard()
+        } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
+          e.preventDefault()
+          goPrevious()
+        }
+      }}
+    >
       <div ref={stackContainerRef} className="relative mx-auto w-full pb-6 select-none">
         {Array.from({ length: visibleLayers })
           .map((_, offset) => offset)
@@ -398,7 +411,7 @@ export function CardStack<T>({
                   isTop && canInteract && 'cursor-grab active:cursor-grabbing',
                 )}
               >
-                <CardContent className="flex h-[calc(100dvh-21rem)] min-h-[260px] max-h-[540px] flex-col justify-between p-5 sm:h-[420px] sm:min-h-0 sm:max-h-[440px] sm:p-6">
+                <CardContent className="flex h-[min(calc(100dvh-21rem),520px)] min-h-[220px] flex-col justify-between p-5 sm:h-[420px] sm:min-h-0 sm:max-h-[440px] sm:p-6">
                   {renderCard(item, cardIndex, { resetToStart })}
                 </CardContent>
               </Card>
@@ -420,7 +433,7 @@ export function CardStack<T>({
               !isDragging && 'transition-[transform,opacity] duration-200 ease-out',
             )}
           >
-            <CardContent className="flex h-[calc(100dvh-21rem)] min-h-[260px] max-h-[540px] flex-col justify-between p-5 sm:h-[420px] sm:min-h-0 sm:max-h-[440px] sm:p-6">
+            <CardContent className="flex h-[min(calc(100dvh-21rem),520px)] min-h-[220px] flex-col justify-between p-5 sm:h-[420px] sm:min-h-0 sm:max-h-[440px] sm:p-6">
               {renderCard(prevItem, currentIndex - 1, { resetToStart })}
             </CardContent>
           </Card>
@@ -428,7 +441,7 @@ export function CardStack<T>({
       </div>
 
       {/* Stack Navigation Controls */}
-      <div className="hidden sm:flex items-center justify-between gap-2 px-1">
+      <div className="flex items-center justify-between gap-2 px-1">
         <Button
           type="button"
           variant="outline"

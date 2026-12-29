@@ -23,7 +23,7 @@ export function PrivacyPolicyPage() {
   }
 
   return (
-    <div className="space-y-5 pb-6 pt-4 sm:pt-6">
+    <div className="space-y-5 pb-6">
       <PageHeader
         title="Privacy Policy"
         subtitle={`Effective ${EFFECTIVE_DATE}`}

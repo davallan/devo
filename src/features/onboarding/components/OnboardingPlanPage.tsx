@@ -11,7 +11,7 @@ export function OnboardingPlanPage() {
   return (
     <div className="space-y-6 py-2">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; Daily Rhythm</h1>
+        <h1 className="font-serif text-2xl font-semibold tracking-tight">Plan &amp; Daily Rhythm</h1>
         <p className="text-sm text-muted-foreground">
           Everyone reads from the same daily schedule. Pick any combination of readings and set your daily goal.
         </p>
@@ -45,7 +45,7 @@ export function OnboardingPlanPage() {
           type="button"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/reading', replace: true })
+            void navigate({ to: '/onboarding/reading' })
           }}
         >
           Continue

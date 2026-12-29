@@ -17,6 +17,7 @@ interface ReflectionCalendarDialogProps {
   onOpenChange: (open: boolean) => void
   selectedDateKey: string
   todayKey: string
+  maxDateKey?: string
   filledDateKeys: ReadonlySet<string>
   showReflectionIndicators?: boolean
   onSelectDate: (dateKey: string) => void
@@ -27,6 +28,7 @@ const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
 function CalendarMonthView({
   selectedDateKey,
   todayKey,
+  maxDateKey,
   filledDateKeys,
   showReflectionIndicators = true,
   onSelectDate,
@@ -34,10 +36,14 @@ function CalendarMonthView({
 }: Omit<ReflectionCalendarDialogProps, 'open' | 'onOpenChange'> & {
   onClose: () => void
 }) {
+  const effectiveMaxKey = maxDateKey ?? todayKey
   const initialDate = parseDateKey(selectedDateKey)
   const todayDate = parseDateKey(todayKey)
+  const maxDate = parseDateKey(effectiveMaxKey)
   const todayYear = todayDate.getFullYear()
   const todayMonth = todayDate.getMonth()
+  const maxYear = maxDate.getFullYear()
+  const maxMonth = maxDate.getMonth()
 
   const [viewMonth, setViewMonth] = useState({
     year: initialDate.getFullYear(),
@@ -45,7 +51,7 @@ function CalendarMonthView({
   })
 
   const isCurrentOrFutureMonth =
-    viewMonth.year > todayYear || (viewMonth.year === todayYear && viewMonth.month >= todayMonth)
+    viewMonth.year > maxYear || (viewMonth.year === maxYear && viewMonth.month >= maxMonth)
 
   const monthTitle = new Date(viewMonth.year, viewMonth.month, 1).toLocaleDateString(undefined, {
     month: 'long',
@@ -117,7 +123,7 @@ function CalendarMonthView({
           const dayNum = idx + 1
           const cellDate = new Date(viewMonth.year, viewMonth.month, dayNum)
           const cellKey = formatDateKey(cellDate)
-          const isFuture = cellKey > todayKey
+          const isFuture = cellKey > effectiveMaxKey
           const isSelected = cellKey === selectedDateKey
           const isToday = cellKey === todayKey
           const isFilled = filledDateKeys.has(cellKey)
@@ -137,7 +143,7 @@ function CalendarMonthView({
               aria-current={isToday ? 'date' : undefined}
               aria-pressed={isSelected}
               className={cn(
-                'relative flex h-10 flex-col items-center justify-center rounded-lg text-sm transition-colors',
+                'relative flex h-10 flex-col items-center justify-center rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isFuture
                   ? 'pointer-events-none opacity-30'
                   : isSelected
@@ -181,7 +187,7 @@ function CalendarMonthView({
             <button
               type="button"
               onClick={() => handlePickDate(todayKey)}
-              className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+              className="cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Jump to Today
             </button>
@@ -197,6 +203,7 @@ export function ReflectionCalendarDialog({
   onOpenChange,
   selectedDateKey,
   todayKey,
+  maxDateKey,
   filledDateKeys,
   showReflectionIndicators = true,
   onSelectDate,
@@ -208,8 +215,8 @@ export function ReflectionCalendarDialog({
           <DialogTitle>Jump to Date</DialogTitle>
           <DialogDescription>
             {showReflectionIndicators
-              ? 'Dates with reflections are highlighted. Select any past day to view its reading and reflection.'
-              : 'Select any past day to view its daily reading.'}
+              ? 'Dates with reflections are highlighted. Select any day to view its reading and reflection.'
+              : 'Select any day to view its daily reading.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -217,6 +224,7 @@ export function ReflectionCalendarDialog({
           key={open ? selectedDateKey : 'closed'}
           selectedDateKey={selectedDateKey}
           todayKey={todayKey}
+          maxDateKey={maxDateKey}
           filledDateKeys={filledDateKeys}
           showReflectionIndicators={showReflectionIndicators}
           onSelectDate={onSelectDate}

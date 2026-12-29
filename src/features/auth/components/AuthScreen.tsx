@@ -236,7 +236,7 @@ export function AuthScreen() {
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute top-1/2 right-1.5 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -265,7 +265,7 @@ export function AuthScreen() {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  className="cursor-pointer text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  className="-mr-1.5 cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     setMode('reset')
                     setPassword('')
@@ -280,13 +280,13 @@ export function AuthScreen() {
             )}
 
             {mode === 'signup' && (
-              <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
+              <div className="flex items-start gap-2.5 py-1 text-xs leading-relaxed text-muted-foreground">
                 <Checkbox
                   id="accept-policies"
                   aria-labelledby="accept-policies-label"
                   checked={acceptedPolicies}
                   onCheckedChange={(checked) => setAcceptedPolicies(checked === true)}
-                  className="mt-0.5 h-4 w-4"
+                  className="mt-0.5 h-5 w-5"
                 />
                 <span id="accept-policies-label">
                   <label htmlFor="accept-policies" className="cursor-pointer">
@@ -337,7 +337,7 @@ export function AuthScreen() {
               Remembered your password?{' '}
               <button
                 type="button"
-                className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                className="cursor-pointer rounded-md px-1.5 py-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => {
                   setMode('signin')
                   setError(null)
@@ -366,7 +366,7 @@ export function AuthScreen() {
                 {mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}
                 <button
                   type="button"
-                  className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                  className="cursor-pointer rounded-md px-1.5 py-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     setMode(mode === 'signin' ? 'signup' : 'signin')
                     setConfirmPassword('')

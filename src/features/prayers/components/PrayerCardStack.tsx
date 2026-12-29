@@ -102,7 +102,7 @@ export function PrayerCardStack({
           Start Over
         </Button>
       )}
-      renderCard={(entry, index, { resetToStart }) => {
+      renderCard={(entry, index) => {
         if (entry.type === 'prompt') {
           return (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -133,18 +133,8 @@ export function PrayerCardStack({
                 <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <PlayingCardsFan className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Swipe to go back</span>
+                    <span>Swipe right to go back</span>
                   </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-xs text-muted-foreground sm:hidden"
-                    onClick={resetToStart}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Start Over
-                  </Button>
                 </div>
               )}
             </div>

@@ -191,7 +191,7 @@ function MarginNotesEditor({
               asChild
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground"
+              className="h-9 w-9 text-muted-foreground sm:h-8 sm:w-8"
             >
               <Link
                 to="/bible/notes"
@@ -208,7 +208,7 @@ function MarginNotesEditor({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground"
+                className="h-9 w-9 text-muted-foreground sm:h-8 sm:w-8"
                 onClick={() => {
                   hapticTap()
                   onClose()

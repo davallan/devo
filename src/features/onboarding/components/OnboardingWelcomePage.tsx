@@ -33,7 +33,7 @@ export function OnboardingWelcomePage() {
           <DevoLogo className="h-10 w-10" />
         </div>
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Devo</h1>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight">Welcome to Devo</h1>
           <p className="mx-auto max-w-sm text-sm text-muted-foreground leading-relaxed">
             A quiet daily rhythm for Scripture reading, reflection, and prayer—built to stay focused and distraction-free.
           </p>
@@ -62,7 +62,7 @@ export function OnboardingWelcomePage() {
           size="lg"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/plan', replace: true })
+            void navigate({ to: '/onboarding/plan' })
           }}
         >
           Get Started

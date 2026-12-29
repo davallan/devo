@@ -192,7 +192,7 @@ export function AudioPreferenceControls() {
               hapticTap()
               stopSample()
             }}
-            className="inline-flex cursor-pointer items-center gap-1 font-medium text-foreground hover:underline"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Square className="h-3 w-3 fill-current" aria-hidden="true" />
             Stop

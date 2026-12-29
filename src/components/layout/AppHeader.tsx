@@ -89,7 +89,7 @@ function ProgressSummaryContent({
       <div
         className={cn(
           isPopdown
-            ? 'grid grid-cols-1 gap-2 min-[340px]:grid-cols-3 min-[340px]:gap-1.5 min-[400px]:gap-2'
+            ? 'grid grid-cols-1 gap-2 min-[380px]:grid-cols-3 min-[380px]:gap-1.5 min-[420px]:gap-2'
             : 'flex flex-col gap-2',
         )}
       >
@@ -104,7 +104,7 @@ function ProgressSummaryContent({
               key={id}
               className={cn(
                 'min-w-0 space-y-2 rounded-xl border px-3 py-2.5 transition-colors',
-                isPopdown && 'min-[340px]:px-2 min-[400px]:px-2.5',
+                isPopdown && 'min-[380px]:px-2 min-[420px]:px-2.5',
                 isDone || isCurrent
                   ? 'border-primary/25 bg-primary/[0.06]'
                   : 'border-border/60 bg-background/50',
@@ -114,20 +114,20 @@ function ProgressSummaryContent({
                 className={cn(
                   'flex justify-between gap-2 text-xs',
                   isPopdown
-                    ? 'items-center min-[340px]:flex-col min-[340px]:items-start min-[340px]:gap-1'
+                    ? 'items-center min-[380px]:flex-col min-[380px]:items-start min-[380px]:gap-1'
                     : 'items-center',
                 )}
               >
                 <span
                   className={cn(
                     'flex items-center gap-2 whitespace-nowrap font-medium',
-                    isPopdown && 'min-[340px]:gap-1 min-[400px]:gap-1.5',
+                    isPopdown && 'min-[380px]:gap-1 min-[420px]:gap-1.5',
                   )}
                 >
                   <span
                     className={cn(
                       'flex h-6 w-6 shrink-0 items-center justify-center rounded-md',
-                      isPopdown && 'min-[340px]:h-[18px] min-[340px]:w-[18px] min-[400px]:h-5 min-[400px]:w-5',
+                      isPopdown && 'min-[380px]:h-[18px] min-[380px]:w-[18px] min-[420px]:h-5 min-[420px]:w-5',
                       isDone || isCurrent
                         ? 'bg-primary/15 text-primary'
                         : 'bg-muted text-muted-foreground',
@@ -136,7 +136,7 @@ function ProgressSummaryContent({
                     <Icon
                       className={cn(
                         'h-3.5 w-3.5',
-                        isPopdown && 'min-[340px]:h-3 min-[340px]:w-3 min-[400px]:h-3.5 min-[400px]:w-3.5',
+                        isPopdown && 'min-[380px]:h-3 min-[380px]:w-3 min-[420px]:h-3.5 min-[420px]:w-3.5',
                       )}
                       aria-hidden="true"
                     />
@@ -152,7 +152,7 @@ function ProgressSummaryContent({
                     <CheckCircle2
                       className={cn(
                         'h-3.5 w-3.5 shrink-0 text-primary',
-                        isPopdown && 'min-[340px]:h-3 min-[340px]:w-3 min-[400px]:h-3.5 min-[400px]:w-3.5',
+                        isPopdown && 'min-[380px]:h-3 min-[380px]:w-3 min-[420px]:h-3.5 min-[420px]:w-3.5',
                       )}
                       aria-label="Goal met"
                     />
@@ -161,7 +161,7 @@ function ProgressSummaryContent({
                 <span
                   className={cn(
                     'whitespace-nowrap tabular-nums text-muted-foreground',
-                    isPopdown && 'min-[340px]:text-[11px]',
+                    isPopdown && 'min-[380px]:text-[11px]',
                   )}
                 >
                   {formatTimer(seconds)} <span className="opacity-50">/</span>{' '}
@@ -231,8 +231,8 @@ export function AppHeader({
 
   const displayedFeature: 'devo' | 'bible' = isBible ? 'bible' : isDevo ? 'devo' : lastFeature
   const showBibleBrand = displayedFeature === 'bible'
-  const isSwappableRoute = isBibleRoot || isReadRoot
-  const logoTargetIsRead = isSwappableRoute ? isBibleRoot : !showBibleBrand
+  const isSwappableRoute = isBible || isDevo
+  const logoTargetIsRead = isSwappableRoute ? isBible : !showBibleBrand
 
   const [progressOpen, setProgressOpen] = useState(false)
   const isProgressOpen = progressOpen && !isBible && !isPublicMode
@@ -465,6 +465,7 @@ export function AppHeader({
                 role="dialog"
                 aria-label="Daily practice progress"
                 aria-hidden={!isProgressOpen}
+                inert={!isProgressOpen}
                 className={cn(
                   'absolute right-0 top-full z-40 mt-2 hidden w-72 origin-top-right rounded-2xl border border-border/80 bg-popover/95 p-4 text-popover-foreground shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-[opacity,transform] duration-150 ease-out dark:ring-white/10 sm:block',
                   isProgressOpen
@@ -516,6 +517,7 @@ export function AppHeader({
           role="region"
           aria-label="Daily practice progress"
           aria-hidden={!isProgressOpen}
+          inert={!isProgressOpen}
           className={cn(
             'grid transition-[grid-template-rows,opacity] duration-200 ease-out sm:hidden',
             isProgressOpen

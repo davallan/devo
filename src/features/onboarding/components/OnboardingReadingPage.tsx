@@ -15,7 +15,7 @@ export function OnboardingReadingPage() {
   return (
     <div className="space-y-6 py-2">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Reading &amp; Appearance</h1>
+        <h1 className="font-serif text-2xl font-semibold tracking-tight">Reading &amp; Appearance</h1>
         <p className="text-sm text-muted-foreground">
           Customize colors, typography, and verse formatting with a live Scripture preview.
         </p>
@@ -50,7 +50,7 @@ export function OnboardingReadingPage() {
           type="button"
           onClick={() => {
             hapticTap()
-            void navigate({ to: '/onboarding/audio', replace: true })
+            void navigate({ to: '/onboarding/audio' })
           }}
         >
           Continue

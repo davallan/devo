@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { Loader2, Save } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { AdaptiveForm } from '@/components/shared/AdaptiveForm'
+import { CardTextSkeleton } from '@/components/shared/ContentSkeleton'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TitledMarkdownFields } from '@/components/shared/TitledMarkdownFields'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,7 @@ import {
 import { useFormReturnNavigation } from '@/hooks/useFormReturnNavigation'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
-import { hapticSuccess, hapticTap } from '@/lib/haptics'
+import { hapticTap } from '@/lib/haptics'
 
 interface ReflectFormContentProps {
   defaultTitle: string
@@ -45,40 +45,145 @@ function ReflectFormContent({
   const initialTitle = existingTitle || defaultTitle
   const [title, setTitle] = useState(initialTitle)
   const [body, setBody] = useState(existingBody)
-  const [saving, setSaving] = useState(false)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [deleting, setDeleting] = useState(false)
+  const [hasSavedEntry, setHasSavedEntry] = useState(hasExistingEntry)
   const [initialHadEntry] = useState(hasExistingEntry)
   const [error, setError] = useState<string | null>(null)
 
-  const resolvedTitle = title.trim() || defaultTitle
-  const hasChanges =
-    resolvedTitle !== initialTitle.trim() || body.trim() !== existingBody.trim()
+  const titleRef = useRef(title)
+  const bodyRef = useRef(body)
+  const dirtyRef = useRef(false)
+  const deletingRef = useRef(false)
+  const mountedRef = useRef(true)
+  const editVersionRef = useRef(0)
+  const debounceRef = useRef<number | null>(null)
+  const onSaveRef = useRef(onSave)
+
+  useEffect(() => {
+    onSaveRef.current = onSave
+  }, [onSave])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current)
+        debounceRef.current = null
+      }
+      if (dirtyRef.current && !deletingRef.current && bodyRef.current.trim()) {
+        dirtyRef.current = false
+        const resolved = titleRef.current.trim() || defaultTitle
+        void onSaveRef.current(resolved, bodyRef.current).catch((err) => {
+          console.error('Failed to flush reflection:', err)
+        })
+      }
+    }
+  }, [defaultTitle])
+
+  const persistDraft = useCallback(
+    async (nextTitle: string, nextBody: string, version: number) => {
+      if (!nextBody.trim() || deletingRef.current) return
+      const resolved = nextTitle.trim() || defaultTitle
+      setSaveState('saving')
+      setError(null)
+      try {
+        await onSaveRef.current(resolved, nextBody)
+        if (!mountedRef.current || editVersionRef.current !== version) return
+        dirtyRef.current = false
+        setHasSavedEntry(true)
+        setSaveState('saved')
+      } catch {
+        if (!mountedRef.current || editVersionRef.current !== version) return
+        setSaveState('error')
+        setError('Could not save reflection. Please try again.')
+      }
+    },
+    [defaultTitle],
+  )
+
+  const scheduleAutoSave = useCallback(
+    (nextTitle: string, nextBody: string) => {
+      const version = ++editVersionRef.current
+      titleRef.current = nextTitle
+      bodyRef.current = nextBody
+
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current)
+        debounceRef.current = null
+      }
+
+      if (!nextBody.trim()) {
+        dirtyRef.current = false
+        setSaveState('idle')
+        return
+      }
+
+      dirtyRef.current = true
+      setSaveState('saving')
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = null
+        void persistDraft(nextTitle, nextBody, version)
+      }, 600)
+    },
+    [persistDraft],
+  )
+
+  const handleTitleChange = (nextTitle: string) => {
+    setTitle(nextTitle)
+    scheduleAutoSave(nextTitle, bodyRef.current)
+  }
+
+  const handleBodyChange = (nextBody: string) => {
+    setBody(nextBody)
+    scheduleAutoSave(titleRef.current, nextBody)
+  }
+
+  const flushAndExit = async () => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current)
+      debounceRef.current = null
+    }
+    if (dirtyRef.current && !deletingRef.current && bodyRef.current.trim()) {
+      const version = editVersionRef.current
+      await persistDraft(titleRef.current, bodyRef.current, version)
+      if (dirtyRef.current) return
+    }
+    onCancel()
+  }
+
   const formTitle = initialHadEntry || hasExistingEntry ? 'Edit Reflection' : 'New Reflection'
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!body.trim() || saving || deleting) return
-    setError(null)
-    setSaving(true)
-    try {
-      await onSave(resolvedTitle, body)
-      hapticSuccess()
-      showToast({ message: 'Reflection saved' })
-      onCancel()
-    } catch {
-      setError('Could not save reflection. Please try again.')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const statusIndicator =
+    saveState === 'saving' ? (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        <span>Saving…</span>
+      </span>
+    ) : saveState === 'saved' ? (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Check className="h-3 w-3 text-primary" aria-hidden="true" />
+        <span>Saved</span>
+      </span>
+    ) : saveState === 'error' ? (
+      <span role="alert" className="text-xs text-destructive">
+        Save failed
+      </span>
+    ) : null
 
   return (
     <AdaptiveForm
       title={formTitle}
       subtitle={subtitle}
-      onBack={onCancel}
+      headerActions={statusIndicator}
+      onBack={() => void flushAndExit()}
       backLabel={backLabel}
-      onSubmit={handleSubmit}
+      onSubmit={(e) => {
+        e.preventDefault()
+        hapticTap()
+        void flushAndExit()
+      }}
       className="space-y-3"
     >
       {({ isMobileLayout }) => (
@@ -86,8 +191,8 @@ function ReflectFormContent({
           <TitledMarkdownFields
             title={title}
             body={body}
-            onTitleChange={setTitle}
-            onBodyChange={setBody}
+            onTitleChange={handleTitleChange}
+            onBodyChange={handleBodyChange}
             titleName="reflection-subject"
             titleAriaLabel="Reflection title"
             titlePlaceholder={defaultTitle}
@@ -105,11 +210,17 @@ function ReflectFormContent({
 
           <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
             <div>
-              {(hasExistingEntry || deleting) && (
+              {(hasSavedEntry || deleting) && (
                 <HoldToDeleteButton
-                  disabled={saving || deleting}
+                  disabled={deleting}
                   ariaLabel="Hold for 3 seconds to delete reflection"
                   onConfirm={async () => {
+                    if (debounceRef.current !== null) {
+                      window.clearTimeout(debounceRef.current)
+                      debounceRef.current = null
+                    }
+                    dirtyRef.current = false
+                    deletingRef.current = true
                     setError(null)
                     setDeleting(true)
                     try {
@@ -117,6 +228,7 @@ function ReflectFormContent({
                       showToast({ message: 'Reflection deleted' })
                       onCancel()
                     } catch {
+                      deletingRef.current = false
                       setDeleting(false)
                       setError('Could not delete reflection. Please try again.')
                     }
@@ -125,29 +237,18 @@ function ReflectFormContent({
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={saving || deleting}
-                onClick={() => {
-                  hapticTap()
-                  onCancel()
-                }}
-              >
-                Cancel
-              </Button>
+              {!body.trim() && hasSavedEntry && (
+                <span className="text-xs text-muted-foreground">
+                  Add text to save changes
+                </span>
+              )}
               <Button
                 type="submit"
+                variant="outline"
                 size="sm"
-                disabled={saving || deleting || !body.trim() || !hasChanges}
+                disabled={deleting}
               >
-                {saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                Save Entry
+                Done
               </Button>
             </div>
           </div>
@@ -204,7 +305,7 @@ export function ReflectFormPage() {
           onBack={goBack}
           backLabel={backLabel}
         />
-        <LoadingSpinner />
+        <CardTextSkeleton label="Loading reflection…" />
       </div>
     )
   }

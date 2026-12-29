@@ -343,7 +343,7 @@ const BottomDrawerContent = React.forwardRef<
           hapticTap()
           onExpandedChange(!expanded)
         }}
-        className="mx-auto -mt-1 mb-1.5 flex w-20 cursor-pointer items-center justify-center rounded-full py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mx-auto -mt-1.5 mb-1 flex w-24 cursor-pointer items-center justify-center rounded-full py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
           aria-hidden="true"
@@ -415,7 +415,7 @@ const BottomDrawerContent = React.forwardRef<
           ref={closeBtnRef}
           className={cn(
             showClose
-              ? 'absolute right-3.5 top-3.5 cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
+              ? 'absolute right-2.5 top-2.5 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8'
               : 'sr-only',
           )}
           tabIndex={showClose ? 0 : -1}

@@ -67,7 +67,7 @@ export function PassageBookmarkControl({
         type="button"
         variant={saved ? 'secondary' : 'ghost'}
         size="sm"
-        className="h-7 w-7 shrink-0 gap-1.5 px-0 text-xs sm:w-auto sm:px-2.5"
+        className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
         onClick={() => {
           hapticTap()
           void onToggleChapter(ch)
@@ -100,7 +100,7 @@ export function PassageBookmarkControl({
         type="button"
         variant={hasAnySaved || open ? 'secondary' : 'ghost'}
         size="sm"
-        className="h-7 w-7 shrink-0 gap-1 px-0 text-xs sm:w-auto sm:px-2.5"
+        className="h-9 w-9 shrink-0 gap-1 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
         onClick={() => {
           hapticTap()
           setOpen((prev) => !prev)

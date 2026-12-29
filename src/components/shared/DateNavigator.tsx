@@ -56,7 +56,7 @@ export function DateNavigator({
               hapticTap()
               onOpenCalendar()
             }}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span>{subtitle}</span>
             <span className="sr-only"> — open calendar</span>
@@ -72,7 +72,7 @@ export function DateNavigator({
               hapticTap()
               onJumpToToday()
             }}
-            className="mt-0.5 cursor-pointer text-xs font-medium text-primary underline-offset-4 hover:underline"
+            className="mt-0.5 cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Jump to Today
           </button>

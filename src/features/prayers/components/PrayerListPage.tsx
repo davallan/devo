@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Plus, ScrollText } from 'lucide-react'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { ChevronRight, HeartHandshake, Plus, ScrollText } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ViewModeToggle } from '@/components/shared/ViewModeToggle'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { usePreferences } from '@/contexts/preferences-context'
+import { useToast } from '@/contexts/toast-context'
 import { PrayerCardStack } from '@/features/prayers/components/PrayerCardStack'
 import { PrayerListItem } from '@/features/prayers/components/PrayerListItem'
 import { usePrayers } from '@/features/prayers/hooks/usePrayers'
@@ -13,8 +14,14 @@ import { hapticTap } from '@/lib/haptics'
 
 export function PrayerListPage() {
   const { readingSettings, updateReadingSettings } = usePreferences()
+  const { showToast } = useToast()
   const viewMode = readingSettings.prayerViewMode
   const { prayers, loading, syncError, reorderPrayers, deletePrayer } = usePrayers()
+
+  const handleDeletePrayer = async (id: string) => {
+    await deletePrayer(id)
+    showToast({ message: 'Prayer deleted' })
+  }
 
   const movePrayer = (index: number, delta: -1 | 1) => {
     const targetIndex = index + delta
@@ -71,7 +78,7 @@ export function PrayerListPage() {
       </Link>
 
       {loading ? (
-        <LoadingSpinner />
+        <ListRowsSkeleton rows={4} label="Loading prayers…" />
       ) : syncError ? (
         <Card>
           <CardContent className="py-8 text-center">
@@ -84,14 +91,24 @@ export function PrayerListPage() {
         <PrayerCardStack
           prayers={prayers}
           onMovePrayer={movePrayer}
-          onDeletePrayer={deletePrayer}
+          onDeletePrayer={handleDeletePrayer}
         />
       ) : prayers.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-sm text-muted-foreground">
-              Your prayer list is empty. Tap &ldquo;Add Prayer&rdquo; to write one.
-            </p>
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+            <HeartHandshake className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">No prayers yet</p>
+              <p className="max-w-xs text-xs text-muted-foreground">
+                Keep a personal list of requests and praises to return to each day.
+              </p>
+            </div>
+            <Button asChild size="sm" onClick={() => hapticTap()}>
+              <Link to="/pray/new">
+                <Plus className="h-4 w-4" />
+                Add Prayer
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       ) : (
@@ -105,7 +122,7 @@ export function PrayerListPage() {
                 canMoveDown={index < prayers.length - 1}
                 onMoveUp={() => movePrayer(index, -1)}
                 onMoveDown={() => movePrayer(index, 1)}
-                onDelete={() => deletePrayer(item.id)}
+                onDelete={() => handleDeletePrayer(item.id)}
               />
             ))}
           </div>

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Clock, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Clock, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { usePreferences } from '@/contexts/preferences-context'
 import { OfflineBibleControls } from '@/features/bible/components/OfflineBibleControls'
@@ -308,7 +309,7 @@ export function BibleSearchPage() {
               hapticTap()
               setRecentSearches(clearRecentBibleSearches())
             }}
-            className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="cursor-pointer rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Clear
           </button>
@@ -329,7 +330,7 @@ export function BibleSearchPage() {
                   })
                 }
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-border bg-background/60 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {item.mode === 'semantic' && (
                 <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
@@ -347,59 +348,39 @@ export function BibleSearchPage() {
       <PageHeader title="Search Bible" subtitle="Berean Standard Bible" />
 
       <div className="space-y-3">
-        <div className="relative">
-          {searchMode === 'semantic' ? (
-            <Sparkles className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-primary" />
-          ) : (
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          )}
-          <Input
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            autoFocus={!urlQ}
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (parsedReference) {
-                  e.preventDefault()
-                  jumpToReference(parsedReference)
-                } else if (queryInput.trim().length >= 2) {
-                  recordRecentSearch(queryInput, searchMode)
-                }
+        <SearchInput
+          leadingIcon={
+            searchMode === 'semantic' ? (
+              <Sparkles
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-primary"
+                aria-hidden="true"
+              />
+            ) : undefined
+          }
+          autoFocus={!urlQ}
+          value={queryInput}
+          onValueChange={setQueryInput}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              if (parsedReference) {
+                e.preventDefault()
+                jumpToReference(parsedReference)
+              } else if (queryInput.trim().length >= 2) {
+                recordRecentSearch(queryInput, searchMode)
               }
-            }}
-            placeholder={
-              searchMode === 'semantic'
-                ? 'Search by topic…'
-                : 'Search by keyword…'
             }
-            aria-label={
-              searchMode === 'semantic'
-                ? 'Search Bible passages by meaning or topic'
-                : 'Search Bible text or jump to a verse reference'
-            }
-            className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-          />
-          {queryInput && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                hapticTap()
-                setQueryInput('')
-              }}
-              className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+          }}
+          placeholder={
+            searchMode === 'semantic'
+              ? 'Search by topic…'
+              : 'Search by keyword…'
+          }
+          aria-label={
+            searchMode === 'semantic'
+              ? 'Search Bible passages by meaning or topic'
+              : 'Search Bible text or jump to a verse reference'
+          }
+        />
 
         <div className="flex items-center justify-between gap-2">
           <SegmentedControl
@@ -436,7 +417,7 @@ export function BibleSearchPage() {
           <button
             type="button"
             onClick={() => jumpToReference(parsedReference)}
-            className="flex w-full cursor-pointer items-center justify-between rounded-lg bg-primary/15 px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/25"
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg bg-primary/15 px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span>Jump to {referenceLabel}</span>
             <ArrowRight className="h-4 w-4 shrink-0" />
@@ -452,13 +433,13 @@ export function BibleSearchPage() {
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 shrink-0 px-2.5 text-xs"
+              className="shrink-0"
               onClick={() => {
                 hapticTap()
                 void semantic.rebuildIndex()
               }}
             >
-              <RefreshCw className="h-3 w-3" />
+              <RefreshCw className="h-3.5 w-3.5" />
               Update
             </Button>
           </div>
@@ -507,7 +488,7 @@ export function BibleSearchPage() {
                       setQueryInput(example)
                       recordRecentSearch(example, 'semantic')
                     }}
-                    className="cursor-pointer rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    className="min-h-8 cursor-pointer rounded-full border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {example}
                   </button>
@@ -652,11 +633,7 @@ export function BibleSearchPage() {
           </CardContent>
         </Card>
       ) : searchQuery.isPending ? (
-        <Card>
-          <CardContent className="py-10">
-            <LoadingSpinner label="Searching…" />
-          </CardContent>
-        </Card>
+        <ListRowsSkeleton rows={5} label="Searching…" />
       ) : searchQuery.isError ? (
         <Card>
           <CardContent className="py-8 text-center">

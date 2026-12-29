@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowUpDown,
@@ -8,14 +8,14 @@ import {
   Highlighter,
   Pencil,
   Plus,
-  Search,
   Tag,
   Tags,
+  Trash2,
   X,
 } from 'lucide-react'
-import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -25,11 +25,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { usePreferences } from '@/contexts/preferences-context'
 import { useToast } from '@/contexts/toast-context'
 import { HighlightTagDialog } from '@/features/bible/components/HighlightTagDialog'
 import { OfflineBibleNudgeBanner } from '@/features/bible/components/OfflineBibleNudgeBanner'
-import { getBibleBook } from '@/features/bible/data/bibleBooks'
+import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
+import {
+  getBibleBook,
+  parseBibleReferenceQuery,
+  type Testament,
+} from '@/features/bible/data/bibleBooks'
 import { bibleChapterQueryKey } from '@/features/bible/hooks/useBibleChapter'
 import { useHighlights } from '@/features/bible/hooks/useHighlights'
 import {
@@ -56,6 +61,8 @@ export function BibleHighlightsPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
+  const queryClient = useQueryClient()
+  const { biblePosition } = usePreferences()
   const { showToast } = useToast()
 
   const {
@@ -72,10 +79,14 @@ export function BibleHighlightsPage() {
     deleteTag,
   } = useHighlights()
 
+  const [searchQuery, setSearchQuery] = useState('')
+  const [scope, setScope] = useState<{ testament?: Testament; book?: string }>({})
   const [selectedFilters, setSelectedFilters] = useState<string[]>([])
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false)
   const [filterSearchQuery, setFilterSearchQuery] = useState('')
+  const [editTagsSearchQuery, setEditTagsSearchQuery] = useState('')
   const filterDropdownRef = useRef<HTMLDivElement | null>(null)
+  const filterTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [manageTagsOpen, setManageTagsOpen] = useState(false)
@@ -91,6 +102,9 @@ export function BibleHighlightsPage() {
     currentTagIds: string[]
   } | null>(null)
 
+  const currentBook = getBibleBook(biblePosition.bookId)
+  const scopedBook = getBibleBook(scope.book)
+
   const validTagIds = useMemo(() => new Set(tags.map((t) => t.id)), [tags])
   const effectiveFilters = useMemo(
     () =>
@@ -98,8 +112,11 @@ export function BibleHighlightsPage() {
     [selectedFilters, validTagIds],
   )
   const effectiveFilterSet = useMemo(() => new Set(effectiveFilters), [effectiveFilters])
+  const hasAnyActiveFilter = Boolean(
+    searchQuery.trim() || scope.testament || scopedBook || effectiveFilters.length > 0,
+  )
 
-  const filterKey = `${effectiveFilters.join(',')}|${sortOrder}`
+  const filterKey = `${searchQuery.trim()}|${scope.testament ?? ''}|${scopedBook?.bookId ?? ''}|${effectiveFilters.join(',')}|${sortOrder}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey)
@@ -122,6 +139,7 @@ export function BibleHighlightsPage() {
       if (e.key === 'Escape') {
         setFilterDropdownOpen(false)
         setFilterSearchQuery('')
+        filterTriggerRef.current?.focus()
       }
     }
     document.addEventListener('pointerdown', handlePointerDown)
@@ -139,8 +157,15 @@ export function BibleHighlightsPage() {
     )
   }
 
+  const clearTagFilters = () => {
+    hapticTap()
+    setSelectedFilters([])
+  }
+
   const clearAllFilters = () => {
     hapticTap()
+    setSearchQuery('')
+    setScope({})
     setSelectedFilters([])
   }
 
@@ -167,19 +192,73 @@ export function BibleHighlightsPage() {
   }, [groupedHighlights])
 
   const filteredItems = useMemo(() => {
+    const trimmed = searchQuery.trim()
+    const lower = trimmed.toLowerCase()
+    const parsedRef = trimmed ? parseBibleReferenceQuery(trimmed) : null
+
     const filtered = groupedHighlights.filter((item) => {
-      if (effectiveFilterSet.size === 0) return true
-      if (effectiveFilterSet.has(UNTAGGED_FILTER_ID) && item.tagIds.length === 0) {
+      if (scopedBook && item.bookId !== scopedBook.bookId) {
+        return false
+      }
+      if (
+        !scopedBook &&
+        scope.testament &&
+        getBibleBook(item.bookId)?.testament !== scope.testament
+      ) {
+        return false
+      }
+      if (effectiveFilterSet.size > 0) {
+        const matchesUntagged =
+          effectiveFilterSet.has(UNTAGGED_FILTER_ID) && item.tagIds.length === 0
+        const matchesTag = item.tagIds.some((id) => effectiveFilterSet.has(id))
+        if (!matchesUntagged && !matchesTag) return false
+      }
+      if (!lower) return true
+
+      if (
+        parsedRef &&
+        item.bookId === parsedRef.book.bookId &&
+        item.chapter === parsedRef.chapter &&
+        (parsedRef.verse === undefined ||
+          (parsedRef.verse >= item.startVerse && parsedRef.verse <= item.endVerse))
+      ) {
         return true
       }
-      return item.tagIds.some((id) => effectiveFilterSet.has(id))
+
+      if (
+        item.reference.toLowerCase().includes(lower) ||
+        item.bookId.toLowerCase().includes(lower) ||
+        item.tagIds.some((id) => tagMap.get(id)?.name.toLowerCase().includes(lower))
+      ) {
+        return true
+      }
+
+      const cached = queryClient.getQueryData<BsbPassageResult>(
+        bibleChapterQueryKey(item.bookId, item.chapter),
+      )
+      const chapterData = cached?.chapters[0]
+      if (chapterData) {
+        const preview = extractChapterVerseText(chapterData, item.startVerse, item.endVerse)
+        if (preview.toLowerCase().includes(lower)) return true
+      }
+
+      return false
     })
 
     if (sortOrder === 'canonical') {
       return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
     }
     return [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [groupedHighlights, effectiveFilterSet, sortOrder])
+  }, [
+    groupedHighlights,
+    searchQuery,
+    scopedBook,
+    scope.testament,
+    effectiveFilterSet,
+    sortOrder,
+    tagMap,
+    queryClient,
+  ])
 
   const normalizedFilterSearch = filterSearchQuery.trim().toLowerCase()
   const dropdownTags = useMemo(() => {
@@ -356,9 +435,7 @@ export function BibleHighlightsPage() {
                 }
               >
                 <ArrowUpDown className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {sortOrder === 'recent' ? 'Recent' : 'Bible order'}
-                </span>
+                <span>{sortOrder === 'recent' ? 'Recent' : 'Bible order'}</span>
               </Button>
             )}
           </div>
@@ -366,7 +443,7 @@ export function BibleHighlightsPage() {
       />
 
       {loading ? (
-        <LoadingSpinner label="Loading highlights…" className="py-12" />
+        <ListRowsSkeleton rows={4} label="Loading highlights…" />
       ) : error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -393,265 +470,263 @@ export function BibleHighlightsPage() {
             benefitLabel="instant highlight previews"
           />
 
-          {tags.length > 0 && (
+          <div className="space-y-2.5">
+            <SearchInput
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              placeholder="Search highlights, passages, or tags…"
+              aria-label="Search highlighted Bible passages"
+            />
+
             <div className="flex flex-wrap items-center gap-2">
-              <div ref={filterDropdownRef} className="relative">
-                <div
-                  className={cn(
-                    'inline-flex h-9 items-center rounded-lg border text-xs font-medium transition-colors',
-                    effectiveFilters.length > 0
-                      ? 'border-primary/50 bg-primary/10 text-foreground'
-                      : 'border-border/80 bg-card text-foreground hover:bg-accent/50',
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={filterDropdownOpen}
-                    onClick={() => {
-                      hapticTap()
-                      setFilterDropdownOpen((prev) => {
-                        if (prev) setFilterSearchQuery('')
-                        return !prev
-                      })
-                    }}
-                    className="inline-flex h-full cursor-pointer items-center gap-1.5 px-3"
-                  >
-                    <Tag
-                      className={cn(
-                        'h-3.5 w-3.5 shrink-0',
-                        effectiveFilters.length > 0 ? 'text-primary' : 'text-muted-foreground',
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="max-w-[11rem] truncate">
-                      {effectiveFilters.length === 0
-                        ? 'All tags'
-                        : effectiveFilters.length === 1
-                          ? effectiveFilters[0] === UNTAGGED_FILTER_ID
-                            ? 'Untagged'
-                            : (tagMap.get(effectiveFilters[0])?.name ?? '1 tag')
-                          : `${effectiveFilters.length} tags`}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
-                        filterDropdownOpen && 'rotate-180',
-                      )}
-                      aria-hidden="true"
-                    />
-                  </button>
+              <SearchScopePicker
+                testament={scope.testament}
+                scopedBook={scopedBook}
+                currentBook={currentBook}
+                dialogTitle="Filter Highlights"
+                dialogDescription="Limit highlights to a testament or a single book of the Bible."
+                onSelectScope={setScope}
+              />
 
-                  {effectiveFilters.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearAllFilters}
-                      aria-label="Clear tag filter"
-                      title="Clear tag filter"
-                      className="inline-flex h-full cursor-pointer items-center border-l border-primary/25 px-2 text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-
-                {filterDropdownOpen && (
+              {tags.length > 0 && (
+                <div ref={filterDropdownRef} className="relative">
                   <div
-                    role="dialog"
-                    aria-label="Filter highlights by tag"
-                    className="absolute left-0 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-lg backdrop-blur-md"
-                  >
-                    {tags.length > 6 && (
-                      <div className="relative mb-2">
-                        <Search
-                          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <Input
-                          type="search"
-                          inputMode="search"
-                          enterKeyHint="search"
-                          value={filterSearchQuery}
-                          onChange={(e) => setFilterSearchQuery(e.target.value)}
-                          placeholder="Filter tags…"
-                          aria-label="Filter tags"
-                          autoComplete="off"
-                          data-1p-ignore="true"
-                          data-lpignore="true"
-                          data-bwignore="true"
-                          data-form-type="other"
-                          className="h-8 pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-                        />
-                        {filterSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setFilterSearchQuery('')}
-                            aria-label="Clear search"
-                            className="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
+                    className={cn(
+                      'inline-flex h-9 items-center rounded-lg border text-xs font-medium transition-colors',
+                      effectiveFilters.length > 0
+                        ? 'border-primary/50 bg-primary/10 text-foreground'
+                        : 'border-border/80 bg-card text-foreground hover:bg-accent/50',
                     )}
-
-                    <div
-                      role="listbox"
-                      aria-multiselectable="true"
-                      aria-label="Tags"
-                      className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain pr-0.5"
+                  >
+                    <button
+                      ref={filterTriggerRef}
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={filterDropdownOpen}
+                      onClick={() => {
+                        hapticTap()
+                        setFilterDropdownOpen((prev) => {
+                          if (prev) setFilterSearchQuery('')
+                          return !prev
+                        })
+                      }}
+                      className={cn(
+                        'inline-flex h-full cursor-pointer items-center gap-1.5 px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        effectiveFilters.length > 0 ? 'rounded-l-lg' : 'rounded-lg',
+                      )}
                     >
-                      {showUntaggedInDropdown && (
-                        <>
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={effectiveFilterSet.has(UNTAGGED_FILTER_ID)}
-                            onClick={() => toggleFilterOption(UNTAGGED_FILTER_ID)}
-                            className={cn(
-                              'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
-                              effectiveFilterSet.has(UNTAGGED_FILTER_ID)
-                                ? 'bg-primary/12 font-medium text-foreground'
-                                : 'text-foreground hover:bg-accent/60',
-                            )}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                                effectiveFilterSet.has(UNTAGGED_FILTER_ID)
-                                  ? 'border-primary bg-primary text-primary-foreground'
-                                  : 'border-border bg-background',
-                              )}
-                            >
-                              {effectiveFilterSet.has(UNTAGGED_FILTER_ID) && (
-                                <Check className="h-3 w-3" />
-                              )}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate">Untagged</span>
-                            <span className="shrink-0 tabular-nums text-muted-foreground">
-                              {untaggedCount}
-                            </span>
-                          </button>
-                          {dropdownTags.length > 0 && (
-                            <div className="my-1 border-t border-border/60" />
-                          )}
-                        </>
-                      )}
-
-                      {dropdownTags.map((tag) => {
-                        const isSelected = effectiveFilterSet.has(tag.id)
-                        const count = tagCounts.get(tag.id) ?? 0
-                        return (
-                          <button
-                            key={tag.id}
-                            type="button"
-                            role="option"
-                            aria-selected={isSelected}
-                            onClick={() => toggleFilterOption(tag.id)}
-                            className={cn(
-                              'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
-                              isSelected
-                                ? 'bg-primary/12 font-medium text-foreground'
-                                : 'text-foreground hover:bg-accent/60',
-                            )}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                                isSelected
-                                  ? 'border-primary bg-primary text-primary-foreground'
-                                  : 'border-border bg-background',
-                              )}
-                            >
-                              {isSelected && <Check className="h-3 w-3" />}
-                            </span>
-                            <Tag className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                            <span className="shrink-0 tabular-nums text-muted-foreground">
-                              {count}
-                            </span>
-                          </button>
-                        )
-                      })}
-
-                      {!showUntaggedInDropdown && dropdownTags.length === 0 && (
-                        <p className="py-4 text-center text-xs text-muted-foreground">
-                          No matching tags.
-                        </p>
-                      )}
-                    </div>
+                      <Tag
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0',
+                          effectiveFilters.length > 0 ? 'text-primary' : 'text-muted-foreground',
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="max-w-[9rem] truncate sm:max-w-[11rem]">
+                        {effectiveFilters.length === 0
+                          ? 'All tags'
+                          : effectiveFilters.length === 1
+                            ? effectiveFilters[0] === UNTAGGED_FILTER_ID
+                              ? 'Untagged'
+                              : (tagMap.get(effectiveFilters[0])?.name ?? '1 tag')
+                            : `${effectiveFilters.length} tags`}
+                      </span>
+                      <ChevronDown
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
+                          filterDropdownOpen && 'rotate-180',
+                        )}
+                        aria-hidden="true"
+                      />
+                    </button>
 
                     {effectiveFilters.length > 0 && (
-                      <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-2">
-                        <button
-                          type="button"
-                          onClick={clearAllFilters}
-                          className="cursor-pointer rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                          Clear all
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            hapticTap()
-                            setFilterDropdownOpen(false)
-                            setFilterSearchQuery('')
-                          }}
-                          className="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
-                        >
-                          Done
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={clearTagFilters}
+                        aria-label="Clear tag filter"
+                        title="Clear tag filter"
+                        className="inline-flex h-full cursor-pointer items-center rounded-r-lg border-l border-primary/25 px-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     )}
                   </div>
-                )}
-              </div>
 
-              {effectiveFilters.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {effectiveFilters.map((filterId) => {
-                    const label =
-                      filterId === UNTAGGED_FILTER_ID
-                        ? 'Untagged'
-                        : (tagMap.get(filterId)?.name ?? '')
-                    if (!label) return null
-                    return (
-                      <button
-                        key={filterId}
-                        type="button"
-                        onClick={() => toggleFilterOption(filterId)}
-                        aria-label={`Remove ${label} filter`}
-                        className="inline-flex h-7 max-w-[10rem] cursor-pointer items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/15"
+                  {filterDropdownOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Filter highlights by tag"
+                      className="absolute left-0 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-lg backdrop-blur-md"
+                    >
+                      {tags.length > 6 && (
+                        <SearchInput
+                          value={filterSearchQuery}
+                          onValueChange={setFilterSearchQuery}
+                          placeholder="Filter tags…"
+                          aria-label="Filter tags"
+                          clearLabel="Clear tag search"
+                          containerClassName="mb-2"
+                          className="h-9"
+                        />
+                      )}
+
+                      <div
+                        role="listbox"
+                        aria-multiselectable="true"
+                        aria-label="Tags"
+                        className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain pr-0.5"
                       >
-                        <span className="truncate">{label}</span>
-                        <X className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      </button>
-                    )
-                  })}
+                        {showUntaggedInDropdown && (
+                          <>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={effectiveFilterSet.has(UNTAGGED_FILTER_ID)}
+                              onClick={() => toggleFilterOption(UNTAGGED_FILTER_ID)}
+                              className={cn(
+                                'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                effectiveFilterSet.has(UNTAGGED_FILTER_ID)
+                                  ? 'bg-primary/12 font-medium text-foreground'
+                                  : 'text-foreground hover:bg-accent/60',
+                              )}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                                  effectiveFilterSet.has(UNTAGGED_FILTER_ID)
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-background',
+                                )}
+                              >
+                                {effectiveFilterSet.has(UNTAGGED_FILTER_ID) && (
+                                  <Check className="h-3 w-3" />
+                                )}
+                              </span>
+                              <span className="min-w-0 flex-1 truncate">Untagged</span>
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {untaggedCount}
+                              </span>
+                            </button>
+                            {dropdownTags.length > 0 && (
+                              <div className="my-1 border-t border-border/60" />
+                            )}
+                          </>
+                        )}
+
+                        {dropdownTags.map((tag) => {
+                          const isSelected = effectiveFilterSet.has(tag.id)
+                          const count = tagCounts.get(tag.id) ?? 0
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => toggleFilterOption(tag.id)}
+                              className={cn(
+                                'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                isSelected
+                                  ? 'bg-primary/12 font-medium text-foreground'
+                                  : 'text-foreground hover:bg-accent/60',
+                              )}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                                  isSelected
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-background',
+                                )}
+                              >
+                                {isSelected && <Check className="h-3 w-3" />}
+                              </span>
+                              <Tag className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                              <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {count}
+                              </span>
+                            </button>
+                          )
+                        })}
+
+                        {!showUntaggedInDropdown && dropdownTags.length === 0 && (
+                          <p className="py-4 text-center text-xs text-muted-foreground">
+                            No matching tags.
+                          </p>
+                        )}
+                      </div>
+
+                      {effectiveFilters.length > 0 && (
+                        <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-2">
+                          <button
+                            type="button"
+                            onClick={clearTagFilters}
+                            className="cursor-pointer rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            Clear all
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticTap()
+                              setFilterDropdownOpen(false)
+                              setFilterSearchQuery('')
+                            }}
+                            className="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            Done
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
-              {effectiveFilters.length > 0 && (
+              {hasAnyActiveFilter && (
                 <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                   {filteredItems.length} of {totalCount}
                 </span>
               )}
             </div>
-          )}
+
+            {effectiveFilters.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {effectiveFilters.map((filterId) => {
+                  const label =
+                    filterId === UNTAGGED_FILTER_ID
+                      ? 'Untagged'
+                      : (tagMap.get(filterId)?.name ?? '')
+                  if (!label) return null
+                  return (
+                    <button
+                      key={filterId}
+                      type="button"
+                      onClick={() => toggleFilterOption(filterId)}
+                      aria-label={`Remove ${label} filter`}
+                      className="inline-flex h-7 max-w-[10rem] cursor-pointer items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="truncate">{label}</span>
+                      <X className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
 
           {filteredItems.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center gap-2.5 py-10 text-center">
                 <p className="text-sm text-muted-foreground">
-                  {effectiveFilters.length > 1
-                    ? 'No highlights match the selected tags.'
-                    : 'No highlights match this tag yet.'}
+                  No highlights match your current filters.
                 </p>
-                {effectiveFilters.length > 0 && (
+                {hasAnyActiveFilter && (
                   <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>
-                    Clear filter
+                    Clear filters
                   </Button>
                 )}
               </CardContent>
@@ -707,15 +782,18 @@ export function BibleHighlightsPage() {
                             onClick={() => hapticTap()}
                             className="block"
                           >
-                            <p className="line-clamp-3 font-reading text-sm leading-relaxed text-foreground/90">
-                              {text ? (
+                            {text ? (
+                              <p className="line-clamp-3 font-reading text-sm leading-relaxed text-foreground/90">
                                 <span className="bible-passage">
                                   <span data-highlight="true">{text}</span>
                                 </span>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">Loading text…</span>
-                              )}
-                            </p>
+                              </p>
+                            ) : (
+                              <div aria-hidden="true" className="animate-pulse space-y-1.5 py-0.5">
+                                <div className="h-3.5 w-[94%] rounded bg-muted/80" />
+                                <div className="h-3.5 w-[70%] rounded bg-muted/70" />
+                              </div>
+                            )}
                           </Link>
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -731,9 +809,9 @@ export function BibleHighlightsPage() {
                                   })
                                 }}
                                 aria-label={`Edit tags for ${hl.reference}`}
-                                className="inline-flex h-5 max-w-[10rem] cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground"
+                                className="inline-flex h-7 max-w-[10rem] cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
-                                <Tag className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                                <Tag className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
                                 <span className="truncate">{tag.name}</span>
                               </button>
                             ))}
@@ -752,22 +830,28 @@ export function BibleHighlightsPage() {
                                   ? `Edit tags for ${hl.reference}`
                                   : `Add tags to ${hl.reference}`
                               }
-                              className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border/80 px-2 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border/80 px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              <Plus className="h-2.5 w-2.5" aria-hidden="true" />
+                              <Plus className="h-3 w-3" aria-hidden="true" />
                               <span>{appliedTags.length > 0 ? 'Tags' : 'Add tag'}</span>
                             </button>
                           </div>
                         </div>
 
-                        <HoldToDeleteButton
-                          iconOnly
-                          durationMs={1500}
-                          ariaLabel={`Hold to remove highlight for ${hl.reference}`}
-                          title="Hold to remove highlight"
-                          onConfirm={() => handleDeleteHighlight(hl)}
-                          className="mr-2 mt-2.5 shrink-0"
-                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove highlight for ${hl.reference}`}
+                          title="Remove highlight"
+                          onClick={() => {
+                            hapticTap()
+                            void handleDeleteHighlight(hl)
+                          }}
+                          className="mr-2 mt-2 h-9 w-9 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:h-8 sm:w-8"
+                        >
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </Button>
                       </div>
                     )
                   })}
@@ -800,7 +884,12 @@ export function BibleHighlightsPage() {
 
       <Dialog
         open={Boolean(editingHighlightKeys)}
-        onOpenChange={(open) => !open && setEditingHighlightKeys(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingHighlightKeys(null)
+            setEditTagsSearchQuery('')
+          }
+        }}
       >
         <DialogContent className="max-w-xs">
           <DialogHeader>
@@ -811,40 +900,56 @@ export function BibleHighlightsPage() {
           </DialogHeader>
 
           {editingHighlightKeys && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
+              {tags.length > 5 && (
+                <SearchInput
+                  value={editTagsSearchQuery}
+                  onValueChange={setEditTagsSearchQuery}
+                  placeholder="Filter tags…"
+                  aria-label="Filter tags"
+                  clearLabel="Clear tag filter"
+                />
+              )}
               {tags.length === 0 ? (
                 <p className="py-2 text-xs text-muted-foreground">
                   No tags yet. Create your first tag below.
                 </p>
               ) : (
-                tags.map((tag) => {
-                  const isSelected = editingHighlightCurrentTagIds.includes(tag.id)
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        hapticTap()
-                        void handleToggleHighlightTag(tag.id)
-                      }}
-                      className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',
-                        isSelected
-                          ? 'border-primary/40 bg-primary/10 font-medium text-foreground'
-                          : 'border-border/80 bg-background/60 text-foreground hover:bg-accent',
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Tag className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden="true" />
-                        <span className="truncate">{tag.name}</span>
-                      </span>
-                      {isSelected && (
-                        <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      )}
-                    </button>
-                  )
-                })
+                <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+                  {tags
+                    .filter((tag) => {
+                      const q = editTagsSearchQuery.trim().toLowerCase()
+                      return !q || tag.name.toLowerCase().includes(q)
+                    })
+                    .map((tag) => {
+                      const isSelected = editingHighlightCurrentTagIds.includes(tag.id)
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            hapticTap()
+                            void handleToggleHighlightTag(tag.id)
+                          }}
+                          className={cn(
+                            'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            isSelected
+                              ? 'border-primary/40 bg-primary/10 font-medium text-foreground'
+                              : 'border-border/80 bg-background/60 text-foreground hover:bg-accent',
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Tag className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+                            <span className="truncate">{tag.name}</span>
+                          </span>
+                          {isSelected && (
+                            <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          )}
+                        </button>
+                      )
+                    })}
+                </div>
               )}
 
               <Button
@@ -860,6 +965,7 @@ export function BibleHighlightsPage() {
                     currentTagIds: editingHighlightCurrentTagIds,
                   }
                   setEditingHighlightKeys(null)
+                  setEditTagsSearchQuery('')
                   openNewTag(target)
                 }}
               >
@@ -908,7 +1014,7 @@ export function BibleHighlightsPage() {
                           hapticTap()
                           openEditTag(tag)
                         }}
-                        className="h-7 w-7 shrink-0 text-muted-foreground"
+                        className="h-9 w-9 shrink-0 text-muted-foreground sm:h-8 sm:w-8"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>

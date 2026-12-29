@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { ArrowRight, Bookmark, Feather, Highlighter, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
@@ -125,7 +126,7 @@ export function BibleBrowsePage() {
                     aria-current={isActive ? 'true' : undefined}
                     onClick={() => navigateToChapter(selectedBook, chapterNum)}
                     className={cn(
-                      'flex h-11 cursor-pointer items-center justify-center rounded-lg text-sm tabular-nums transition-colors',
+                      'flex h-11 cursor-pointer items-center justify-center rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       isActive
                         ? 'bg-primary font-semibold text-primary-foreground'
                         : 'bg-muted/60 text-foreground hover:bg-accent',
@@ -147,11 +148,11 @@ export function BibleBrowsePage() {
       <PageHeader title="Books" subtitle="Berean Standard Bible" />
 
       {!isPublicMode && !trimmedQuery && (
-        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Link
             to="/bible/bookmarks"
             onClick={() => hapticTap()}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+            className="flex min-h-10 items-center justify-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-center sm:gap-1.5 sm:px-2"
           >
             <Bookmark className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">Bookmarks</span>
@@ -159,7 +160,7 @@ export function BibleBrowsePage() {
           <Link
             to="/bible/highlights"
             onClick={() => hapticTap()}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+            className="flex min-h-10 items-center justify-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-center sm:gap-1.5 sm:px-2"
           >
             <Highlighter className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">Highlights</span>
@@ -167,7 +168,7 @@ export function BibleBrowsePage() {
           <Link
             to="/bible/notes"
             onClick={() => hapticTap()}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+            className="flex min-h-10 items-center justify-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-center sm:gap-1.5 sm:px-2"
           >
             <Feather className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">Notes</span>
@@ -175,7 +176,7 @@ export function BibleBrowsePage() {
           <Link
             to="/bible/history"
             onClick={() => hapticTap()}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex-row sm:gap-1.5 sm:py-2"
+            className="flex min-h-10 items-center justify-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-center sm:gap-1.5 sm:px-2"
           >
             <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">History</span>
@@ -184,36 +185,31 @@ export function BibleBrowsePage() {
       )}
 
       <div className="space-y-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              if (parsedReference) {
-                e.preventDefault()
-                navigateToChapter(
-                  parsedReference.book,
-                  parsedReference.chapter,
-                  parsedReference.verse,
-                  parsedReference.endVerse,
-                )
-              } else if (displayedBooks.length === 1) {
-                e.preventDefault()
-                handleBookClick(displayedBooks[0])
-              } else if (trimmedQuery) {
-                e.preventDefault()
-                hapticTap()
-                void navigate({ to: '/bible/search', search: { q: trimmedQuery } })
-              }
-            }}
-            placeholder="Filter books, e.g. John 3:16, or search…"
-            aria-label="Filter Bible books, jump to a reference, or search Bible text"
-            className="pl-9"
-          />
-        </div>
+        <SearchInput
+          value={searchQuery}
+          onValueChange={setSearchQuery}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            if (parsedReference) {
+              e.preventDefault()
+              navigateToChapter(
+                parsedReference.book,
+                parsedReference.chapter,
+                parsedReference.verse,
+                parsedReference.endVerse,
+              )
+            } else if (displayedBooks.length === 1) {
+              e.preventDefault()
+              handleBookClick(displayedBooks[0])
+            } else if (trimmedQuery) {
+              e.preventDefault()
+              hapticTap()
+              void navigate({ to: '/bible/search', search: { q: trimmedQuery } })
+            }
+          }}
+          placeholder="Filter books, e.g. John 3:16, or search…"
+          aria-label="Filter Bible books, jump to a reference, or search Bible text"
+        />
 
         {parsedReference && (
           <button
@@ -268,9 +264,20 @@ export function BibleBrowsePage() {
       <Card>
         <CardContent className="p-3 sm:p-4">
           {displayedBooks.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No matching books found.
-            </p>
+            <div className="flex flex-col items-center gap-2.5 py-8 text-center">
+              <p className="text-sm text-muted-foreground">No matching books found.</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  hapticTap()
+                  setSearchQuery('')
+                }}
+              >
+                Clear search
+              </Button>
+            </div>
           ) : (
             <div
               style={
@@ -290,7 +297,7 @@ export function BibleBrowsePage() {
                     aria-current={isCurrent ? 'true' : undefined}
                     onClick={() => handleBookClick(book)}
                     className={cn(
-                      'flex cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
+                      'flex cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       isCurrent
                         ? 'bg-primary/15 font-semibold text-primary hover:bg-primary/25'
                         : 'text-foreground hover:bg-accent',

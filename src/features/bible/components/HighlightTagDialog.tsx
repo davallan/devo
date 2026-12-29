@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Loader2, Trash2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -76,7 +77,7 @@ function HighlightTagForm({
         </label>
         <Input
           id="highlight-tag-label"
-          type="search"
+          type="text"
           inputMode="text"
           enterKeyHint="done"
           value={name}
@@ -90,7 +91,6 @@ function HighlightTagForm({
           data-lpignore="true"
           data-bwignore="true"
           data-form-type="other"
-          className="[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           required
         />
       </div>
@@ -110,34 +110,25 @@ function HighlightTagForm({
       <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
         <div>
           {editingTag && onDelete && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
+            <HoldToDeleteButton
+              durationMs={1500}
               disabled={saving || deleting}
-              onClick={() => void handleDelete()}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              {deleting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-              <span>Delete</span>
-            </Button>
+              ariaLabel={`Hold to delete tag ${editingTag.name}`}
+              onConfirm={handleDelete}
+            />
           )}
         </div>
         <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="default"
             disabled={saving || deleting}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button type="submit" size="sm" disabled={saving || deleting || !name.trim()}>
+          <Button type="submit" size="default" disabled={saving || deleting || !name.trim()}>
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{editingTag ? 'Save' : 'Create'}</span>
           </Button>

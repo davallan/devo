@@ -42,7 +42,7 @@ export function TitledMarkdownFields({
   return (
     <InputGroup className={cn(isFill && 'flex min-h-0 flex-1 flex-col bg-card')}>
       <Input
-        type="search"
+        type="text"
         inputMode="text"
         enterKeyHint="next"
         name={titleName}
@@ -58,7 +58,7 @@ export function TitledMarkdownFields({
         data-lpignore="true"
         data-bwignore="true"
         data-form-type="other"
-        className="h-auto rounded-none border-0 bg-transparent py-2.5 font-serif text-xl font-medium leading-snug text-foreground focus-visible:border-transparent focus-visible:ring-0 sm:text-xl [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        className="h-auto rounded-none border-0 bg-transparent py-2.5 font-serif text-xl font-medium leading-snug text-foreground focus-visible:border-transparent focus-visible:ring-0 sm:text-xl"
         autoFocus={autoFocusTitle}
       />
 

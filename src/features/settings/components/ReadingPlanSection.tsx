@@ -1,6 +1,9 @@
+import type React from 'react'
 import { useState } from 'react'
-import { BookOpen, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { BookOpen, Plus, RotateCcw } from 'lucide-react'
+import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { ReadingTracksSelector } from '@/components/shared/PreferenceControls'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -10,9 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { usePreferences } from '@/contexts/preferences-context'
+import { useToast } from '@/contexts/toast-context'
 import {
   BIBLE_BOOKS,
   NT_BOOKS,
@@ -75,30 +78,14 @@ function BookPickerDialog({
         </DialogHeader>
 
         <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
-          <div className="relative shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter books…"
-              aria-label="Filter Bible books"
-              className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear filter"
-                onClick={() => {
-                  hapticTap()
-                  setQuery('')
-                }}
-                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Filter books…"
+            aria-label="Filter Bible books"
+            clearLabel="Clear filter"
+            containerClassName="shrink-0"
+          />
 
           {!trimmed && (
             <div className="shrink-0">
@@ -117,7 +104,15 @@ function BookPickerDialog({
                 No matching books found.
               </p>
             ) : (
-              <div className="grid grid-cols-2 gap-1.5">
+              <div
+                style={
+                  {
+                    '--book-rows-mobile': Math.max(1, Math.ceil(books.length / 2)),
+                    '--book-rows-sm': Math.max(1, Math.ceil(books.length / 3)),
+                  } as React.CSSProperties
+                }
+                className="grid grid-flow-col grid-cols-2 grid-rows-[repeat(var(--book-rows-mobile),minmax(0,1fr))] gap-1.5 sm:grid-cols-3 sm:grid-rows-[repeat(var(--book-rows-sm),minmax(0,1fr))]"
+              >
                 {books.map((book) => {
                   const isCurrent = book.bookId === activeBookId
                   return (
@@ -132,7 +127,7 @@ function BookPickerDialog({
                         onOpenChange(false)
                       }}
                       className={cn(
-                        'flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
+                        'flex cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         isCurrent
                           ? 'border-primary bg-primary/10 font-semibold text-primary'
                           : 'border-transparent bg-muted/40 text-foreground hover:bg-accent',
@@ -140,7 +135,7 @@ function BookPickerDialog({
                     >
                       <span className="truncate">{book.name}</span>
                       <span className="shrink-0 text-[11px] tabular-nums opacity-65">
-                        {book.chapters} ch
+                        {book.chapters}
                       </span>
                     </button>
                   )
@@ -156,6 +151,7 @@ function BookPickerDialog({
 
 function CustomReadingPlanControl() {
   const { readingSettings, updateReadingSettings } = usePreferences()
+  const { showToast } = useToast()
   const todayKey = useTodayDateKey()
   const [pickerOpen, setPickerOpen] = useState(false)
 
@@ -206,12 +202,13 @@ function CustomReadingPlanControl() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => {
                   hapticTap()
                   void updateReadingSettings({
                     customReadingPlan: { bookId: status.book.bookId, startDateKey: todayKey },
                   })
+                  showToast({ message: `Restarted ${status.book.name} from chapter 1` })
                 }}
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -222,7 +219,7 @@ function CustomReadingPlanControl() {
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 px-2.5 text-xs"
+              className="px-2.5 text-xs"
               onClick={() => {
                 hapticTap()
                 setPickerOpen(true)
@@ -230,19 +227,16 @@ function CustomReadingPlanControl() {
             >
               Change
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-              aria-label={`Remove ${status.book.name} custom plan`}
-              onClick={() => {
-                hapticTap()
-                void updateReadingSettings({ customReadingPlan: null })
+            <HoldToDeleteButton
+              iconOnly
+              durationMs={1500}
+              ariaLabel={`Hold to remove ${status.book.name} custom plan`}
+              title="Hold to remove custom plan"
+              onConfirm={async () => {
+                await updateReadingSettings({ customReadingPlan: null })
+                showToast({ message: `Removed ${status.book.name} custom plan` })
               }}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
+            />
           </div>
         </div>
       ) : (

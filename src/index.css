@@ -770,16 +770,27 @@ body[data-verse-drawer-open="true"] main {
 }
 
 .bible-passage .footnote-marker {
+  display: inline;
+  padding: 0 0.14em;
+  border: 0;
+  background: transparent;
+  border-radius: 0.25em;
   font-family: var(--font-sans);
   font-style: normal;
   font-size: 0.68em;
   font-weight: 600;
+  line-height: 1;
   color: var(--primary);
   vertical-align: super;
-  margin-left: 0.1em;
-  margin-right: 0.1em;
+  margin-left: 0.08em;
+  margin-right: 0.08em;
   user-select: none;
   cursor: pointer;
+}
+
+.bible-passage .footnote-marker:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .bible-passage [data-highlight] {

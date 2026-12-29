@@ -755,7 +755,7 @@ function HeadingDropdown({
         }}
         onClick={handleToggle}
         className={cn(
-          'inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-md px-1.5 transition-colors cursor-pointer',
+          'inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-md px-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-1.5',
           activeHeading || open
             ? 'bg-background text-primary shadow-xs'
             : 'text-muted-foreground hover:text-foreground',
@@ -864,7 +864,7 @@ function ToolbarIconButton({
         onClick()
       }}
       className={cn(
-        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35',
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35 sm:h-7 sm:w-7',
         active
           ? 'bg-background text-primary shadow-xs'
           : 'text-muted-foreground hover:text-foreground',
@@ -963,11 +963,11 @@ function InlineLinkEditBar({
         data-lpignore="true"
         data-bwignore="true"
         data-form-type="other"
-        className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none"
+        className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-base text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:h-7 sm:px-2 sm:text-xs"
       />
       {showAnchorText && (
         <input
-          type="search"
+          type="text"
           inputMode="text"
           enterKeyHint="done"
           value={text}
@@ -979,7 +979,7 @@ function InlineLinkEditBar({
           data-lpignore="true"
           data-bwignore="true"
           data-form-type="other"
-          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:max-w-[180px] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+          className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-base text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:h-7 sm:max-w-[180px] sm:px-2 sm:text-xs"
         />
       )}
       <div className="flex items-center gap-0.5">
@@ -991,7 +991,7 @@ function InlineLinkEditBar({
             hapticTap()
             handleSave()
           }}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
         >
           <Check className="h-3.5 w-3.5" />
         </button>
@@ -1004,7 +1004,7 @@ function InlineLinkEditBar({
               hapticTap()
               onRemove()
             }}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
           >
             <Unlink className="h-3.5 w-3.5" />
           </button>
@@ -1017,7 +1017,7 @@ function InlineLinkEditBar({
             hapticTap()
             onCancel()
           }}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -1306,7 +1306,7 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
               hapticTap()
               switchFromPreviewToLinkEdit()
             }}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -1319,7 +1319,7 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
               hapticTap()
               removeLink()
             }}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
           >
             <Unlink className="h-3.5 w-3.5" />
           </button>
@@ -1332,7 +1332,7 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
               hapticTap()
               cancelLinkEdit()
             }}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-7 sm:w-7"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1353,11 +1353,13 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
         />
       )}
 
-      <div
-        role="toolbar"
-        aria-label="Formatting options"
-        className="flex w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
+      <div className="relative w-full">
+        <div
+          role="toolbar"
+          aria-label="Formatting options"
+          data-toolbar-scroll="true"
+          className="flex w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
         <HeadingDropdown
           currentBlockType={currentBlockType}
           onSelect={(level) =>
@@ -1435,6 +1437,11 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
             <Redo2 className="h-3.5 w-3.5" />
           </ToolbarIconButton>
         </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-linear-to-l from-muted/85 to-transparent sm:hidden"
+        />
       </div>
     </div>
   )

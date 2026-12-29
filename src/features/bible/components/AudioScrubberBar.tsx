@@ -54,7 +54,7 @@ export function AudioScrubberBar({
     maxDuration > 0 ? Math.min(100, Math.max(0, (displayTime / maxDuration) * 100)) : 0
 
   return (
-    <div className={cn('relative flex h-6 min-w-0 flex-1 items-center', className)}>
+    <div className={cn('relative flex h-8 min-w-0 flex-1 items-center sm:h-6', className)}>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-primary"

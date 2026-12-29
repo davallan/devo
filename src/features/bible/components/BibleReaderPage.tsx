@@ -436,11 +436,7 @@ export function BibleReaderPage() {
         subtitle={formatDisplayDate(selectedDate)}
         onShiftDay={(delta) => {
           if (delta < 0) {
-            if (dateKey > yesterdayKey) {
-              setDateSearch(shiftDateKey(dateKey, -1))
-            } else {
-              setCalendarOpen(true)
-            }
+            setDateSearch(shiftDateKey(dateKey, -1))
           } else {
             const next = shiftDateKey(dateKey, 1)
             setDateSearch(next > tomorrowKey ? tomorrowKey : next)
@@ -606,6 +602,7 @@ export function BibleReaderPage() {
         onOpenChange={setCalendarOpen}
         selectedDateKey={dateKey}
         todayKey={todayKey}
+        maxDateKey={tomorrowKey}
         filledDateKeys={filledDateKeys}
         showReflectionIndicators={!isPublicMode}
         onSelectDate={(nextDateKey) => setDateSearch(nextDateKey)}

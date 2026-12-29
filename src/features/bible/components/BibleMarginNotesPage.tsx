@@ -1,26 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowUpDown, Feather, Search, X } from 'lucide-react'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { ArrowUpDown, Feather } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { MarkdownContent } from '@/components/shared/MarkdownContent'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-import { parseBibleReferenceQuery, type Testament } from '@/features/bible/data/bibleBooks'
+import { usePreferences } from '@/contexts/preferences-context'
+import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
+import {
+  getBibleBook,
+  parseBibleReferenceQuery,
+  type Testament,
+} from '@/features/bible/data/bibleBooks'
 import { useMarginNotesList } from '@/features/bible/hooks/useMarginNotes'
 import { formatShortDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 
-type TestamentFilter = 'ALL' | Testament
 type SortOrder = 'recent' | 'canonical'
-
-const TESTAMENT_FILTER_OPTIONS: ReadonlyArray<{ value: TestamentFilter; label: string }> = [
-  { value: 'ALL', label: 'All' },
-  { value: 'OT', label: 'Old Testament' },
-  { value: 'NT', label: 'New Testament' },
-]
 
 function MarginNotePreviewBody({ body }: { body: string }) {
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null)
@@ -71,11 +69,16 @@ export function BibleMarginNotesPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
+  const { biblePosition } = usePreferences()
   const { notes, loading, error } = useMarginNotesList()
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL')
+  const [scope, setScope] = useState<{ testament?: Testament; book?: string }>({})
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent')
+
+  const currentBook = getBibleBook(biblePosition.bookId)
+  const scopedBook = getBibleBook(scope.book)
+  const hasActiveFilters = Boolean(searchQuery.trim() || scope.testament || scopedBook)
 
   const handleBack = () => {
     if (canGoBack) {
@@ -91,7 +94,10 @@ export function BibleMarginNotesPage() {
     const parsedRef = trimmed ? parseBibleReferenceQuery(trimmed) : null
 
     const filtered = notes.filter((note) => {
-      if (testamentFilter !== 'ALL' && note.book?.testament !== testamentFilter) {
+      if (scopedBook && note.book?.bookId !== scopedBook.bookId) {
+        return false
+      }
+      if (!scopedBook && scope.testament && note.book?.testament !== scope.testament) {
         return false
       }
       if (!lower) return true
@@ -115,7 +121,7 @@ export function BibleMarginNotesPage() {
       return [...filtered].sort((a, b) => a.canonicalOrder - b.canonicalOrder)
     }
     return [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [notes, searchQuery, testamentFilter, sortOrder])
+  }, [notes, searchQuery, scopedBook, scope.testament, sortOrder])
 
   const subtitle =
     notes.length === 0
@@ -151,7 +157,7 @@ export function BibleMarginNotesPage() {
       />
 
       {loading ? (
-        <LoadingSpinner label="Loading margin notes…" className="py-12" />
+        <ListRowsSkeleton rows={4} label="Loading margin notes…" />
       ) : error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -174,54 +180,55 @@ export function BibleMarginNotesPage() {
         </Card>
       ) : (
         <>
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search notes or passages…"
-                aria-label="Search margin notes or Bible passages"
-                className="pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+          <div className="space-y-2.5">
+            <SearchInput
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              placeholder="Search notes or passages…"
+              aria-label="Search margin notes or Bible passages"
+            />
+
+            <div className="flex items-center justify-between gap-2">
+              <SearchScopePicker
+                testament={scope.testament}
+                scopedBook={scopedBook}
+                currentBook={currentBook}
+                dialogTitle="Filter Margin Notes"
+                dialogDescription="Limit notes to a testament or a single book of the Bible."
+                onSelectScope={setScope}
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    hapticTap()
-                    setSearchQuery('')
-                  }}
-                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+
+              {hasActiveFilters && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {filteredNotes.length.toLocaleString()}{' '}
+                  {filteredNotes.length === 1 ? 'note' : 'notes'}
+                </span>
               )}
             </div>
-
-            <SegmentedControl
-              ariaLabel="Testament filter"
-              options={TESTAMENT_FILTER_OPTIONS}
-              value={testamentFilter}
-              onChange={setTestamentFilter}
-            />
           </div>
 
           {filteredNotes.length === 0 ? (
             <Card>
-              <CardContent className="py-10 text-center">
+              <CardContent className="flex flex-col items-center gap-2.5 py-10 text-center">
                 <p className="text-sm text-muted-foreground">No matching margin notes found.</p>
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      hapticTap()
+                      setSearchQuery('')
+                      setScope({})
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-3">
-              {(searchQuery.trim() || testamentFilter !== 'ALL') && (
-                <div className="px-0.5 text-xs text-muted-foreground tabular-nums">
-                  {filteredNotes.length.toLocaleString()}{' '}
-                  {filteredNotes.length === 1 ? 'note' : 'notes'}
-                </div>
-              )}
 
               <Card>
                 <div className="divide-y divide-border">
