@@ -48,6 +48,7 @@ import {
   $getSelection,
   $isElementNode,
   $isLineBreakNode,
+  $isNodeSelection,
   $isParagraphNode,
   $isRangeSelection,
   $isTextNode,
@@ -55,6 +56,9 @@ import {
   CAN_UNDO_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  HISTORY_MERGE_TAG,
+  KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
@@ -389,6 +393,244 @@ const quoteBreakoutPlugin = realmPlugin({
       return () => {
         unregisterEnter()
         unregisterPaste()
+      }
+    })
+  },
+})
+
+function isHorizontalRuleNode(node: LexicalNode | null | undefined): node is LexicalNode {
+  return node != null && node.getType() === 'horizontalrule'
+}
+
+function isAtStartOfTopLevel(
+  anchorNode: LexicalNode,
+  offset: number,
+  topLevel: LexicalNode,
+): boolean {
+  if (offset !== 0) return false
+  let current: LexicalNode | null = anchorNode
+  while (current && current !== topLevel) {
+    if (current.getPreviousSibling() !== null) return false
+    current = current.getParent()
+  }
+  return current === topLevel
+}
+
+function isAtEndOfTopLevel(
+  anchorNode: LexicalNode,
+  offset: number,
+  topLevel: LexicalNode,
+): boolean {
+  if ($isTextNode(anchorNode)) {
+    if (offset < anchorNode.getTextContentSize()) return false
+  } else if ($isElementNode(anchorNode)) {
+    if (offset < anchorNode.getChildrenSize()) return false
+  }
+  let current: LexicalNode | null = anchorNode
+  while (current && current !== topLevel) {
+    if (current.getNextSibling() !== null) return false
+    current = current.getParent()
+  }
+  return current === topLevel
+}
+
+function $removeHorizontalRuleAndRestoreCaret(hrNode: LexicalNode): void {
+  const prev = hrNode.getPreviousSibling()
+  const next = hrNode.getNextSibling()
+  hrNode.remove()
+
+  if ($isElementNode(prev)) {
+    prev.selectEnd()
+    return
+  }
+  if ($isElementNode(next)) {
+    next.selectStart()
+    return
+  }
+  const root = $getRoot()
+  if (root.getChildrenSize() === 0) {
+    const paragraph = $createParagraphNode()
+    root.append(paragraph)
+    paragraph.select()
+  }
+}
+
+const horizontalRuleBehaviorPlugin = realmPlugin({
+  init(realm) {
+    realm.pub(createRootEditorSubscription$, (editor) => {
+      const unregisterBackspace = editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        (event) => {
+          const selection = $getSelection()
+
+          // If a horizontal rule is selected as a NodeSelection, delete it and keep a RangeSelection.
+          if ($isNodeSelection(selection)) {
+            const selectedNodes = selection.getNodes()
+            if (selectedNodes.length === 1 && isHorizontalRuleNode(selectedNodes[0])) {
+              event?.preventDefault()
+              $removeHorizontalRuleAndRestoreCaret(selectedNodes[0])
+              return true
+            }
+            return false
+          }
+
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+            return false
+          }
+
+          const anchorNode = selection.anchor.getNode()
+          const topLevel = anchorNode.getTopLevelElement()
+          if (!topLevel || !$isParagraphNode(topLevel)) return false
+
+          if (!isAtStartOfTopLevel(anchorNode, selection.anchor.offset, topLevel)) {
+            return false
+          }
+
+          const prevSibling = topLevel.getPreviousSibling()
+          if (!isHorizontalRuleNode(prevSibling)) return false
+
+          // Delete the preceding horizontal rule directly instead of letting Lexical switch to a
+          // NodeSelection (which drops the text caret and closes the mobile virtual keyboard).
+          event?.preventDefault()
+          const beforeHr = prevSibling.getPreviousSibling()
+          prevSibling.remove()
+
+          if (topLevel.getTextContent().trim() === '' && $isElementNode(beforeHr)) {
+            topLevel.remove()
+            beforeHr.selectEnd()
+          }
+          return true
+        },
+        COMMAND_PRIORITY_HIGH,
+      )
+
+      const unregisterDelete = editor.registerCommand(
+        KEY_DELETE_COMMAND,
+        (event) => {
+          const selection = $getSelection()
+
+          if ($isNodeSelection(selection)) {
+            const selectedNodes = selection.getNodes()
+            if (selectedNodes.length === 1 && isHorizontalRuleNode(selectedNodes[0])) {
+              event?.preventDefault()
+              $removeHorizontalRuleAndRestoreCaret(selectedNodes[0])
+              return true
+            }
+            return false
+          }
+
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+            return false
+          }
+
+          const anchorNode = selection.anchor.getNode()
+          const topLevel = anchorNode.getTopLevelElement()
+          if (!topLevel) return false
+
+          if (!isAtEndOfTopLevel(anchorNode, selection.anchor.offset, topLevel)) {
+            return false
+          }
+
+          const nextSibling = topLevel.getNextSibling()
+          if (!isHorizontalRuleNode(nextSibling)) return false
+
+          event?.preventDefault()
+          nextSibling.remove()
+          return true
+        },
+        COMMAND_PRIORITY_HIGH,
+      )
+
+      const unregisterEnter = editor.registerCommand(
+        KEY_ENTER_COMMAND,
+        (event) => {
+          const selection = $getSelection()
+          if (!$isNodeSelection(selection)) return false
+          const selectedNodes = selection.getNodes()
+          if (selectedNodes.length !== 1 || !isHorizontalRuleNode(selectedNodes[0])) {
+            return false
+          }
+          event?.preventDefault()
+          const paragraph = $createParagraphNode()
+          selectedNodes[0].insertAfter(paragraph)
+          paragraph.select()
+          return true
+        },
+        COMMAND_PRIORITY_HIGH,
+      )
+
+      // When a new horizontal rule is inserted (via toolbar button or `---` markdown shortcut),
+      // ensure the line immediately after it is a normal paragraph rather than a leftover heading/quote.
+      const unregisterUpdate = editor.registerUpdateListener(
+        ({ editorState, prevEditorState, tags }) => {
+          if (prevEditorState.isEmpty() || tags.has('historic')) return
+          const rootEl = editor.getRootElement()
+          if (!rootEl || !rootEl.contains(document.activeElement)) return
+
+          const prevHrKeys = new Set<string>()
+        prevEditorState.read(() => {
+          for (const child of $getRoot().getChildren()) {
+            if (isHorizontalRuleNode(child)) {
+              prevHrKeys.add(child.getKey())
+            }
+          }
+        })
+
+        const newHrKeys: string[] = []
+        editorState.read(() => {
+          for (const child of $getRoot().getChildren()) {
+            if (isHorizontalRuleNode(child) && !prevHrKeys.has(child.getKey())) {
+              newHrKeys.push(child.getKey())
+            }
+          }
+        })
+
+        if (newHrKeys.length === 0) return
+
+        editor.update(
+          () => {
+            const root = $getRoot()
+            const newHrKeySet = new Set(newHrKeys)
+            for (const child of root.getChildren()) {
+              if (!isHorizontalRuleNode(child) || !newHrKeySet.has(child.getKey())) continue
+
+              const prev = child.getPreviousSibling()
+              if (
+                prev &&
+                ($isHeadingNode(prev) || $isQuoteNode(prev)) &&
+                prev.getTextContent().trim() === ''
+              ) {
+                prev.remove()
+              }
+
+              const next = child.getNextSibling()
+              if (!next) {
+                const paragraph = $createParagraphNode()
+                child.insertAfter(paragraph)
+                paragraph.select()
+              } else if (
+                ($isHeadingNode(next) ||
+                  $isQuoteNode(next) ||
+                  next.getType() === 'list') &&
+                next.getTextContent().trim() === ''
+              ) {
+                const paragraph = $createParagraphNode()
+                next.replace(paragraph)
+                paragraph.select()
+              } else if ($isNodeSelection($getSelection()) && $isElementNode(next)) {
+                next.selectStart()
+              }
+            }
+          },
+          { tag: HISTORY_MERGE_TAG },
+        )
+      })
+
+      return () => {
+        unregisterBackspace()
+        unregisterDelete()
+        unregisterEnter()
+        unregisterUpdate()
       }
     })
   },
@@ -818,6 +1060,43 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
   const isQuote = currentBlockType === 'quote'
   const isLinkActive = linkDialogState.type !== 'inactive'
 
+  const handleInsertDivider = () => {
+    if (!activeEditor) return
+    activeEditor.focus(() => {
+      activeEditor.update(() => {
+        const selection = $getSelection()
+        if (!$isRangeSelection(selection)) return
+
+        const anchorNode = selection.anchor.getNode()
+        const topLevel = anchorNode.getTopLevelElement()
+        if (!topLevel) return
+
+        if ($isHeadingNode(topLevel) || $isQuoteNode(topLevel)) {
+          if (topLevel.getTextContent().trim() === '') {
+            const paragraph = $createParagraphNode()
+            topLevel.replace(paragraph)
+            paragraph.select()
+          } else if (
+            selection.isCollapsed() &&
+            isAtEndOfTopLevel(anchorNode, selection.anchor.offset, topLevel)
+          ) {
+            const paragraph = $createParagraphNode()
+            topLevel.insertAfter(paragraph)
+            paragraph.select()
+          } else if (
+            selection.isCollapsed() &&
+            isAtStartOfTopLevel(anchorNode, selection.anchor.offset, topLevel)
+          ) {
+            const paragraph = $createParagraphNode()
+            topLevel.insertBefore(paragraph)
+            paragraph.select()
+          }
+        }
+      })
+      insertThematicBreak()
+    })
+  }
+
   const handleOpenLink = () => {
     if (linkDialogState.type === 'preview') {
       switchFromPreviewToLinkEdit()
@@ -1118,7 +1397,7 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
 
         <ToolbarIconButton
           label="Horizontal divider"
-          onClick={() => insertThematicBreak()}
+          onClick={handleInsertDivider}
         >
           <Minus className="h-3.5 w-3.5" />
         </ToolbarIconButton>
@@ -1363,6 +1642,7 @@ export function MarkdownEditor({
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3] }),
       listsPlugin(),
       thematicBreakPlugin(),
+      horizontalRuleBehaviorPlugin(),
       linkPlugin(),
       linkDialogPlugin({
         LinkDialog: EmptyLinkDialog,
