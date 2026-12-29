@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Archive,
   ArrowRight,
+  Asterisk,
   AudioWaveform,
   Bookmark,
   BookMarked,
@@ -246,6 +247,16 @@ function CommandPaletteAudioWidget({ onEnterAmbient }: CommandPaletteAudioWidget
   )
 }
 
+interface CommandSubGroupProps {
+  nested: boolean
+  children: React.ReactNode
+}
+
+function CommandSubGroup({ nested, children }: CommandSubGroupProps) {
+  if (!nested) return <>{children}</>
+  return <div className="mb-1 ml-[17.5px] border-l border-border/75 pl-2.5">{children}</div>
+}
+
 interface CommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -291,6 +302,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     action()
   }
 
+  const runToggle = (action: () => void) => {
+    hapticTap()
+    action()
+  }
+
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setQuery('')
@@ -302,6 +318,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'
 
   const showAudioWidget = audio.isOpen && Boolean(audio.activeTrack) && !isSearching
+  const childItemClassName = !isSearching
+    ? 'min-h-[38px] py-2 text-foreground/90 sm:min-h-0 sm:py-1.5'
+    : undefined
 
   const dailyPracticeGroup = !isPublicMode && (
     <CommandGroup heading="Daily Practice">
@@ -310,59 +329,62 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         onSelect={() => runAction(() => void navigate({ to: '/read', search: dateSearch }))}
       >
         <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Today’s Reading</span>
-        <CommandShortcut>Devo</CommandShortcut>
+        <span className="font-medium">Today’s Reading</span>
       </CommandItem>
+
       <CommandItem
         value="Reflect journal daily reflection"
         onSelect={() => runAction(() => void navigate({ to: '/reflect', search: dateSearch }))}
       >
         <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Reflect</span>
-        <CommandShortcut>Devo</CommandShortcut>
+        <span className="font-medium">Reflect</span>
       </CommandItem>
-      <CommandItem
-        value="Write Edit Today's Reflection journal entry"
-        onSelect={() =>
-          runAction(() => void navigate({ to: '/reflect/edit', search: dateSearch }))
-        }
-      >
-        <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Write Today’s Reflection</span>
-        <CommandShortcut>Action</CommandShortcut>
-      </CommandItem>
-      <CommandItem
-        value="Reflection Archive past reflections history"
-        onSelect={() => runAction(() => void navigate({ to: '/reflect/archive' }))}
-      >
-        <Archive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Reflection Archive</span>
-        <CommandShortcut>Devo</CommandShortcut>
-      </CommandItem>
+      <CommandSubGroup nested={!isSearching}>
+        <CommandItem
+          value="Write Edit Today's Reflection journal entry"
+          className={childItemClassName}
+          onSelect={() =>
+            runAction(() => void navigate({ to: '/reflect/edit', search: dateSearch }))
+          }
+        >
+          <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Write Today’s Reflection</span>
+        </CommandItem>
+        <CommandItem
+          value="Reflection Archive past reflections history"
+          className={childItemClassName}
+          onSelect={() => runAction(() => void navigate({ to: '/reflect/archive' }))}
+        >
+          <Archive className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Reflection Archive</span>
+        </CommandItem>
+      </CommandSubGroup>
+
       <CommandItem
         value="Pray prayer list"
         onSelect={() => runAction(() => void navigate({ to: '/pray' }))}
       >
         <HeartHandshake className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Pray</span>
-        <CommandShortcut>Devo</CommandShortcut>
+        <span className="font-medium">Pray</span>
       </CommandItem>
-      <CommandItem
-        value="New Prayer create add prayer request"
-        onSelect={() => runAction(() => void navigate({ to: '/pray/new' }))}
-      >
-        <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>New Prayer</span>
-        <CommandShortcut>Action</CommandShortcut>
-      </CommandItem>
-      <CommandItem
-        value="The Lord's Prayer guided prayer"
-        onSelect={() => runAction(() => void navigate({ to: '/pray/lords-prayer' }))}
-      >
-        <ScrollText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>The Lord’s Prayer</span>
-        <CommandShortcut>Devo</CommandShortcut>
-      </CommandItem>
+      <CommandSubGroup nested={!isSearching}>
+        <CommandItem
+          value="New Prayer create add prayer request"
+          className={childItemClassName}
+          onSelect={() => runAction(() => void navigate({ to: '/pray/new' }))}
+        >
+          <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>New Prayer</span>
+        </CommandItem>
+        <CommandItem
+          value="The Lord's Prayer guided prayer"
+          className={childItemClassName}
+          onSelect={() => runAction(() => void navigate({ to: '/pray/lords-prayer' }))}
+        >
+          <ScrollText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>The Lord’s Prayer</span>
+        </CommandItem>
+      </CommandSubGroup>
     </CommandGroup>
   )
 
@@ -373,64 +395,65 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         onSelect={() => runAction(() => void navigate({ to: '/bible' }))}
       >
         <BookMarked className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Bible Reader</span>
-        <CommandShortcut>Bible</CommandShortcut>
+        <span className="font-medium">Bible Reader</span>
       </CommandItem>
-      <CommandItem
-        value="Bible Books browse chapters testament"
-        onSelect={() => runAction(() => void navigate({ to: '/bible/browse' }))}
-      >
-        <Library className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Browse Books</span>
-        <CommandShortcut>Bible</CommandShortcut>
-      </CommandItem>
-      <CommandItem
-        value="Bible Search keyword semantic meaning"
-        onSelect={() => runAction(() => void navigate({ to: '/bible/search' }))}
-      >
-        <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Search Bible</span>
-        <CommandShortcut>Bible</CommandShortcut>
-      </CommandItem>
-      {!isPublicMode && (
-        <>
-          <CommandItem
-            value="Bookmarks saved chapters verses"
-            onSelect={() => runAction(() => void navigate({ to: '/bible/bookmarks' }))}
-          >
-            <Bookmark className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>Bookmarks</span>
-            <CommandShortcut>Study</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value="Highlights tagged verses categories"
-            onSelect={() => runAction(() => void navigate({ to: '/bible/highlights' }))}
-          >
-            <Highlighter
-              className="h-4 w-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <span>Highlights</span>
-            <CommandShortcut>Study</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value="Margin Notes study notes journal"
-            onSelect={() => runAction(() => void navigate({ to: '/bible/notes' }))}
-          >
-            <Feather className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>Margin Notes</span>
-            <CommandShortcut>Study</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value="Reading History recent chapters"
-            onSelect={() => runAction(() => void navigate({ to: '/bible/history' }))}
-          >
-            <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>Reading History</span>
-            <CommandShortcut>Study</CommandShortcut>
-          </CommandItem>
-        </>
-      )}
+      <CommandSubGroup nested={!isSearching}>
+        <CommandItem
+          value="Bible Books browse chapters testament"
+          className={childItemClassName}
+          onSelect={() => runAction(() => void navigate({ to: '/bible/browse' }))}
+        >
+          <Library className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Browse Books</span>
+        </CommandItem>
+        <CommandItem
+          value="Bible Search keyword semantic meaning"
+          className={childItemClassName}
+          onSelect={() => runAction(() => void navigate({ to: '/bible/search' }))}
+        >
+          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Search Bible</span>
+        </CommandItem>
+        {!isPublicMode && (
+          <>
+            <CommandItem
+              value="Bookmarks saved chapters verses"
+              className={childItemClassName}
+              onSelect={() => runAction(() => void navigate({ to: '/bible/bookmarks' }))}
+            >
+              <Bookmark className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>Bookmarks</span>
+            </CommandItem>
+            <CommandItem
+              value="Highlights tagged verses categories"
+              className={childItemClassName}
+              onSelect={() => runAction(() => void navigate({ to: '/bible/highlights' }))}
+            >
+              <Highlighter
+                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span>Highlights</span>
+            </CommandItem>
+            <CommandItem
+              value="Margin Notes study notes journal"
+              className={childItemClassName}
+              onSelect={() => runAction(() => void navigate({ to: '/bible/notes' }))}
+            >
+              <Feather className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>Margin Notes</span>
+            </CommandItem>
+            <CommandItem
+              value="Reading History recent chapters"
+              className={childItemClassName}
+              onSelect={() => runAction(() => void navigate({ to: '/bible/history' }))}
+            >
+              <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>Reading History</span>
+            </CommandItem>
+          </>
+        )}
+      </CommandSubGroup>
     </CommandGroup>
   )
 
@@ -471,61 +494,86 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       {!isPublicMode && (
         <>
           <CommandItem
-            value="Toggle Red Letters words of Christ Jesus"
-            onSelect={() =>
-              runAction(
-                () => void updateReadingSettings({ redLetters: !readingSettings.redLetters }),
-              )
-            }
-          >
-            <Type className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>{readingSettings.redLetters ? 'Hide Red Letters' : 'Show Red Letters'}</span>
-            <CommandShortcut>{readingSettings.redLetters ? 'On' : 'Off'}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value="Toggle Verse Numbers chapter numbers"
-            onSelect={() =>
-              runAction(
-                () =>
-                  void updateReadingSettings({
-                    showVerseNumbers: !readingSettings.showVerseNumbers,
-                  }),
-              )
-            }
-          >
-            <Hash className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>
-              {readingSettings.showVerseNumbers ? 'Hide Verse Numbers' : 'Show Verse Numbers'}
-            </span>
-            <CommandShortcut>{readingSettings.showVerseNumbers ? 'On' : 'Off'}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value={`${nextThemeLabel} appearance dark light mode`}
-            onSelect={() => runAction(() => setTheme(theme === 'dark' ? 'light' : 'dark'))}
-          >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <span>{nextThemeLabel}</span>
-          </CommandItem>
-          {theme !== 'system' && (
-            <CommandItem
-              value="Use System Theme auto appearance"
-              onSelect={() => runAction(() => setTheme('system'))}
-            >
-              <Monitor className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Use System Theme</span>
-            </CommandItem>
-          )}
-          <CommandItem
             value="Settings preferences appearance audio"
             onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
           >
             <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span>Settings</span>
+            <span className="font-medium">Settings</span>
           </CommandItem>
+          <CommandSubGroup nested={!isSearching}>
+            <CommandItem
+              value="Toggle Red Letters words of Christ Jesus"
+              className={childItemClassName}
+              onSelect={() =>
+                runToggle(
+                  () => void updateReadingSettings({ redLetters: !readingSettings.redLetters }),
+                )
+              }
+            >
+              <Type className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>{readingSettings.redLetters ? 'Hide Red Letters' : 'Show Red Letters'}</span>
+              <CommandShortcut>{readingSettings.redLetters ? 'On' : 'Off'}</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="Toggle Verse Numbers chapter numbers"
+              className={childItemClassName}
+              onSelect={() =>
+                runToggle(
+                  () =>
+                    void updateReadingSettings({
+                      showVerseNumbers: !readingSettings.showVerseNumbers,
+                    }),
+                )
+              }
+            >
+              <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>
+                {readingSettings.showVerseNumbers ? 'Hide Verse Numbers' : 'Show Verse Numbers'}
+              </span>
+              <CommandShortcut>{readingSettings.showVerseNumbers ? 'On' : 'Off'}</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="Toggle Footnotes markers cross references study notes"
+              className={childItemClassName}
+              onSelect={() =>
+                runToggle(
+                  () =>
+                    void updateReadingSettings({
+                      showFootnotes: !readingSettings.showFootnotes,
+                    }),
+                )
+              }
+            >
+              <Asterisk className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>{readingSettings.showFootnotes ? 'Hide Footnotes' : 'Show Footnotes'}</span>
+              <CommandShortcut>{readingSettings.showFootnotes ? 'On' : 'Off'}</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="Switch Theme appearance dark light mode"
+              className={childItemClassName}
+              onSelect={() => runToggle(() => setTheme(theme === 'dark' ? 'light' : 'dark'))}
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span>{nextThemeLabel}</span>
+            </CommandItem>
+            {theme !== 'system' && (
+              <CommandItem
+                value="Use System Theme auto appearance"
+                className={childItemClassName}
+                onSelect={() => runToggle(() => setTheme('system'))}
+              >
+                <Monitor
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span>Use System Theme</span>
+              </CommandItem>
+            )}
+          </CommandSubGroup>
         </>
       )}
     </CommandGroup>
@@ -558,7 +606,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <CommandGroup heading="Scripture">
               {parsedRef && parsedRefLabel && (
                 <CommandItem
-                  value={`jump ${normalizedQuery} ${parsedRefLabel}`}
+                  value={normalizedQuery}
+                  keywords={['jump', parsedRefLabel, 'bible']}
                   onSelect={() =>
                     runAction(() => {
                       void navigate({
@@ -583,22 +632,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               {normalizedQuery.length >= 2 && (
                 <>
                   <CommandItem
-                    value={`search bible keyword ${normalizedQuery}`}
-                    onSelect={() =>
-                      runAction(() => {
-                        void navigate({
-                          to: '/bible/search',
-                          search: { q: normalizedQuery, mode: 'keyword' },
-                        })
-                      })
-                    }
-                  >
-                    <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">Search “{normalizedQuery}”</span>
-                    <CommandShortcut>Keyword</CommandShortcut>
-                  </CommandItem>
-                  <CommandItem
-                    value={`search bible meaning semantic ${normalizedQuery}`}
+                    value={`${normalizedQuery} meaning`}
+                    keywords={['search', 'bible', 'semantic']}
                     onSelect={() =>
                       runAction(() => {
                         void navigate({
@@ -611,6 +646,22 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                     <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <span className="truncate">Search “{normalizedQuery}”</span>
                     <CommandShortcut>Meaning</CommandShortcut>
+                  </CommandItem>
+                  <CommandItem
+                    value={`${normalizedQuery} keyword`}
+                    keywords={['search', 'bible']}
+                    onSelect={() =>
+                      runAction(() => {
+                        void navigate({
+                          to: '/bible/search',
+                          search: { q: normalizedQuery, mode: 'keyword' },
+                        })
+                      })
+                    }
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">Search “{normalizedQuery}”</span>
+                    <CommandShortcut>Keyword</CommandShortcut>
                   </CommandItem>
                 </>
               )}
