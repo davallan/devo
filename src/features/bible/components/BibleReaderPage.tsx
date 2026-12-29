@@ -43,12 +43,13 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
-import { hapticSuccess } from '@/lib/haptics'
+import { hapticSuccess, hapticTap } from '@/lib/haptics'
 
 export function BibleReaderPage() {
   const search = useSearch({ from: '/read' })
@@ -582,6 +583,19 @@ export function BibleReaderPage() {
         bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}
         onShare={() => void shareSelectedVerse()}
+        onCreateImage={
+          selectedVerse
+            ? () => {
+                hapticTap()
+                saveVerseImageDraft({
+                  text: selectedVerse.groups.map((g) => g.text).join('\n\n'),
+                  reference: selectedVerse.reference,
+                })
+                clearSelection()
+                void navigate({ to: '/bible/verse-image' })
+              }
+            : undefined
+        }
         onAddToReflection={isPublicMode ? undefined : () => void addSelectedVerseToReflection()}
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onClearSelection={clearSelection}

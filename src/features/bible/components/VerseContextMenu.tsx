@@ -12,6 +12,7 @@ import {
   Feather,
   HeartHandshake,
   Highlighter,
+  Image as ImageIcon,
   Loader2,
   NotebookPen,
   Plus,
@@ -75,6 +76,7 @@ interface VerseContextMenuProps {
   bookmarkControl?: VerseBookmarkControl | null
   onCopy?: () => void
   onShare?: () => void
+  onCreateImage?: () => void
   onAddToReflection?: () => void
   onAddToMarginNote?: () => void
   onCreatePrayer?: () => void
@@ -94,6 +96,7 @@ export function VerseContextMenu({
   bookmarkControl = null,
   onCopy,
   onShare,
+  onCreateImage,
   onAddToReflection,
   onAddToMarginNote,
   onCreatePrayer,
@@ -195,6 +198,7 @@ export function VerseContextMenu({
     onAddToReflection,
     onAddToMarginNote,
     onCreatePrayer,
+    onCreateImage,
     onShare,
   ].filter(Boolean).length
 
@@ -204,7 +208,7 @@ export function VerseContextMenu({
   const hasExpandableContent =
     verseFootnotes.length > 0 ||
     (highlightControl !== null && expandedActionsCount > 0) ||
-    (!highlightControl && Boolean(onShare))
+    (!highlightControl && Boolean(onShare || onCreateImage))
 
   const isExpanded = hasExpandableContent && expanded
 
@@ -709,6 +713,19 @@ export function VerseContextMenu({
             >
               <HeartHandshake className="h-3.5 w-3.5" />
               <span>Create prayer</span>
+            </Button>
+          )}
+          {onCreateImage && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={savingQuote}
+              onClick={onCreateImage}
+              className="h-9 gap-1.5 px-3 text-xs sm:h-8"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              <span>Create image</span>
             </Button>
           )}
           {onShare && (

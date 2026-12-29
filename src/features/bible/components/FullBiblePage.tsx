@@ -49,6 +49,7 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { hapticTap } from '@/lib/haptics'
@@ -950,6 +951,20 @@ export function FullBiblePage() {
         bookmarkControl={bookmarkControl}
         onCopy={() => void copySelectedVerse()}
         onShare={() => void shareSelectedVerse()}
+        onCreateImage={
+          selectedVerse
+            ? () => {
+                hapticTap()
+                saveVerseImageDraft({
+                  text: selectedVerse.groups.map((g) => g.text).join('\n\n'),
+                  reference: selectedVerse.reference,
+                })
+                clearSelection()
+                clearReferenceParams()
+                void navigate({ to: '/bible/verse-image' })
+              }
+            : undefined
+        }
         onCreatePrayer={isPublicMode ? undefined : () => void createPrayerFromSelectedVerse()}
         onAddToMarginNote={isPublicMode ? undefined : () => void addSelectedVerseToMarginNote()}
         onClearSelection={() => {

@@ -1,10 +1,11 @@
 const FORM_RETURN_HREF_KEY = 'devo:form_return_href'
 
-/** Returns true for standalone full-viewport input form routes. */
+/** Returns true for standalone full-viewport input form / tool routes. */
 export function isStandaloneFormRoute(pathname: string): boolean {
   return (
     pathname === '/pray/new' ||
     pathname === '/reflect/edit' ||
+    pathname === '/bible/verse-image' ||
     /^\/pray\/[^/]+\/edit$/.test(pathname)
   )
 }

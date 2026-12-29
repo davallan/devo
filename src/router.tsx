@@ -48,6 +48,10 @@ const BibleSearchPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleSearchPage'),
   'BibleSearchPage',
 )
+const VerseImageStudioPage = lazyRouteComponent(
+  () => import('@/features/bible/components/VerseImageStudioPage'),
+  'VerseImageStudioPage',
+)
 const ReflectJournalPage = lazyRouteComponent(
   () => import('@/features/reflect/components/ReflectJournalPage'),
   'ReflectJournalPage',
@@ -289,6 +293,12 @@ const bibleSearchRoute = createRoute({
   component: BibleSearchPage,
 })
 
+const bibleVerseImageRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'verse-image',
+  component: VerseImageStudioPage,
+})
+
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
   date: isValidDateKey(search.date) ? search.date : undefined,
 })
@@ -456,6 +466,7 @@ const routeTree = rootRoute.addChildren([
     bibleBookmarksRoute,
     bibleNotesRoute,
     bibleSearchRoute,
+    bibleVerseImageRoute,
   ]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute, reflectArchiveRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),
