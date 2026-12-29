@@ -329,7 +329,6 @@ function TodayReadingSubItems({
               />
             )}
             <span className="truncate">{passage.reference}</span>
-            <CommandShortcut>{passage.label}</CommandShortcut>
           </CommandItem>
         )
       })}
@@ -346,7 +345,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { isPublicMode } = useAuth()
-  const { activeDateKey } = useActiveDate()
+  const { activeDateKey, setActiveDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
   const { theme, setTheme, readingSettings, updateReadingSettings } = usePreferences()
   const audio = usePassageAudio()
@@ -406,20 +405,27 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     <CommandGroup heading="Daily Practice">
       <CommandItem
         value="Today's Reading daily devo read plan"
-        onSelect={() => runAction(() => void navigate({ to: '/read', search: dateSearch }))}
+        onSelect={() =>
+          runAction(() => {
+            setActiveDateKey(todayKey)
+            void navigate({ to: '/read' })
+            window.scrollTo({ top: 0 })
+          })
+        }
       >
         <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="font-medium">Today’s Reading</span>
       </CommandItem>
       <TodayReadingSubItems
-        dateKey={activeDateKey}
+        dateKey={todayKey}
         nested={!isSearching}
         itemClassName={childItemClassName}
         onSelectPassage={(passageId) =>
           runAction(() => {
+            setActiveDateKey(todayKey)
             void navigate({
               to: '/read',
-              search: { ...dateSearch, passage: passageId },
+              search: { passage: passageId },
             })
             window.scrollTo({ top: 0 })
           })
