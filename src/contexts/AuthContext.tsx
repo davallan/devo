@@ -24,6 +24,7 @@ const USER_LOCAL_STORAGE_KEYS = [
   'devo:margin_notes_open',
   'devo:margin_notes:v1',
   'devo:bible_history:v1',
+  'devo:verse_image_configs:v1',
   'devo:prayers:local:v1',
   'devo:reflections:local:v1',
 ] as const

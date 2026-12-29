@@ -42,14 +42,12 @@ import {
   type ReadingFontFamily,
 } from '@/contexts/preferences-context'
 import { useToast } from '@/contexts/toast-context'
+import { useVerseImageConfigs } from '@/features/bible/hooks/useVerseImageConfigs'
 import {
   clearVerseImageDraft,
   DEFAULT_SAMPLE_VERSE,
-  deleteVerseImageConfig,
-  loadSavedVerseImageConfigs,
   readVerseImageDraft,
   resolveVerseImagePalette,
-  saveVerseImageConfig,
   VERSE_IMAGE_ASPECT_RATIOS,
   VERSE_IMAGE_BACKGROUND_OPTIONS,
   VERSE_IMAGE_FONT_SPECS,
@@ -365,9 +363,7 @@ export function VerseImageStudioPage() {
     }
   })
 
-  const [savedConfigs, setSavedConfigs] = useState<SavedVerseImageConfig[]>(() =>
-    loadSavedVerseImageConfigs(),
-  )
+  const { savedConfigs, isSynced, saveConfig, deleteConfig } = useVerseImageConfigs()
   const [justSaved, setJustSaved] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [shaderTick, setShaderTick] = useState(0)
@@ -428,12 +424,22 @@ export function VerseImageStudioPage() {
     })
   }
 
-  const handleSaveConfig = () => {
-    hapticSuccess()
-    const next = saveVerseImageConfig(config)
-    setSavedConfigs(next)
-    setJustSaved(true)
-    showToast({ message: 'Design configuration saved locally' })
+  const handleSaveConfig = async () => {
+    try {
+      await saveConfig(config)
+      hapticSuccess()
+      setJustSaved(true)
+      showToast({
+        message: isSynced
+          ? 'Design configuration saved'
+          : 'Design configuration saved locally',
+      })
+    } catch {
+      showToast({
+        message: 'Could not save configuration. Please try again.',
+        variant: 'destructive',
+      })
+    }
   }
 
   const handleDownload = async () => {
@@ -446,7 +452,9 @@ export function VerseImageStudioPage() {
       const blob = await exportVerseImagePngBlob(config, shaderEl)
       const filename = buildVerseImageFilename(config.reference, config.colorTheme)
       downloadVerseImageBlob(blob, filename)
-      setSavedConfigs(saveVerseImageConfig(config))
+      void saveConfig(config).catch((err) => {
+        console.error('Failed to save verse image config:', err)
+      })
       setJustSaved(true)
       hapticSuccess()
       showToast({ message: 'Verse image downloaded' })
@@ -474,7 +482,9 @@ export function VerseImageStudioPage() {
         title: config.reference || 'Scripture Verse',
         files: [file],
       })
-      setSavedConfigs(saveVerseImageConfig(config))
+      void saveConfig(config).catch((err) => {
+        console.error('Failed to save verse image config:', err)
+      })
       setJustSaved(true)
       hapticSuccess()
     } catch (err) {
@@ -507,9 +517,16 @@ export function VerseImageStudioPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleDeleteSaved = (id: string) => {
+  const handleDeleteSaved = async (id: string) => {
     hapticTap()
-    setSavedConfigs(deleteVerseImageConfig(id))
+    try {
+      await deleteConfig(id)
+    } catch {
+      showToast({
+        message: 'Could not delete configuration. Please try again.',
+        variant: 'destructive',
+      })
+    }
   }
 
   const previewMaxWidthClass =
@@ -588,9 +605,9 @@ export function VerseImageStudioPage() {
             type="button"
             variant="outline"
             disabled={!config.text.trim()}
-            onClick={handleSaveConfig}
+            onClick={() => void handleSaveConfig()}
             className="shrink-0 gap-1.5 whitespace-nowrap"
-            title="Save configuration locally"
+            title={isSynced ? 'Save design configuration' : 'Save configuration locally'}
           >
             {justSaved ? (
               <Check className="h-4 w-4 shrink-0 text-primary" />
@@ -798,7 +815,9 @@ export function VerseImageStudioPage() {
                   {savedConfigs.length}
                 </Badge>
               </div>
-              <span className="text-[11px] text-muted-foreground">Stored on this device</span>
+              <span className="text-[11px] text-muted-foreground">
+                {isSynced ? 'Synced across devices' : 'Stored on this device'}
+              </span>
             </div>
 
             <div className="divide-y divide-border/70 rounded-xl border border-border/70">
@@ -845,7 +864,7 @@ export function VerseImageStudioPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      onClick={() => handleDeleteSaved(item.id)}
+                      onClick={() => void handleDeleteSaved(item.id)}
                       aria-label={`Delete saved configuration for ${item.reference || 'verse'}`}
                       className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
                     >

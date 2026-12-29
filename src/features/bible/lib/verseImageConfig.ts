@@ -34,6 +34,11 @@ export interface SavedVerseImageConfig extends VerseImageConfig {
   createdAt: number
 }
 
+/** Pure config payload persisted to Firestore (never includes rendered image data). */
+export interface StoredVerseImageConfig extends VerseImageConfig {
+  createdAt: number
+}
+
 export interface VerseImageDraft {
   text: string
   reference: string
@@ -264,8 +269,9 @@ export function resolveVerseImagePalette(
 }
 
 const VERSE_IMAGE_DRAFT_KEY = 'devo:verse_image_draft:v1'
-const SAVED_CONFIGS_KEY = 'devo:verse_image_configs:v1'
-const MAX_SAVED_CONFIGS = 40
+export const SAVED_VERSE_IMAGE_CONFIGS_KEY = 'devo:verse_image_configs:v1'
+export const VERSE_IMAGE_CONFIGS_UPDATED_EVENT = 'devo:verse-image-configs-updated'
+export const MAX_SAVED_VERSE_IMAGE_CONFIGS = 40
 
 /** Stores a selected verse draft in sessionStorage before opening `/bible/verse-image`. */
 export function saveVerseImageDraft(draft: VerseImageDraft): void {
@@ -341,11 +347,66 @@ function isValidAspectRatio(val: unknown): val is VerseImageAspectRatio {
   return val === 'square' || val === 'portrait' || val === 'story' || val === 'landscape'
 }
 
+/** Validates and normalizes a raw config record (never includes rendered image data). */
+export function normalizeSavedVerseImageConfig(
+  id: string,
+  raw: unknown,
+): SavedVerseImageConfig | null {
+  if (!id || !raw || typeof raw !== 'object') return null
+  const rec = raw as Partial<SavedVerseImageConfig>
+  if (typeof rec.text !== 'string' || !rec.text.trim()) return null
+  const colorTheme = isValidColorTheme(rec.colorTheme) ? rec.colorTheme : 'parchment'
+  return {
+    id,
+    createdAt:
+      typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
+        ? rec.createdAt
+        : Date.now(),
+    text: rec.text,
+    reference: typeof rec.reference === 'string' ? rec.reference : '',
+    colorTheme,
+    mode: colorTheme === 'midnight' ? 'dark' : rec.mode === 'dark' ? 'dark' : 'light',
+    backgroundEffect: isValidBackgroundEffect(rec.backgroundEffect)
+      ? rec.backgroundEffect
+      : 'mesh',
+    frameSeed:
+      typeof rec.frameSeed === 'number' && Number.isFinite(rec.frameSeed)
+        ? rec.frameSeed
+        : 12000,
+    fontFamily: isValidFontFamily(rec.fontFamily) ? rec.fontFamily : 'serif',
+    aspectRatio: isValidAspectRatio(rec.aspectRatio) ? rec.aspectRatio : 'square',
+    alignment: rec.alignment === 'left' ? 'left' : 'center',
+    framed: typeof rec.framed === 'boolean' ? rec.framed : true,
+    showAttribution: typeof rec.showAttribution === 'boolean' ? rec.showAttribution : false,
+  }
+}
+
+/** Explicitly picks only the lightweight generation parameters for storage (never image bytes). */
+export function serializeVerseImageConfigForStorage(
+  config: VerseImageConfig,
+  createdAt: number,
+): StoredVerseImageConfig {
+  return {
+    text: config.text.trim(),
+    reference: config.reference.trim(),
+    colorTheme: config.colorTheme,
+    mode: config.colorTheme === 'midnight' ? 'dark' : config.mode,
+    backgroundEffect: config.backgroundEffect,
+    frameSeed: Number.isFinite(config.frameSeed) ? config.frameSeed : 12000,
+    fontFamily: config.fontFamily,
+    aspectRatio: config.aspectRatio,
+    alignment: config.alignment,
+    framed: Boolean(config.framed),
+    showAttribution: Boolean(config.showAttribution),
+    createdAt,
+  }
+}
+
 /** Loads locally saved verse image generation configurations (never stores rendered images). */
 export function loadSavedVerseImageConfigs(): SavedVerseImageConfig[] {
   if (typeof window === 'undefined') return []
   try {
-    const raw = window.localStorage.getItem(SAVED_CONFIGS_KEY)
+    const raw = window.localStorage.getItem(SAVED_VERSE_IMAGE_CONFIGS_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -354,35 +415,17 @@ export function loadSavedVerseImageConfigs(): SavedVerseImageConfig[] {
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue
       const rec = item as Partial<SavedVerseImageConfig>
-      if (typeof rec.id !== 'string' || typeof rec.text !== 'string') continue
-      out.push({
-        id: rec.id,
-        createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
-        text: rec.text,
-        reference: typeof rec.reference === 'string' ? rec.reference : '',
-        colorTheme: isValidColorTheme(rec.colorTheme) ? rec.colorTheme : 'parchment',
-        mode: rec.mode === 'dark' ? 'dark' : 'light',
-        backgroundEffect: isValidBackgroundEffect(rec.backgroundEffect)
-          ? rec.backgroundEffect
-          : 'mesh',
-        frameSeed:
-          typeof rec.frameSeed === 'number' && Number.isFinite(rec.frameSeed)
-            ? rec.frameSeed
-            : 12000,
-        fontFamily: isValidFontFamily(rec.fontFamily) ? rec.fontFamily : 'serif',
-        aspectRatio: isValidAspectRatio(rec.aspectRatio) ? rec.aspectRatio : 'square',
-        alignment: rec.alignment === 'left' ? 'left' : 'center',
-        framed: typeof rec.framed === 'boolean' ? rec.framed : true,
-        showAttribution: typeof rec.showAttribution === 'boolean' ? rec.showAttribution : false,
-      })
+      if (typeof rec.id !== 'string' || !rec.id) continue
+      const normalized = normalizeSavedVerseImageConfig(rec.id, rec)
+      if (normalized) out.push(normalized)
     }
-    return out.slice(0, MAX_SAVED_CONFIGS)
+    return out.slice(0, MAX_SAVED_VERSE_IMAGE_CONFIGS)
   } catch {
     return []
   }
 }
 
-function isSameConfig(a: VerseImageConfig, b: VerseImageConfig): boolean {
+export function isSameVerseImageConfig(a: VerseImageConfig, b: VerseImageConfig): boolean {
   return (
     a.text.trim() === b.text.trim() &&
     a.reference.trim() === b.reference.trim() &&
@@ -398,11 +441,22 @@ function isSameConfig(a: VerseImageConfig, b: VerseImageConfig): boolean {
   )
 }
 
-function generateConfigId(): string {
+export function generateVerseImageConfigId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
   return `vi-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/** Removes locally cached verse image configurations (e.g., after migrating to Firestore). */
+export function clearLocalSavedVerseImageConfigs(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(SAVED_VERSE_IMAGE_CONFIGS_KEY)
+    window.dispatchEvent(new CustomEvent(VERSE_IMAGE_CONFIGS_UPDATED_EVENT))
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 /** Persists a verse image configuration locally in localStorage, deduplicating identical configs. */
@@ -413,16 +467,17 @@ export function saveVerseImageConfig(config: VerseImageConfig): SavedVerseImageC
     text: config.text.trim(),
     reference: config.reference.trim(),
   }
-  const filtered = existing.filter((item) => !isSameConfig(item, normalized))
+  const filtered = existing.filter((item) => !isSameVerseImageConfig(item, normalized))
   const entry: SavedVerseImageConfig = {
     ...normalized,
-    id: generateConfigId(),
+    id: generateVerseImageConfigId(),
     createdAt: Date.now(),
   }
-  const next = [entry, ...filtered].slice(0, MAX_SAVED_CONFIGS)
+  const next = [entry, ...filtered].slice(0, MAX_SAVED_VERSE_IMAGE_CONFIGS)
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(SAVED_CONFIGS_KEY, JSON.stringify(next))
+      window.localStorage.setItem(SAVED_VERSE_IMAGE_CONFIGS_KEY, JSON.stringify(next))
+      window.dispatchEvent(new CustomEvent(VERSE_IMAGE_CONFIGS_UPDATED_EVENT))
     } catch {
       // Ignore storage quota errors
     }
@@ -436,7 +491,8 @@ export function deleteVerseImageConfig(id: string): SavedVerseImageConfig[] {
   const next = existing.filter((item) => item.id !== id)
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(SAVED_CONFIGS_KEY, JSON.stringify(next))
+      window.localStorage.setItem(SAVED_VERSE_IMAGE_CONFIGS_KEY, JSON.stringify(next))
+      window.dispatchEvent(new CustomEvent(VERSE_IMAGE_CONFIGS_UPDATED_EVENT))
     } catch {
       // Ignore storage errors
     }
