@@ -727,7 +727,7 @@ async function runDownloadAndInit(
 
   const manifestRes = await fetch(MANIFEST_URL, { signal, cache: 'reload' })
   if (!manifestRes.ok) {
-    throw new Error(`Could not load semantic index manifest (${manifestRes.status})`)
+    throw new Error('Could not download Meaning Search data. Please check your connection and try again.')
   }
   const manifest = (await manifestRes.json()) as SemanticIndexManifest
   const totalBytes =
@@ -791,7 +791,7 @@ async function ensureInitialized(
     initPromise = (async () => {
       const record = await getSemanticIndexRecord(translationId)
       if (!record) {
-        throw new Error('Semantic search index has not been downloaded yet.')
+        throw new Error('Enable Meaning Search first to search by topic or meaning.')
       }
       await hydrateFromRecord(record, undefined, enableReranker)
     })().finally(() => {
@@ -838,7 +838,7 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   const started = performance.now()
   await ensureInitialized(DEFAULT_OFFLINE_TRANSLATION, Boolean(msg.rerank))
   if (!activeVectors || !extractor || !activeRecordMeta) {
-    throw new Error('Semantic search engine failed to initialize.')
+    throw new Error('Could not start Meaning Search. Please try again.')
   }
 
   const trimmedQuery = msg.query.trim()
@@ -1125,7 +1125,7 @@ workerScope.addEventListener('message', (event) => {
       }
       workerScope.postMessage({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to set up semantic Bible search.',
+        message: err instanceof Error ? err.message : 'Could not finish setting up Meaning Search. Please try again.',
       })
     })
     return
@@ -1136,7 +1136,7 @@ workerScope.addEventListener('message', (event) => {
     void ensureInitialized(translationId, Boolean(msg.enableReranker)).catch((err) => {
       workerScope.postMessage({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Could not initialize semantic search.',
+        message: err instanceof Error ? err.message : 'Could not start Meaning Search. Please try again.',
       })
     })
     return
@@ -1153,7 +1153,7 @@ workerScope.addEventListener('message', (event) => {
       .catch((err) => {
         workerScope.postMessage({
           type: 'reranker-error',
-          message: err instanceof Error ? err.message : 'Failed to load precision reranker.',
+          message: err instanceof Error ? err.message : 'Could not enable Enhanced Accuracy. Please try again.',
         })
       })
     return
@@ -1171,7 +1171,7 @@ workerScope.addEventListener('message', (event) => {
       workerScope.postMessage({
         type: 'search-error',
         requestId: msg.requestId,
-        message: err instanceof Error ? err.message : 'Semantic search failed.',
+        message: err instanceof Error ? err.message : 'Could not complete Meaning Search. Please try again.',
       })
     })
   }

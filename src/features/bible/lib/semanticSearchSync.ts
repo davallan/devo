@@ -154,7 +154,7 @@ function terminateWorker(): void {
     worker.terminate()
     worker = null
   }
-  rejectAllPending('Semantic search worker reset.')
+  rejectAllPending('Meaning Search was reset.')
 }
 
 function ensureWorker(): Worker {
@@ -276,7 +276,7 @@ function ensureWorker(): Worker {
   })
 
   instance.addEventListener('error', (event) => {
-    const message = event.message || 'Semantic search worker failed unexpectedly.'
+    const message = event.message || 'Meaning Search ran into an issue. Please try again.'
     terminateWorker()
     setState({
       operation: 'idle',
@@ -324,7 +324,7 @@ export async function startSemanticIndexDownload(options?: { rebuild?: boolean }
   if (!isSemanticSearchSupported()) {
     setState({
       phase: 'idle',
-      error: 'Semantic search requires IndexedDB, Web Workers, and WebAssembly.',
+      error: 'Meaning Search isn’t supported in this browser.',
     })
     return
   }
@@ -334,7 +334,7 @@ export async function startSemanticIndexDownload(options?: { rebuild?: boolean }
     if (estimate && estimate.quotaBytes - estimate.usageBytes < 50 * 1024 * 1024) {
       setState({
         phase: 'idle',
-        error: 'Not enough free browser storage for semantic search (~50 MB needed).',
+        error: 'Not enough free space on this device to enable Meaning Search (about 50 MB needed).',
       })
       return
     }
@@ -447,7 +447,7 @@ export async function removeSemanticIndexData(): Promise<void> {
   } catch {
     setState({
       ...createInitialState(false),
-      error: 'Could not remove semantic search data.',
+      error: 'Could not remove Meaning Search. Please try again.',
     })
   }
 }

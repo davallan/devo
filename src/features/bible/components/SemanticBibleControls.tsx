@@ -21,8 +21,8 @@ interface SemanticBibleControlsProps {
 }
 
 /**
- * Displays opt-in on-device semantic Bible search status, live vector + model
- * download progress, and controls to enable, rebuild, or remove cached assets.
+ * Displays Meaning Search add-on status, live setup progress, and
+ * non-technical controls to enable, update, or remove it from this device.
  */
 export function SemanticBibleControls({
   offlineBibleReady,
@@ -36,8 +36,6 @@ export function SemanticBibleControls({
     isLoadingSummary,
     isDownloaded,
     needsUpdate,
-    engineReady,
-    backend,
     rerankerEnabled,
     rerankerLoading,
     rerankerError,
@@ -53,9 +51,9 @@ export function SemanticBibleControls({
     removeIndex,
   } = useSemanticBible()
 
-  const handleRemoveIndex = async () => {
+  const handleRemove = async () => {
     await removeIndex()
-    showToast({ message: 'Semantic search data removed' })
+    showToast({ message: 'Meaning Search removed' })
   }
 
   const showProgressBar = isDownloading || isClearing || rerankerLoading
@@ -63,26 +61,26 @@ export function SemanticBibleControls({
   let progressLabel = ''
   if (sync.phase === 'downloading-vectors') {
     if (sync.totalBytes && sync.totalBytes > 0) {
-      progressLabel = `Downloading Bible embeddings… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
+      progressLabel = `Downloading search data… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
     } else {
-      progressLabel = 'Downloading Bible embeddings…'
+      progressLabel = 'Downloading search data…'
     }
   } else if (sync.phase === 'loading-model') {
     if (sync.totalBytes && sync.totalBytes > 0) {
-      progressLabel = `Loading on-device model… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
+      progressLabel = `Setting up Meaning Search… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
     } else {
-      progressLabel = 'Loading on-device embedding model…'
+      progressLabel = 'Setting up Meaning Search…'
     }
   } else if (sync.phase === 'loading-reranker') {
     if (sync.totalBytes && sync.totalBytes > 0) {
-      progressLabel = `Loading precision reranker… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
+      progressLabel = `Enabling Enhanced Accuracy… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
     } else {
-      progressLabel = 'Loading precision reranker model…'
+      progressLabel = 'Enabling Enhanced Accuracy…'
     }
   } else if (sync.phase === 'indexing') {
-    progressLabel = 'Preparing in-browser vector index…'
+    progressLabel = 'Finishing setup…'
   } else if (sync.phase === 'clearing') {
-    progressLabel = 'Removing semantic search data…'
+    progressLabel = 'Removing Meaning Search…'
   }
 
   const lastUpdatedLabel =
@@ -92,53 +90,48 @@ export function SemanticBibleControls({
     <div className={cn('space-y-3', className)}>
       <div className="min-w-0 space-y-1">
         {showHeader && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {isDownloaded ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             ) : (
               <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             )}
             <span className="text-sm font-medium leading-none">Meaning Search</span>
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-              Experimental
-            </Badge>
-            {engineReady && backend && (
-              <span className="text-[11px] text-muted-foreground">
-                · {backend === 'webgpu' ? 'WebGPU' : 'WASM'}
-              </span>
+            {isDownloaded && (
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                {needsUpdate ? 'Update available' : 'Enabled'}
+              </Badge>
             )}
           </div>
         )}
 
         {isLoadingSummary ? (
-          <p className="text-xs text-muted-foreground">Checking semantic search cache…</p>
+          <p className="text-xs text-muted-foreground">Checking availability…</p>
         ) : !isSupported ? (
           <p className="text-xs text-muted-foreground">
-            On-device semantic search requires IndexedDB, Web Workers, and WebAssembly.
+            Meaning Search isn’t supported in this browser.
           </p>
         ) : !offlineBibleReady ? (
           <p className="text-xs text-muted-foreground">
-            Download the Offline Bible above first to enable private, on-device meaning search.
+            Enable Offline Bible above first to search Scripture by topic, theme, or question on
+            your device.
           </p>
         ) : isDownloaded && summary ? (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">
-              Ready on this device ({summary.chunkCount.toLocaleString()} passage vectors ·{' '}
-              {formatMegabytes(summary.byteLength)} index + cached ONNX model
-              {lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}). Searches run 100% locally
-              with no backend.
+              Ready on this device{lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}. Search
+              by topic, theme, or question privately and offline.
             </p>
             {needsUpdate && (
               <p className="text-xs font-medium text-primary">
-                A newer semantic vector index is available. Rebuild to refresh passage embeddings.
+                An update is available for better search results.
               </p>
             )}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Search the Bible by topic, question, or meaning—completely private and offline on your
-            device. Downloads ~4 MB of passage vectors and caches a ~33 MB quantized embedding model
-            in your browser.
+            Find passages by topic, theme, or question—even when you don’t remember the exact words.
+            Runs privately and offline on your device (~37 MB download).
           </p>
         )}
       </div>
@@ -208,15 +201,15 @@ export function SemanticBibleControls({
                 }}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                {needsUpdate ? 'Update Index' : 'Rebuild Index'}
+                {needsUpdate ? 'Update' : 'Refresh'}
               </Button>
               <HoldToDeleteButton
                 durationMs={1500}
-                label="Remove Semantic Data"
+                label="Remove"
                 holdingLabel="Hold to remove"
                 deletingLabel="Removing…"
-                ariaLabel="Hold to remove semantic search data"
-                onConfirm={handleRemoveIndex}
+                ariaLabel="Hold to remove Meaning Search"
+                onConfirm={handleRemove}
               />
             </>
           ) : (
@@ -241,18 +234,16 @@ export function SemanticBibleControls({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  Precision Cross-Encoder Reranker
-                </span>
+                <span className="text-xs font-medium text-foreground">Enhanced Accuracy</span>
                 {rerankerEnabled && (
                   <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                    Active
+                    Enabled
                   </Badge>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Progressively re-scores the top 18 passages using a local ONNX cross-encoder (~22
-                MB) for higher top-result accuracy.
+                Takes a closer look at top Meaning Search matches for even better results (~22 MB
+                download).
               </p>
             </div>
             <Button
@@ -270,11 +261,7 @@ export function SemanticBibleControls({
                 }
               }}
             >
-              {rerankerLoading
-                ? 'Loading…'
-                : rerankerEnabled
-                  ? 'Disable'
-                  : 'Enable'}
+              {rerankerLoading ? 'Enabling…' : rerankerEnabled ? 'Turn Off' : 'Enable'}
             </Button>
           </div>
         </div>

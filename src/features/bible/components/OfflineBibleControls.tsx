@@ -1,5 +1,6 @@
-import { CheckCircle2, Download, HardDrive, Loader2, RefreshCw, X } from 'lucide-react'
+import { BookOpen, CheckCircle2, Download, Loader2, RefreshCw, X } from 'lucide-react'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/contexts/toast-context'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
@@ -15,16 +16,18 @@ function formatMegabytes(bytes: number): string {
 interface OfflineBibleControlsProps {
   compact?: boolean
   showHeader?: boolean
+  /** Optional context message shown when surfaced inline for an action that requires Offline Bible. */
+  contextNote?: string
   className?: string
 }
 
 /**
- * Displays offline Berean Standard Bible storage status, live download/indexing
- * progress, and controls to download, rebuild with a fresh fetch, or remove
- * the local IndexedDB database.
+ * Displays Offline Bible add-on status, live download/setup progress, and
+ * non-technical controls to enable, update, or remove it from this device.
  */
 export function OfflineBibleControls({
   showHeader = true,
+  contextNote,
   className,
 }: OfflineBibleControlsProps) {
   const { showToast } = useToast()
@@ -44,9 +47,9 @@ export function OfflineBibleControls({
     removeDatabase,
   } = useOfflineBible()
 
-  const handleRemoveDatabase = async () => {
+  const handleRemove = async () => {
     await removeDatabase()
-    showToast({ message: 'Offline Bible database removed' })
+    showToast({ message: 'Offline Bible removed' })
   }
 
   const errorMessage = sync.error ?? (meta?.status === 'error' ? meta.error : null)
@@ -57,9 +60,9 @@ export function OfflineBibleControls({
   if (sync.phase === 'downloading') {
     if (sync.totalBytes && sync.totalBytes > 0) {
       progressPct = Math.min(100, Math.round((sync.loadedBytes / sync.totalBytes) * 100))
-      progressLabel = `Downloading BSB… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
+      progressLabel = `Downloading Bible… ${formatMegabytes(sync.loadedBytes)} / ${formatMegabytes(sync.totalBytes)}`
     } else if (sync.loadedBytes > 0) {
-      progressLabel = `Downloading BSB… ${formatMegabytes(sync.loadedBytes)}`
+      progressLabel = `Downloading Bible… ${formatMegabytes(sync.loadedBytes)}`
     } else {
       progressLabel = 'Downloading Berean Standard Bible…'
     }
@@ -68,9 +71,9 @@ export function OfflineBibleControls({
       sync.totalBooks > 0
         ? Math.min(100, Math.round((sync.completedBooks / sync.totalBooks) * 100))
         : 0
-    progressLabel = `Indexing for search… ${sync.completedBooks} / ${sync.totalBooks} books`
+    progressLabel = `Setting up Offline Bible… ${sync.completedBooks} / ${sync.totalBooks} books`
   } else if (sync.phase === 'clearing') {
-    progressLabel = 'Removing offline Bible database…'
+    progressLabel = 'Removing Offline Bible…'
   }
 
   const lastUpdatedLabel =
@@ -80,43 +83,49 @@ export function OfflineBibleControls({
     <div className={cn('space-y-3', className)}>
       <div className="min-w-0 space-y-1">
         {showHeader && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {isReady ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             ) : (
-              <HardDrive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <BookOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             )}
-            <span className="text-sm font-medium leading-none">Offline Bible &amp; Search</span>
+            <span className="text-sm font-medium leading-none">Offline Bible</span>
+            {isReady && (
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                {needsRebuild ? 'Update available' : 'Enabled'}
+              </Badge>
+            )}
           </div>
         )}
 
         {isLoadingMeta ? (
-          <p className="text-xs text-muted-foreground">Checking offline storage…</p>
+          <p className="text-xs text-muted-foreground">Checking availability…</p>
         ) : !isSupported ? (
           <p className="text-xs text-muted-foreground">
-            Offline Bible storage is unavailable in this browser environment.
+            Offline Bible isn’t supported in this browser.
           </p>
         ) : isReady && meta ? (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">
-              Berean Standard Bible saved on this device ({meta.chapterCount.toLocaleString()}{' '}
-              chapters · {meta.verseCount.toLocaleString()} verses
-              {lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}).
+              Available offline on this device ({meta.chapterCount.toLocaleString()} chapters
+              {lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}). Unlocks full-text search
+              and faster previews.
             </p>
             {needsRebuild && (
               <p className="text-xs font-medium text-primary">
-                An updated search index format is available. Rebuild the database to refresh text
-                formatting and search results.
+                An update is available with improved formatting and search results.
               </p>
             )}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {cachedChapterCount > 0
-              ? `${cachedChapterCount.toLocaleString()} ${
-                  cachedChapterCount === 1 ? 'chapter' : 'chapters'
-                } cached locally from recent reading. Download the full Berean Standard Bible for complete offline access and full-text search.`
-              : 'Download the full Berean Standard Bible to read any chapter offline and enable instant full-text search.'}
+            {contextNote
+              ? contextNote
+              : cachedChapterCount > 0
+                ? `Read any chapter without an internet connection and search the full Bible. ${cachedChapterCount.toLocaleString()} ${
+                    cachedChapterCount === 1 ? 'chapter is' : 'chapters are'
+                  } already saved from recent reading.`
+                : 'Read any chapter without an internet connection, search the full Bible, and load saved highlights and bookmarks faster (~25 MB download).'}
           </p>
         )}
       </div>
@@ -179,15 +188,15 @@ export function OfflineBibleControls({
                 }}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Rebuild Database
+                {needsRebuild ? 'Update' : 'Refresh'}
               </Button>
               <HoldToDeleteButton
                 durationMs={1500}
-                label="Remove Database"
+                label="Remove"
                 holdingLabel="Hold to remove"
                 deletingLabel="Removing…"
-                ariaLabel="Hold to remove offline Bible database"
-                onConfirm={handleRemoveDatabase}
+                ariaLabel="Hold to remove Offline Bible"
+                onConfirm={handleRemove}
               />
             </>
           ) : (
@@ -202,16 +211,16 @@ export function OfflineBibleControls({
                 }}
               >
                 <Download className="h-3.5 w-3.5" />
-                Download Offline Bible
+                Enable Offline Bible
               </Button>
               {hasStoredData && (
                 <HoldToDeleteButton
                   durationMs={1500}
-                  label="Remove Database"
+                  label="Remove"
                   holdingLabel="Hold to remove"
                   deletingLabel="Removing…"
-                  ariaLabel="Hold to remove offline Bible database"
-                  onConfirm={handleRemoveDatabase}
+                  ariaLabel="Hold to remove saved Offline Bible files"
+                  onConfirm={handleRemove}
                 />
               )}
             </>

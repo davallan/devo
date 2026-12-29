@@ -5,7 +5,7 @@ import { AccountApiSection } from '@/features/settings/components/AccountApiSect
 import { AppearanceSection } from '@/features/settings/components/AppearanceSection'
 import { AudioSection } from '@/features/settings/components/AudioSection'
 import { DailyPracticeSection } from '@/features/settings/components/DailyPracticeSection'
-import { OfflineBibleSection } from '@/features/settings/components/OfflineBibleSection'
+import { AddonsSection } from '@/features/settings/components/AddonsSection'
 import { ReadingPlanSection } from '@/features/settings/components/ReadingPlanSection'
 import { ReadingSection } from '@/features/settings/components/ReadingSection'
 
@@ -26,7 +26,7 @@ export function SettingsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Settings"
-        subtitle="Customize reading, daily timers, and sync"
+        subtitle="Customize reading, add-ons, and sync"
         onBack={handleBack}
         backLabel="Back"
       />
@@ -36,7 +36,7 @@ export function SettingsPage() {
       <DailyPracticeSection />
       <AudioSection />
       <AppearanceSection />
-      <OfflineBibleSection />
+      <AddonsSection />
       <AccountApiSection />
 
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 pt-1">

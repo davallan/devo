@@ -130,7 +130,7 @@ async function runDownloadAndIndex(translationId: string, rebuild: boolean): Pro
 
   const db = await getOfflineBibleDb()
   if (!db) {
-    throw new Error('IndexedDB is unavailable in this browser.')
+    throw new Error('Offline storage isn’t available in this browser.')
   }
 
   const previousMeta = rebuild ? await getOfflineMeta(translationId) : null
@@ -168,7 +168,7 @@ async function runDownloadAndIndex(translationId: string, rebuild: boolean): Pro
 
     const totalBooks = canonicalBooks.length
     if (totalBooks === 0) {
-      throw new Error('Complete translation payload contained no recognized books.')
+      throw new Error('Could not read the downloaded Bible text. Please try again.')
     }
 
     if (rebuild) {

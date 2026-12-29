@@ -97,7 +97,7 @@ export async function startOfflineBibleDownload(options?: { rebuild?: boolean })
   if (!isIndexedDbAvailable() || typeof Worker === 'undefined') {
     setState({
       phase: 'idle',
-      error: 'Offline Bible storage is not supported in this browser.',
+      error: 'Offline Bible isn’t supported in this browser.',
     })
     return
   }
@@ -108,7 +108,7 @@ export async function startOfflineBibleDownload(options?: { rebuild?: boolean })
     if (estimate && estimate.quotaBytes - estimate.usageBytes < 25 * 1024 * 1024) {
       setState({
         phase: 'idle',
-        error: 'Not enough free browser storage to download the full Bible (~25 MB needed).',
+        error: 'Not enough free space on this device to enable Offline Bible (about 25 MB needed).',
       })
       return
     }
@@ -182,7 +182,7 @@ export async function startOfflineBibleDownload(options?: { rebuild?: boolean })
     cleanupWorker()
     setState({
       phase: 'idle',
-      error: event.message || 'Offline Bible sync failed unexpectedly.',
+      error: event.message || 'Could not finish setting up Offline Bible. Please try again.',
     })
     invalidateOfflineQueries()
   })
@@ -231,7 +231,7 @@ export async function removeOfflineBibleDatabase(): Promise<void> {
   } catch {
     setState({
       ...INITIAL_SYNC_STATE,
-      error: 'Could not remove the offline Bible database.',
+      error: 'Could not remove Offline Bible. Please try again.',
     })
   }
 }

@@ -59,12 +59,12 @@ export function OfflineBibleNudgeBanner({
 
   const busyLabel =
     sync.phase === 'indexing'
-      ? `Indexing offline Bible (${sync.completedBooks}/${sync.totalBooks} books)…`
+      ? `Setting up Offline Bible (${sync.completedBooks}/${sync.totalBooks} books)…`
       : sync.phase === 'clearing'
-        ? 'Clearing offline Bible…'
+        ? 'Removing Offline Bible…'
         : sync.totalBytes && sync.totalBytes > 0
-          ? `Downloading offline Bible (${Math.min(100, Math.round((sync.loadedBytes / sync.totalBytes) * 100))}%)…`
-          : 'Downloading offline Bible…'
+          ? `Downloading Offline Bible (${Math.min(100, Math.round((sync.loadedBytes / sync.totalBytes) * 100))}%)…`
+          : 'Downloading Offline Bible…'
 
   return (
     <div className="flex items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.06] px-3.5 py-2.5 text-xs">
@@ -79,7 +79,7 @@ export function OfflineBibleNudgeBanner({
             <span>{busyLabel}</span>
           ) : (
             <span>
-              Download the offline Bible for {benefitLabel} and offline access.
+              Enable the Offline Bible add-on for {benefitLabel} and offline reading.
             </span>
           )}
         </p>
@@ -96,13 +96,13 @@ export function OfflineBibleNudgeBanner({
               void startDownload()
             }}
           >
-            Download
+            Enable
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Dismiss offline Bible suggestion"
+            aria-label="Dismiss Offline Bible suggestion"
             onClick={handleDismiss}
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
           >

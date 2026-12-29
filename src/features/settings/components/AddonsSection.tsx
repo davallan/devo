@@ -3,20 +3,19 @@ import { OfflineBibleControls } from '@/features/bible/components/OfflineBibleCo
 import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 
-export function OfflineBibleSection() {
+export function AddonsSection() {
   const { isReady } = useOfflineBible()
 
   return (
     <Card>
       <CardHeader className="pb-6">
-        <CardTitle className="text-base">Offline Bible &amp; Search</CardTitle>
+        <CardTitle className="text-base">Add-ons</CardTitle>
         <CardDescription>
-          Manage the local Berean Standard Bible database and optional on-device semantic search
-          embeddings.
+          Optional downloads that unlock offline reading and enhanced Bible search on this device.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <OfflineBibleControls showHeader={false} />
+        <OfflineBibleControls />
         <div className="border-t pt-5">
           <SemanticBibleControls offlineBibleReady={isReady} />
         </div>

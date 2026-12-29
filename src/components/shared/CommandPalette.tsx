@@ -594,7 +594,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       {!isPublicMode && (
         <>
           <CommandItem
-            value="Settings preferences appearance audio"
+            value="Settings preferences appearance audio addons offline meaning search"
             onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
           >
             <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />

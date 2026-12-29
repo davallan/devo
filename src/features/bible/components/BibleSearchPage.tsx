@@ -291,7 +291,7 @@ export function BibleSearchPage() {
         : ''
 
   const semanticPendingLabel = semantic.isWarming
-    ? 'Warming on-device search…'
+    ? 'Preparing Meaning Search…'
     : 'Searching by meaning…'
 
   const renderRecentSearchesSection = () => {
@@ -427,7 +427,7 @@ export function BibleSearchPage() {
         {isReady && searchMode === 'semantic' && isSemanticDownloaded && semantic.needsUpdate && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-xs">
             <span className="text-foreground">
-              An improved semantic index is available for better search accuracy.
+              An update for Meaning Search is available for better results.
             </span>
             <Button
               type="button"
@@ -449,26 +449,50 @@ export function BibleSearchPage() {
       {isLoadingMeta ? (
         <Card>
           <CardContent className="py-10">
-            <LoadingSpinner label="Checking offline Bible…" />
+            <LoadingSpinner label="Checking Offline Bible…" />
           </CardContent>
         </Card>
       ) : !isReady ? (
         <Card>
-          <CardContent className="p-4 sm:p-5">
-            <OfflineBibleControls compact />
+          <CardContent className="space-y-3 p-4 sm:p-5">
+            <OfflineBibleControls
+              compact
+              contextNote={
+                searchMode === 'semantic'
+                  ? 'Meaning Search requires the Offline Bible add-on first. Enable Offline Bible below, then you can turn on Meaning Search (~25 MB download).'
+                  : 'Bible Search requires the Offline Bible add-on. Enable it once to search the entire Berean Standard Bible and read any chapter offline (~25 MB download).'
+              }
+            />
+            <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+              You can enable or remove add-ons anytime in{' '}
+              <Link to="/settings" className="font-medium text-primary underline underline-offset-4">
+                Settings
+              </Link>
+              .
+            </p>
           </CardContent>
         </Card>
       ) : searchMode === 'semantic' ? (
         semantic.isLoadingSummary ? (
           <Card>
             <CardContent className="py-10">
-              <LoadingSpinner label="Checking semantic search…" />
+              <LoadingSpinner label="Checking Meaning Search…" />
             </CardContent>
           </Card>
         ) : !isSemanticDownloaded ? (
           <Card>
-            <CardContent className="p-4 sm:p-5">
+            <CardContent className="space-y-3 p-4 sm:p-5">
               <SemanticBibleControls offlineBibleReady compact />
+              <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                You can manage or remove add-ons anytime in{' '}
+                <Link
+                  to="/settings"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Settings
+                </Link>
+                .
+              </p>
             </CardContent>
           </Card>
         ) : !trimmedQuery ? (
@@ -517,7 +541,7 @@ export function BibleSearchPage() {
               <p role="alert" className="text-sm text-destructive">
                 {semanticSearchQuery.error instanceof Error
                   ? semanticSearchQuery.error.message
-                  : 'Could not run on-device meaning search. Please try again.'}
+                  : 'Could not complete Meaning Search. Please try again.'}
               </p>
             </CardContent>
           </Card>
@@ -638,7 +662,7 @@ export function BibleSearchPage() {
         <Card>
           <CardContent className="py-8 text-center">
             <p role="alert" className="text-sm text-destructive">
-              Could not run offline Bible search. Please try again.
+              Could not search right now. Please try again.
             </p>
           </CardContent>
         </Card>
