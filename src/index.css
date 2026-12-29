@@ -885,8 +885,13 @@ body[data-verse-drawer-open="true"] main {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.prayer-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0.875rem 0;
+}
 
-/* MDXEditor theme & bottom-right attached toolbar integration */
+/* MDXEditor theme & attached full-width bottom toolbar integration */
 .devo-mdx-editor .mdxeditor {
   position: relative;
   display: flex;
@@ -909,13 +914,13 @@ body[data-verse-drawer-open="true"] main {
   overflow-y: auto;
   padding: 0;
   scroll-padding-top: 0.75rem;
-  scroll-padding-bottom: 4rem;
+  scroll-padding-bottom: 1.25rem;
 }
 
 .devo-mdx-editor .mdxeditor-root-contenteditable [contenteditable="true"] {
   flex: 1 0 auto;
   min-height: 100%;
-  padding: 0.625rem 0.75rem 4rem;
+  padding: 0.625rem 0.75rem 1.25rem;
   overflow-wrap: break-word;
   word-break: break-word;
 }
@@ -932,24 +937,17 @@ body[data-verse-drawer-open="true"] main {
 }
 
 .devo-mdx-editor .mdxeditor-toolbar.devo-mdx-toolbar {
-  display: none;
-  position: absolute;
-  top: auto;
-  left: auto;
-  right: 0.5rem;
-  bottom: 0.5rem;
-  z-index: 20;
-  width: fit-content;
-  max-width: calc(100% - 1rem);
-  padding: 0.25rem;
-  border: 0;
-  border-radius: var(--radius);
-  background-color: var(--muted);
-}
-
-.devo-mdx-editor.devo-mdx-toolbar-persistent .mdxeditor-toolbar.devo-mdx-toolbar,
-.devo-mdx-editor:focus-within .mdxeditor-toolbar.devo-mdx-toolbar {
   display: flex;
+  position: static;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-radius: 0;
+  background-color: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 
 .devo-mdx-editor .mdxeditor-toolbar.devo-mdx-toolbar svg {

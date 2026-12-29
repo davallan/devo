@@ -1,5 +1,6 @@
 import '@mdxeditor/editor/style.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   $createHeadingNode,
   $createQuoteNode,
@@ -11,21 +12,31 @@ import {
   activeEditor$,
   applyFormat$,
   applyListType$,
+  cancelLinkEdit$,
   convertSelectionToNode$,
   createRootEditorSubscription$,
   currentBlockType$,
   currentFormat$,
   currentListType$,
   headingsPlugin,
+  insertThematicBreak$,
   IS_BOLD,
   IS_ITALIC,
+  linkDialogPlugin,
+  linkDialogState$,
+  linkPlugin,
   listsPlugin,
   markdownShortcutPlugin,
   MDXEditor,
   type MDXEditorMethods,
+  openLinkEditDialog$,
   quotePlugin,
   realmPlugin,
+  removeLink$,
+  switchFromPreviewToLinkEdit$,
+  thematicBreakPlugin,
   toolbarPlugin,
+  updateLink$,
   useCellValue,
   usePublisher,
 } from '@mdxeditor/editor'
@@ -40,13 +51,38 @@ import {
   $isParagraphNode,
   $isRangeSelection,
   $isTextNode,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
   PASTE_TAG,
+  REDO_COMMAND,
+  UNDO_COMMAND,
   type LexicalNode,
 } from 'lexical'
-import { Bold, Heading1, Heading2, Heading3, Italic, List, Quote } from 'lucide-react'
+import {
+  Bold,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Heading1,
+  Heading2,
+  Heading3,
+  Italic,
+  Link2,
+  List,
+  Minus,
+  Pencil,
+  Pilcrow,
+  Quote,
+  Redo2,
+  Undo2,
+  Unlink,
+  X,
+} from 'lucide-react'
 import { ScrollOverflowIndicator } from '@/components/shared/ScrollOverflowIndicator'
 import {
   parsePastedVerseQuotes,
@@ -358,6 +394,25 @@ const quoteBreakoutPlugin = realmPlugin({
   },
 })
 
+const disableLinkShortcutPlugin = realmPlugin({
+  init(realm) {
+    realm.pub(createRootEditorSubscription$, (editor) =>
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+            // Stop MDXEditor's linkDialogPlugin (COMMAND_PRIORITY_HIGH) from opening the link bar
+            // while letting the DOM event bubble up to AppShell's Cmd/Ctrl+K command palette handler.
+            return true
+          }
+          return false
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+    )
+  },
+})
+
 export interface MarkdownEditorProps {
   value: string
   onChange: (markdown: string) => void
@@ -371,35 +426,203 @@ export interface MarkdownEditorProps {
 }
 
 const HEADING_OPTIONS = [
-  { level: 'h1', label: 'Heading 1', icon: Heading1 },
-  { level: 'h2', label: 'Heading 2', icon: Heading2 },
-  { level: 'h3', label: 'Heading 3', icon: Heading3 },
+  { level: 'h1', label: 'Heading 1', icon: Heading1, textClassName: 'font-serif text-sm font-semibold' },
+  { level: 'h2', label: 'Heading 2', icon: Heading2, textClassName: 'font-serif text-[13px] font-semibold' },
+  { level: 'h3', label: 'Heading 3', icon: Heading3, textClassName: 'font-serif text-xs font-semibold' },
 ] as const
 
+function HeadingDropdown({
+  currentBlockType,
+  onSelect,
+}: {
+  currentBlockType: string | undefined
+  onSelect: (level: 'paragraph' | 'h1' | 'h2' | 'h3') => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState<{ left: number; bottom: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const activeHeading = HEADING_OPTIONS.find((option) => option.level === currentBlockType)
+  const TriggerIcon = activeHeading?.icon ?? Pilcrow
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    const menuWidth = 160
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - menuWidth - 8))
+    const bottom = Math.max(8, window.innerHeight - rect.top + 6)
+    setPosition({ left, bottom })
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+      }
+    }
+
+    const handleViewportChange = () => {
+      setOpen(false)
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('resize', handleViewportChange)
+    window.addEventListener('scroll', handleViewportChange, true)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown, true)
+      window.removeEventListener('resize', handleViewportChange)
+      window.removeEventListener('scroll', handleViewportChange, true)
+    }
+  }, [open])
+
+  const handleToggle = () => {
+    hapticTap()
+    if (open) {
+      setOpen(false)
+      return
+    }
+    updatePosition()
+    setOpen(true)
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        title={activeHeading ? activeHeading.label : 'Text style'}
+        aria-label={activeHeading ? activeHeading.label : 'Text style'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => {
+          e.preventDefault()
+        }}
+        onClick={handleToggle}
+        className={cn(
+          'inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-md px-1.5 transition-colors cursor-pointer',
+          activeHeading || open
+            ? 'bg-background text-primary shadow-xs'
+            : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        <TriggerIcon className="h-3.5 w-3.5" />
+        <ChevronDown className={cn('h-3 w-3 opacity-70 transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open &&
+        position &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label="Text style"
+            style={{ left: position.left, bottom: position.bottom }}
+            className="fixed z-50 w-40 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
+          >
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={!activeHeading}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                hapticTap()
+                onSelect('paragraph')
+                setOpen(false)
+              }}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors cursor-pointer',
+                !activeHeading
+                  ? 'bg-muted text-primary font-medium'
+                  : 'text-foreground hover:bg-muted/70',
+              )}
+            >
+              <Pilcrow className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span className="flex-1">Normal text</span>
+              {!activeHeading && <Check className="h-3.5 w-3.5 shrink-0" />}
+            </button>
+
+            {HEADING_OPTIONS.map(({ level, label, icon: Icon, textClassName }) => {
+              const selected = currentBlockType === level
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    hapticTap()
+                    onSelect(selected ? 'paragraph' : level)
+                    setOpen(false)
+                  }}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors cursor-pointer',
+                    selected
+                      ? 'bg-muted text-primary'
+                      : 'text-foreground hover:bg-muted/70',
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className={cn('flex-1 leading-tight', textClassName)}>{label}</span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                </button>
+              )
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}
+
 interface ToolbarIconButtonProps {
-  active: boolean
+  active?: boolean
+  disabled?: boolean
   label: string
   onClick: () => void
   children: React.ReactNode
 }
 
-function ToolbarIconButton({ active, label, onClick, children }: ToolbarIconButtonProps) {
+function ToolbarIconButton({
+  active = false,
+  disabled = false,
+  label,
+  onClick,
+  children,
+}: ToolbarIconButtonProps) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={active || undefined}
+      disabled={disabled}
       onMouseDown={(e) => {
         // Keep focus in the editor and keep the mobile keyboard open when tapping formatting icons.
         e.preventDefault()
       }}
       onClick={() => {
+        if (disabled) return
         hapticTap()
         onClick()
       }}
       className={cn(
-        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer',
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35',
         active
           ? 'bg-background text-primary shadow-xs'
           : 'text-muted-foreground hover:text-foreground',
@@ -407,6 +630,141 @@ function ToolbarIconButton({ active, label, onClick, children }: ToolbarIconButt
     >
       {children}
     </button>
+  )
+}
+
+function normalizeLinkUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (/^(https?:\/\/|mailto:|tel:|\/|#)/i.test(trimmed)) {
+    return trimmed
+  }
+  return `https://${trimmed}`
+}
+
+function EmptyLinkDialog() {
+  return <></>
+}
+
+function InlineLinkEditBar({
+  initialUrl,
+  initialText,
+  initialTitle,
+  showAnchorText,
+  canRemove,
+  onSave,
+  onRemove,
+  onCancel,
+}: {
+  initialUrl: string
+  initialText: string
+  initialTitle: string
+  showAnchorText: boolean
+  canRemove: boolean
+  onSave: (payload: { url: string; text: string; title: string }) => void
+  onRemove: () => void
+  onCancel: () => void
+}) {
+  const [url, setUrl] = useState(initialUrl)
+  const [text, setText] = useState(initialText)
+  const urlInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    urlInputRef.current?.focus()
+    urlInputRef.current?.select()
+  }, [])
+
+  const handleSave = () => {
+    const normalized = normalizeLinkUrl(url)
+    if (!normalized) {
+      if (canRemove) {
+        onRemove()
+      } else {
+        onCancel()
+      }
+      return
+    }
+    onSave({ url: normalized, text: text.trim(), title: initialTitle })
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      handleSave()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      onCancel()
+    }
+  }
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5 border-b border-border/65 px-2 py-1.5"
+      onKeyDown={handleKeyDown}
+    >
+      <input
+        ref={urlInputRef}
+        type="url"
+        inputMode="url"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        placeholder="https://example.com"
+        aria-label="Link URL"
+        className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none"
+      />
+      {showAnchorText && (
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Link text"
+          aria-label="Link text"
+          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring/60 focus:outline-none sm:max-w-[180px]"
+        />
+      )}
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          title="Save link"
+          aria-label="Save link"
+          onClick={() => {
+            hapticTap()
+            handleSave()
+          }}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+        >
+          <Check className="h-3.5 w-3.5" />
+        </button>
+        {canRemove && (
+          <button
+            type="button"
+            title="Remove link"
+            aria-label="Remove link"
+            onClick={() => {
+              hapticTap()
+              onRemove()
+            }}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive cursor-pointer"
+          >
+            <Unlink className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          title="Cancel"
+          aria-label="Cancel link edit"
+          onClick={() => {
+            hapticTap()
+            onCancel()
+          }}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -418,9 +776,67 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
   const applyFormat = usePublisher(applyFormat$)
   const currentListType = useCellValue(currentListType$)
   const applyListType = usePublisher(applyListType$)
+  const insertThematicBreak = usePublisher(insertThematicBreak$)
+  const linkDialogState = useCellValue(linkDialogState$)
+  const openLinkEditDialog = usePublisher(openLinkEditDialog$)
+  const updateLink = usePublisher(updateLink$)
+  const cancelLinkEdit = usePublisher(cancelLinkEdit$)
+  const switchFromPreviewToLinkEdit = usePublisher(switchFromPreviewToLinkEdit$)
+  const removeLink = usePublisher(removeLink$)
+
+  const [historyCanUndo, setHistoryCanUndo] = useState(false)
+  const [historyCanRedo, setHistoryCanRedo] = useState(false)
+
+  useEffect(() => {
+    if (!activeEditor) return
+    const unregisterUndo = activeEditor.registerCommand(
+      CAN_UNDO_COMMAND,
+      (payload) => {
+        setHistoryCanUndo(payload)
+        return false
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    )
+    const unregisterRedo = activeEditor.registerCommand(
+      CAN_REDO_COMMAND,
+      (payload) => {
+        setHistoryCanRedo(payload)
+        return false
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    )
+    return () => {
+      unregisterUndo()
+      unregisterRedo()
+    }
+  }, [activeEditor])
+
+  const canUndo = Boolean(activeEditor) && historyCanUndo
+  const canRedo = Boolean(activeEditor) && historyCanRedo
 
   const isBullet = currentListType === 'bullet'
   const isQuote = currentBlockType === 'quote'
+  const isLinkActive = linkDialogState.type !== 'inactive'
+
+  const handleOpenLink = () => {
+    if (linkDialogState.type === 'preview') {
+      switchFromPreviewToLinkEdit()
+      return
+    }
+    if (linkDialogState.type === 'edit') {
+      cancelLinkEdit()
+      return
+    }
+    if (!activeEditor) return
+    const hasSelection = activeEditor.getEditorState().read(() => $isRangeSelection($getSelection()))
+    if (hasSelection) {
+      openLinkEditDialog()
+    } else {
+      activeEditor.focus(() => {
+        openLinkEditDialog()
+      })
+    }
+  }
 
   const handleToggleQuote = () => {
     if (!activeEditor) return
@@ -573,62 +989,158 @@ function EditorToolbar({ allowQuote = true }: { allowQuote?: boolean }) {
   }
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Formatting options"
-      className="flex items-center gap-0.5"
-    >
-      {HEADING_OPTIONS.map(({ level, label, icon: Icon }) => (
-        <ToolbarIconButton
-          key={level}
-          active={currentBlockType === level}
-          label={label}
-          onClick={() =>
+    <div className="flex w-full flex-col">
+      {linkDialogState.type === 'preview' && (
+        <div className="flex items-center gap-1.5 border-b border-border/65 px-2 py-1.5 text-xs">
+          <a
+            href={linkDialogState.href ?? linkDialogState.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-w-0 flex-1 items-center gap-1 text-primary underline underline-offset-2"
+            title={linkDialogState.url}
+          >
+            <span className="truncate">{linkDialogState.url}</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </a>
+          <button
+            type="button"
+            title="Edit link"
+            aria-label="Edit link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              hapticTap()
+              switchFromPreviewToLinkEdit()
+            }}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Remove link"
+            aria-label="Remove link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              hapticTap()
+              removeLink()
+            }}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-destructive cursor-pointer"
+          >
+            <Unlink className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Close link preview"
+            aria-label="Close link preview"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              hapticTap()
+              cancelLinkEdit()
+            }}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {linkDialogState.type === 'edit' && (
+        <InlineLinkEditBar
+          key={`${linkDialogState.linkNodeKey}:${linkDialogState.initialUrl}:${linkDialogState.text}`}
+          initialUrl={linkDialogState.url}
+          initialText={linkDialogState.text}
+          initialTitle={linkDialogState.title}
+          showAnchorText={linkDialogState.withAnchorText}
+          canRemove={linkDialogState.initialUrl.length > 0}
+          onSave={updateLink}
+          onRemove={removeLink}
+          onCancel={cancelLinkEdit}
+        />
+      )}
+
+      <div
+        role="toolbar"
+        aria-label="Formatting options"
+        className="flex w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <HeadingDropdown
+          currentBlockType={currentBlockType}
+          onSelect={(level) =>
             convertSelectionToNode(() =>
-              currentBlockType === level ? $createParagraphNode() : $createHeadingNode(level),
+              level === 'paragraph' ? $createParagraphNode() : $createHeadingNode(level),
             )
           }
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </ToolbarIconButton>
-      ))}
+        />
 
-      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
-      <ToolbarIconButton
-        active={(currentFormat & IS_BOLD) !== 0}
-        label="Bold"
-        onClick={() => applyFormat('bold')}
-      >
-        <Bold className="h-3.5 w-3.5" />
-      </ToolbarIconButton>
-      <ToolbarIconButton
-        active={(currentFormat & IS_ITALIC) !== 0}
-        label="Italic"
-        onClick={() => applyFormat('italic')}
-      >
-        <Italic className="h-3.5 w-3.5" />
-      </ToolbarIconButton>
-
-      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-
-      <ToolbarIconButton
-        active={isBullet}
-        label="Bullet list"
-        onClick={() => applyListType(isBullet ? '' : 'bullet')}
-      >
-        <List className="h-3.5 w-3.5" />
-      </ToolbarIconButton>
-
-      {allowQuote && (
         <ToolbarIconButton
-          active={isQuote}
-          label="Quote"
-          onClick={handleToggleQuote}
+          active={(currentFormat & IS_BOLD) !== 0}
+          label="Bold"
+          onClick={() => applyFormat('bold')}
         >
-          <Quote className="h-3.5 w-3.5" />
+          <Bold className="h-3.5 w-3.5" />
         </ToolbarIconButton>
-      )}
+        <ToolbarIconButton
+          active={(currentFormat & IS_ITALIC) !== 0}
+          label="Italic"
+          onClick={() => applyFormat('italic')}
+        >
+          <Italic className="h-3.5 w-3.5" />
+        </ToolbarIconButton>
+        <ToolbarIconButton
+          active={isLinkActive}
+          label="Link"
+          onClick={handleOpenLink}
+        >
+          <Link2 className="h-3.5 w-3.5" />
+        </ToolbarIconButton>
+
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+
+        <ToolbarIconButton
+          active={isBullet}
+          label="Bullet list"
+          onClick={() => applyListType(isBullet ? '' : 'bullet')}
+        >
+          <List className="h-3.5 w-3.5" />
+        </ToolbarIconButton>
+
+        {allowQuote && (
+          <ToolbarIconButton
+            active={isQuote}
+            label="Quote"
+            onClick={handleToggleQuote}
+          >
+            <Quote className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+        )}
+
+        <ToolbarIconButton
+          label="Horizontal divider"
+          onClick={() => insertThematicBreak()}
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </ToolbarIconButton>
+
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <ToolbarIconButton
+            disabled={!canUndo}
+            label="Undo"
+            onClick={() => activeEditor?.dispatchCommand(UNDO_COMMAND, undefined)}
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+          <ToolbarIconButton
+            disabled={!canRedo}
+            label="Redo"
+            onClick={() => activeEditor?.dispatchCommand(REDO_COMMAND, undefined)}
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+        </div>
+      </div>
     </div>
   )
 }
@@ -850,6 +1362,13 @@ export function MarkdownEditor({
       ...(variant === 'rich' ? [quotePlugin(), quoteBreakoutPlugin()] : []),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3] }),
       listsPlugin(),
+      thematicBreakPlugin(),
+      linkPlugin(),
+      linkDialogPlugin({
+        LinkDialog: EmptyLinkDialog,
+        showLinkTitleField: false,
+      }),
+      disableLinkShortcutPlugin(),
       markdownShortcutPlugin(),
       toolbarPlugin({
         toolbarPosition: 'bottom',
@@ -894,7 +1413,11 @@ export function MarkdownEditor({
         className="flex min-h-0 flex-1 flex-col"
         contentEditableClassName="prayer-markdown font-reading reading-size leading-relaxed text-foreground focus:outline-none"
       />
-      <ScrollOverflowIndicator visible={hasMoreBelow} fadeClassName={overflowFadeClassName} />
+      <ScrollOverflowIndicator
+        visible={hasMoreBelow}
+        fadeClassName={overflowFadeClassName}
+        className="bottom-[37px]"
+      />
     </div>
   )
 }
