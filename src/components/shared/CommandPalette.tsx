@@ -27,6 +27,7 @@ import {
   ScrollText,
   Search,
   Settings,
+  Sparkles,
   Square,
   Sun,
   Type,
@@ -261,13 +262,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
 
   const dateSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
-  const trimmedQuery = query.trim()
-  const isSearching = trimmedQuery.length > 0
+  const normalizedQuery = query.trim().replace(/\s+/g, ' ')
+  const isSearching = normalizedQuery.length > 0
   const isBibleMode = pathname === '/bible' || pathname.startsWith('/bible/')
 
   const parsedRef = useMemo(
-    () => parseBibleReferenceQuery(trimmedQuery, { allowBookOnly: true }),
-    [trimmedQuery],
+    () => parseBibleReferenceQuery(normalizedQuery, { allowBookOnly: true }),
+    [normalizedQuery],
   )
   const parsedRefLabel = parsedRef
     ? `${parsedRef.book.name} ${parsedRef.chapter}${
@@ -552,12 +553,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
         <CommandEmpty>No matching commands found.</CommandEmpty>
 
-        {(parsedRef || trimmedQuery.length >= 2) && (
+        {(parsedRef || normalizedQuery.length >= 2) && (
           <>
             <CommandGroup heading="Scripture">
               {parsedRef && parsedRefLabel && (
                 <CommandItem
-                  value={`jump ${trimmedQuery} ${parsedRefLabel}`}
+                  value={`jump ${normalizedQuery} ${parsedRefLabel}`}
                   onSelect={() =>
                     runAction(() => {
                       void navigate({
@@ -579,21 +580,39 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 </CommandItem>
               )}
 
-              {trimmedQuery.length >= 2 && (
-                <CommandItem
-                  value={`search bible ${trimmedQuery}`}
-                  onSelect={() =>
-                    runAction(() => {
-                      void navigate({
-                        to: '/bible/search',
-                        search: { q: trimmedQuery },
+              {normalizedQuery.length >= 2 && (
+                <>
+                  <CommandItem
+                    value={`search bible keyword ${normalizedQuery}`}
+                    onSelect={() =>
+                      runAction(() => {
+                        void navigate({
+                          to: '/bible/search',
+                          search: { q: normalizedQuery, mode: 'keyword' },
+                        })
                       })
-                    })
-                  }
-                >
-                  <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="truncate">Search Bible for “{trimmedQuery}”</span>
-                </CommandItem>
+                    }
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">Search “{normalizedQuery}”</span>
+                    <CommandShortcut>Keyword</CommandShortcut>
+                  </CommandItem>
+                  <CommandItem
+                    value={`search bible meaning semantic ${normalizedQuery}`}
+                    onSelect={() =>
+                      runAction(() => {
+                        void navigate({
+                          to: '/bible/search',
+                          search: { q: normalizedQuery, mode: 'semantic' },
+                        })
+                      })
+                    }
+                  >
+                    <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="truncate">Search “{normalizedQuery}”</span>
+                    <CommandShortcut>Meaning</CommandShortcut>
+                  </CommandItem>
+                </>
               )}
             </CommandGroup>
             <CommandSeparator />

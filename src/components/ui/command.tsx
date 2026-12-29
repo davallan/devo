@@ -1,11 +1,17 @@
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { Command as CommandPrimitive } from 'cmdk'
+import { Command as CommandPrimitive, defaultFilter } from 'cmdk'
 import { Search, X } from 'lucide-react'
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+
+function normalizedCommandFilter(value: string, search: string, keywords?: string[]): number {
+  const normalizedSearch = search.trim().replace(/\s+/g, ' ')
+  if (!normalizedSearch) return 1
+  return defaultFilter(value, normalizedSearch, keywords)
+}
 
 const Command = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive>,
@@ -13,6 +19,7 @@ const Command = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <CommandPrimitive
     ref={ref}
+    filter={normalizedCommandFilter}
     className={cn(
       'flex h-full w-full flex-col overflow-hidden bg-popover text-popover-foreground sm:rounded-xl',
       className,
