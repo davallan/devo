@@ -414,17 +414,6 @@
   line-height: 2.05;
 }
 
-.bible-hide-verses .verse-num,
-.bible-hide-verses .chapter-num,
-.bible-hide-verses .verse-bookmark-mark,
-.bible-hide-footnotes .footnote-marker {
-  display: none;
-}
-
-body[data-reveal-selected-footnotes="true"] .bible-hide-footnotes .bible-verse-selected .footnote-marker {
-  display: inline;
-}
-
 .bible-red-letter .words-of-christ {
   color: var(--words-of-christ);
 }
@@ -791,6 +780,20 @@ body[data-verse-drawer-open="true"] main {
 .bible-passage .footnote-marker:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+.bible-passage.bible-hide-verses .verse-num,
+.bible-passage.bible-hide-verses .chapter-num,
+.bible-passage.bible-hide-verses .verse-bookmark-mark,
+.bible-passage.bible-hide-footnotes .footnote-marker {
+  display: none;
+}
+
+body[data-reveal-selected-footnotes="true"]
+  .bible-passage.bible-hide-footnotes
+  .bible-verse-selected
+  .footnote-marker {
+  display: inline;
 }
 
 .bible-passage [data-highlight] {
