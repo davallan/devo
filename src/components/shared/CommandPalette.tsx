@@ -8,8 +8,10 @@ import {
   Bookmark,
   BookMarked,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Feather,
   Hash,
   HeartHandshake,
@@ -54,7 +56,10 @@ import {
 import { usePreferences } from '@/contexts/preferences-context'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
+import { getDailyReading } from '@/features/bible/data/readingPlan'
+import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
+import { parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
@@ -257,6 +262,81 @@ function CommandSubGroup({ nested, children }: CommandSubGroupProps) {
   return <div className="mb-1 ml-[17.5px] border-l border-border/75 pl-2.5">{children}</div>
 }
 
+interface TodayReadingSubItemsProps {
+  dateKey: string
+  nested: boolean
+  itemClassName?: string
+  onSelectPassage: (passageId: string) => void
+}
+
+function TodayReadingSubItems({
+  dateKey,
+  nested,
+  itemClassName,
+  onSelectPassage,
+}: TodayReadingSubItemsProps) {
+  const { readingSettings } = usePreferences()
+  const { completedIds } = useReadingProgress(dateKey)
+
+  const passages = useMemo(() => {
+    const daily = getDailyReading(parseDateKey(dateKey), {
+      showOt: readingSettings.showOt,
+      showWisdom: readingSettings.showWisdom,
+      showNt: readingSettings.showNt,
+      customReadingPlan: readingSettings.customReadingPlan,
+    })
+    return readingSettings.showSpurgeonDevotional
+      ? [
+          ...daily.passages,
+          {
+            id: 'spurgeon-devotional',
+            label: 'Devotional',
+            reference: 'Morning & Evening',
+          },
+        ]
+      : daily.passages
+  }, [
+    dateKey,
+    readingSettings.showOt,
+    readingSettings.showWisdom,
+    readingSettings.showNt,
+    readingSettings.customReadingPlan,
+    readingSettings.showSpurgeonDevotional,
+  ])
+
+  if (passages.length === 0) return null
+
+  return (
+    <CommandSubGroup nested={nested}>
+      {passages.map((passage) => {
+        const isDone = completedIds.includes(passage.id)
+        return (
+          <CommandItem
+            key={passage.id}
+            value={`today reading ${passage.reference} ${passage.label}`}
+            className={itemClassName}
+            onSelect={() => onSelectPassage(passage.id)}
+          >
+            {isDone ? (
+              <CheckCircle2
+                className="h-3.5 w-3.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+            ) : (
+              <Circle
+                className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate">{passage.reference}</span>
+            <CommandShortcut>{passage.label}</CommandShortcut>
+          </CommandItem>
+        )
+      })}
+    </CommandSubGroup>
+  )
+}
+
 interface CommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -331,6 +411,20 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="font-medium">Today’s Reading</span>
       </CommandItem>
+      <TodayReadingSubItems
+        dateKey={activeDateKey}
+        nested={!isSearching}
+        itemClassName={childItemClassName}
+        onSelectPassage={(passageId) =>
+          runAction(() => {
+            void navigate({
+              to: '/read',
+              search: { ...dateSearch, passage: passageId },
+            })
+            window.scrollTo({ top: 0 })
+          })
+        }
+      />
 
       <CommandItem
         value="Reflect journal daily reflection"
