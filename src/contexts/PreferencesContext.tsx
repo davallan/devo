@@ -32,7 +32,9 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { isValidDateKey, parseDateKey } from '@/lib/date'
 import {
   clampGoalMinutes,
+  extractAccountReadingPlan,
   getOrCreateDeviceId,
+  resolveAccountReadingPlan,
   resolveAccountTimerGoalMinutes,
   resolveDevicePreferencesFromDoc,
   type DeviceSettingsSnapshot,
@@ -454,6 +456,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             {
               theme: initialSnapshot.theme,
               timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
+              readingPlan: extractAccountReadingPlan(initialSnapshot.readingSettings),
               readingSettings: initialSnapshot.readingSettings,
               lastDeviceId: deviceId,
               devices: {
@@ -483,15 +486,20 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         setTimerGoalMinutesState(remoteTimerGoalMinutes)
         saveLocalGoalMinutes(remoteTimerGoalMinutes)
 
+        const remoteReadingPlan = resolveAccountReadingPlan(data, mergeReadingSettings)
         const resolved = resolveDevicePreferencesFromDoc(data, deviceId, mergeReadingSettings)
         const { snapshot, isRegisteredDevice, registeredDeviceIds } = resolved
+        const effectiveSnapshotReadingSettings: ReadingSettings = {
+          ...snapshot.readingSettings,
+          ...remoteReadingPlan,
+        }
 
         themeRef.current = snapshot.theme
-        readingSettingsRef.current = snapshot.readingSettings
+        readingSettingsRef.current = effectiveSnapshotReadingSettings
         setThemeState(snapshot.theme)
         saveLocalTheme(snapshot.theme)
-        setReadingSettingsState(snapshot.readingSettings)
-        saveLocalReadingSettings(snapshot.readingSettings)
+        setReadingSettingsState(effectiveSnapshotReadingSettings)
+        saveLocalReadingSettings(effectiveSnapshotReadingSettings)
 
         const allIds = registeredDeviceIds.includes(deviceId)
           ? registeredDeviceIds
@@ -509,7 +517,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           registeredDeviceForUidRef.current = user.uid
           const registeredSnapshot: DeviceSettingsSnapshot = {
             theme: snapshot.theme,
-            readingSettings: snapshot.readingSettings,
+            readingSettings: effectiveSnapshotReadingSettings,
             updatedAt: snapshot.updatedAt > 0 ? snapshot.updatedAt : Date.now(),
           }
           void setDoc(
@@ -617,19 +625,62 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       saveLocalReadingSettings(next)
 
       if (db && user) {
-        const snapshot: DeviceSettingsSnapshot = {
-          theme: themeRef.current,
-          readingSettings: next,
-          updatedAt: Date.now(),
-        }
+        const hasReadingPlanPatch =
+          'showOt' in patch ||
+          'showWisdom' in patch ||
+          'showNt' in patch ||
+          'showSpurgeonDevotional' in patch ||
+          'customReadingPlan' in patch
+        const hasDeviceOnlyPatch = Object.keys(patch).some(
+          (key) =>
+            key !== 'showOt' &&
+            key !== 'showWisdom' &&
+            key !== 'showNt' &&
+            key !== 'showSpurgeonDevotional' &&
+            key !== 'customReadingPlan',
+        )
+
         try {
-          await persistCurrentDeviceSnapshot(snapshot)
+          if (hasReadingPlanPatch && !hasDeviceOnlyPatch) {
+            await setDoc(
+              userPreferencesDoc(db, user.uid),
+              {
+                readingPlan: extractAccountReadingPlan(next),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true },
+            )
+          } else {
+            const snapshot: DeviceSettingsSnapshot = {
+              theme: themeRef.current,
+              readingSettings: next,
+              updatedAt: Date.now(),
+            }
+            if (hasReadingPlanPatch) {
+              await setDoc(
+                userPreferencesDoc(db, user.uid),
+                {
+                  theme: snapshot.theme,
+                  readingPlan: extractAccountReadingPlan(next),
+                  readingSettings: snapshot.readingSettings,
+                  lastDeviceId: deviceId,
+                  devices: {
+                    [deviceId]: snapshot,
+                  },
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true },
+              )
+            } else {
+              await persistCurrentDeviceSnapshot(snapshot)
+            }
+          }
         } catch (err) {
           console.error('Failed to persist reading settings:', err)
         }
       }
     },
-    [isPublicMode, user, persistCurrentDeviceSnapshot],
+    [isPublicMode, user, deviceId, persistCurrentDeviceSnapshot],
   )
 
   const setTimerGoalMinutes = useCallback(
@@ -671,6 +722,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         userPreferencesDoc(db, user.uid),
         {
           theme: snapshot.theme,
+          readingPlan: extractAccountReadingPlan(snapshot.readingSettings),
           readingSettings: snapshot.readingSettings,
           lastDeviceId: deviceId,
           syncedAllAt: now,

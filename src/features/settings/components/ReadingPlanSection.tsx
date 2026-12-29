@@ -276,7 +276,7 @@ export function ReadingPlanSection() {
         <CardTitle className="text-base">Reading Schedule</CardTitle>
         <CardDescription>
           Everyone follows the same daily schedule. Choose which readings to include or add a
-          custom book plan.
+          custom book plan. Syncs across your devices.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

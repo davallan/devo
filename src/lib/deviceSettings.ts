@@ -2,11 +2,30 @@ import {
   DEFAULT_READING_SETTINGS,
   DEFAULT_TIMER_GOAL_MINUTES,
   TIMER_GOAL_OPTIONS,
+  type CustomReadingPlan,
   type ReadingSettings,
   type ThemeMode,
 } from '@/contexts/preferences-context'
 
 export const DEVICE_ID_STORAGE_KEY = 'devo:device_id:v1'
+
+export interface AccountReadingPlan {
+  showOt: boolean
+  showWisdom: boolean
+  showNt: boolean
+  showSpurgeonDevotional: boolean
+  customReadingPlan: CustomReadingPlan | null
+}
+
+export function extractAccountReadingPlan(settings: ReadingSettings): AccountReadingPlan {
+  return {
+    showOt: settings.showOt,
+    showWisdom: settings.showWisdom,
+    showNt: settings.showNt,
+    showSpurgeonDevotional: settings.showSpurgeonDevotional,
+    customReadingPlan: settings.customReadingPlan,
+  }
+}
 
 export interface DeviceSettingsSnapshot {
   theme: ThemeMode
@@ -186,4 +205,64 @@ export function resolveAccountTimerGoalMinutes(data: Record<string, unknown>): n
   }
 
   return latestGoal ?? DEFAULT_TIMER_GOAL_MINUTES
+}
+
+/**
+ * Resolves the account-wide reading schedule (shared across all devices) from a
+ * Firestore preferences document.
+ * - Uses top-level `readingPlan` when present.
+ * - Otherwise falls back to the most recently updated legacy per-device entry
+ *   (or legacy top-level `readingSettings`/`planId`) so existing accounts keep
+ *   their latest reading plan seamlessly.
+ */
+export function resolveAccountReadingPlan(
+  data: Record<string, unknown>,
+  mergeReadingSettings: (
+    base: ReadingSettings,
+    patch: Partial<ReadingSettings> & { backgroundAnimated?: unknown },
+    legacyPlanId?: unknown,
+  ) => ReadingSettings,
+): AccountReadingPlan {
+  if (isPlainRecord(data.readingPlan)) {
+    const merged = mergeReadingSettings(
+      DEFAULT_READING_SETTINGS,
+      data.readingPlan as Partial<ReadingSettings>,
+      data.planId,
+    )
+    return extractAccountReadingPlan(merged)
+  }
+
+  const rawDevices = isPlainRecord(data.devices) ? data.devices : {}
+  const preferredLastId = typeof data.lastDeviceId === 'string' ? data.lastDeviceId : null
+  let latestPlan: AccountReadingPlan | null = null
+  let latestUpdatedAt = -1
+
+  for (const [id, candidateRaw] of Object.entries(rawDevices)) {
+    if (!isPlainRecord(candidateRaw) || !isPlainRecord(candidateRaw.readingSettings)) {
+      continue
+    }
+    const updatedAt = toTimestampMillis(candidateRaw.updatedAt)
+    if (
+      latestPlan === null ||
+      updatedAt > latestUpdatedAt ||
+      (updatedAt === latestUpdatedAt && id === preferredLastId)
+    ) {
+      const merged = mergeReadingSettings(
+        DEFAULT_READING_SETTINGS,
+        candidateRaw.readingSettings as Partial<ReadingSettings> & { backgroundAnimated?: unknown },
+        data.planId,
+      )
+      latestPlan = extractAccountReadingPlan(merged)
+      latestUpdatedAt = updatedAt
+    }
+  }
+
+  if (latestPlan) return latestPlan
+
+  const topLevelReading = isPlainRecord(data.readingSettings)
+    ? (data.readingSettings as Partial<ReadingSettings> & { backgroundAnimated?: unknown })
+    : {}
+  return extractAccountReadingPlan(
+    mergeReadingSettings(DEFAULT_READING_SETTINGS, topLevelReading, data.planId),
+  )
 }

@@ -127,7 +127,7 @@ export function AccountApiSection() {
                 <p className="truncate text-sm font-medium">{user.email ?? 'User'}</p>
               </div>
               <p className="text-xs text-muted-foreground">
-                Settings are saved per device{deviceCount > 1 ? ` (${deviceCount} registered devices)` : ''}. New devices inherit your most recently updated settings.
+                Display and audio settings are saved per device{deviceCount > 1 ? ` (${deviceCount} registered devices)` : ''}. Reading plans, daily goals, and progress sync automatically across devices.
               </p>
             </div>
           ) : (
