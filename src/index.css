@@ -527,6 +527,20 @@
   transform-origin: center;
 }
 
+@keyframes audio-playing-bar {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-audio-playing-bar {
+  animation: audio-playing-bar 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
 @keyframes ambient-overlay-enter {
   from {
     opacity: 0;
@@ -704,6 +718,7 @@
   .animate-chain-fill,
   .animate-chain-recording,
   .animate-ambient-wave,
+  .animate-audio-playing-bar,
   .animate-ambient-enter,
   .animate-ambient-content-enter,
   .animate-ambient-play-aura,

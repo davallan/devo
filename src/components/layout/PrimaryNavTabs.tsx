@@ -10,6 +10,7 @@ import {
   Play,
   Search,
 } from 'lucide-react'
+import { AudioPlayingIndicator } from '@/components/shared/AudioPlayingIndicator'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -134,6 +135,7 @@ export function PrimaryNavTabs({
   if (!isFloating) return control
 
   const isAudioOpen = audio.isOpen
+  const isAudioPlaying = isAudioOpen && audio.isPlaying
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
@@ -143,15 +145,21 @@ export function PrimaryNavTabs({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            aria-label="Open command palette"
+            aria-label={
+              isAudioPlaying ? 'Open command palette (audio playing)' : 'Open command palette'
+            }
             className={cn(
               'pointer-events-auto flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              isAudioOpen && audio.isPlaying
+              isAudioPlaying
                 ? 'border-primary/80 bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'border-border/80 bg-muted/90 text-foreground/80 hover:text-foreground',
             )}
           >
-            <Command className="h-4 w-4" aria-hidden="true" />
+            {isAudioPlaying ? (
+              <AudioPlayingIndicator className="h-4 w-4" />
+            ) : (
+              <Command className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       ) : (

@@ -10,10 +10,12 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { PrimaryNavTabs } from '@/components/layout/PrimaryNavTabs'
+import { AudioPlayingIndicator } from '@/components/shared/AudioPlayingIndicator'
 import { DevoLogo } from '@/components/shared/DevoLogo'
 import { Button } from '@/components/ui/button'
 import { useActiveDate } from '@/contexts/active-date-context'
 import { useAuth } from '@/contexts/auth-context'
+import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { useTimers } from '@/contexts/timers-context'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
@@ -199,6 +201,8 @@ export function AppHeader({
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const href = useRouterState({ select: (s) => s.location.href })
   const { isPublicMode } = useAuth()
+  const audio = usePassageAudio()
+  const isAudioPlaying = audio.isOpen && audio.isPlaying
   const { timers, activeTimerTab, isTimerActive, goalSeconds } = useTimers()
   const { activeDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
@@ -489,10 +493,16 @@ export function AppHeader({
                 setProgressOpen(false)
                 onOpenCommandPalette()
               }}
-              aria-label="Open command palette"
-              title="Command palette (⌘K)"
+              aria-label={
+                isAudioPlaying ? 'Open command palette (audio playing)' : 'Open command palette'
+              }
+              title={isAudioPlaying ? 'Command palette — audio playing (⌘K)' : 'Command palette (⌘K)'}
             >
-              <Command className="h-4 w-4 opacity-65 transition-opacity group-hover:opacity-100" />
+              {isAudioPlaying ? (
+                <AudioPlayingIndicator className="h-4 w-4 text-primary" />
+              ) : (
+                <Command className="h-4 w-4 opacity-65 transition-opacity group-hover:opacity-100" />
+              )}
             </Button>
           )}
             </>
