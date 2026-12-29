@@ -373,7 +373,7 @@ export function loadSavedVerseImageConfigs(): SavedVerseImageConfig[] {
         aspectRatio: isValidAspectRatio(rec.aspectRatio) ? rec.aspectRatio : 'square',
         alignment: rec.alignment === 'left' ? 'left' : 'center',
         framed: typeof rec.framed === 'boolean' ? rec.framed : true,
-        showAttribution: typeof rec.showAttribution === 'boolean' ? rec.showAttribution : true,
+        showAttribution: typeof rec.showAttribution === 'boolean' ? rec.showAttribution : false,
       })
     }
     return out.slice(0, MAX_SAVED_CONFIGS)

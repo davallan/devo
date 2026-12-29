@@ -34,7 +34,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   FONT_FAMILY_LABELS,
@@ -362,7 +361,7 @@ export function VerseImageStudioPage() {
       aspectRatio: 'square',
       alignment: 'center',
       framed: true,
-      showAttribution: true,
+      showAttribution: false,
     }
   })
 
@@ -553,9 +552,6 @@ export function VerseImageStudioPage() {
               className="relative z-10 block h-full w-full"
             />
           </div>
-          <p className="mt-2.5 text-[11px] tabular-nums text-muted-foreground">
-            {aspectSpec.width} × {aspectSpec.height} px · PNG
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -665,7 +661,7 @@ export function VerseImageStudioPage() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground">
-                Background Pattern (Static)
+                Background Pattern
               </span>
               {config.backgroundEffect !== 'solid' && (
                 <Button
@@ -787,47 +783,13 @@ export function VerseImageStudioPage() {
         </CardContent>
       </Card>
 
-      {/* Passage Text & Reference */}
-      <Card>
-        <CardContent className="space-y-3 p-4 sm:p-5">
-          <span className="block text-sm font-medium leading-none">Passage</span>
-          <div className="space-y-2.5">
-            <div className="space-y-1">
-              <label htmlFor="verse-image-reference" className="text-xs text-muted-foreground">
-                Reference
-              </label>
-              <Input
-                id="verse-image-reference"
-                value={config.reference}
-                onChange={(e) => updateConfig({ reference: e.target.value })}
-                placeholder="e.g. Psalm 23:1–3"
-                maxLength={80}
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="verse-image-text" className="text-xs text-muted-foreground">
-                Verse text
-              </label>
-              <textarea
-                id="verse-image-text"
-                rows={4}
-                value={config.text}
-                onChange={(e) => updateConfig({ text: e.target.value })}
-                placeholder="Enter Scripture text…"
-                className="flex min-h-[96px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Saved Local Configurations */}
+      {/* Recents */}
       {savedConfigs.length > 0 && (
         <Card>
           <CardContent className="space-y-3 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Saved Configurations</span>
+                <span className="text-sm font-medium">Recents</span>
                 <Badge variant="secondary" className="text-[11px] tabular-nums">
                   {savedConfigs.length}
                 </Badge>

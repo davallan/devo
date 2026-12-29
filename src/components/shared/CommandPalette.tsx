@@ -15,7 +15,6 @@ import {
   HeartHandshake,
   Highlighter,
   History,
-  Image as ImageIcon,
   Library,
   Loader2,
   Monitor,
@@ -451,14 +450,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             >
               <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>Reading History</span>
-            </CommandItem>
-            <CommandItem
-              value="Verse Image Studio create quote graphic share"
-              className={childItemClassName}
-              onSelect={() => runAction(() => void navigate({ to: '/bible/verse-image' }))}
-            >
-              <ImageIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>Verse Image</span>
             </CommandItem>
           </>
         )}
