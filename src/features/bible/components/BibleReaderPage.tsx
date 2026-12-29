@@ -50,6 +50,7 @@ import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { formatDisplayDate, parseDateKey, shiftDateKey } from '@/lib/date'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
+import { markWelcomeSeen } from '@/lib/welcomeVisit'
 
 export function BibleReaderPage() {
   const search = useSearch({ from: '/read' })
@@ -74,6 +75,12 @@ export function BibleReaderPage() {
   const { readingSettings } = usePreferences()
   const { showToast } = useToast()
   useIdleWakeLock(true)
+
+  useEffect(() => {
+    if (isPublicMode) {
+      markWelcomeSeen()
+    }
+  }, [isPublicMode])
   const {
     isOpen: isAudioOpen,
     passageKey: audioPassageKey,
@@ -501,6 +508,8 @@ export function BibleReaderPage() {
           isCurrentDone={isCurrentDone}
           nextPassage={nextPassage}
           readingSettings={readingSettings}
+          selectable={!isPublicMode}
+          isPublicMode={isPublicMode}
           timeOfDay={devotionalTime}
           onTimeOfDayChange={setDevotionalTime}
           passageContainerRef={passageContainerRef}

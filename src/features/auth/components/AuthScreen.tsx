@@ -60,7 +60,7 @@ function markHasVisited(): void {
   }
 }
 
-const PUBLIC_RETURN_PREFIXES = ['/read', '/bible']
+const PUBLIC_RETURN_PREFIXES = ['/read', '/bible', '/welcome']
 
 function resolvePublicReturnHref(redirect: string | undefined): string {
   if (!redirect) return '/read'

@@ -9,8 +9,14 @@ import {
 } from '@tanstack/react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { IndexRedirect } from '@/features/welcome/components/IndexRedirect'
 import { isValidDateKey } from '@/lib/date'
 import { queryClient } from '@/lib/queryClient'
+
+const WelcomePage = lazyRouteComponent(
+  () => import('@/features/welcome/components/WelcomePage'),
+  'WelcomePage',
+)
 
 const AuthScreen = lazyRouteComponent(
   () => import('@/features/auth/components/AuthScreen'),
@@ -124,9 +130,13 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/read' })
-  },
+  component: IndexRedirect,
+})
+
+const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/welcome',
+  component: WelcomePage,
 })
 
 const readRoute = createRoute({
@@ -457,6 +467,7 @@ const catchAllRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  welcomeRoute,
   readRoute,
   bibleRoute.addChildren([
     bibleIndexRoute,

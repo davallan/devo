@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/bottom-drawer'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { useAuth } from '@/contexts/auth-context'
 import {
   AUDIO_SPEED_OPTIONS,
   usePassageAudio,
@@ -105,12 +106,14 @@ export function AmbientAudioOverlay() {
     skipBy,
     retry,
   } = usePassageAudio()
+  const { isPublicMode } = useAuth()
   const { currentTime, duration } = usePassageAudioProgress()
   const { readingSettings, updateReadingSettings } = usePreferences()
   const isMobile = useIsMobile()
 
   const [scrubTime, setScrubTime] = useState<number | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpenState, setSettingsOpen] = useState(false)
+  const settingsOpen = !isPublicMode && settingsOpenState
   const [scrollContainerEl, setScrollContainerEl] = useState<HTMLDivElement | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const drawerContentRef = useRef<HTMLDivElement | null>(null)
@@ -371,25 +374,29 @@ export function AmbientAudioOverlay() {
                 </Button>
               </div>
 
-              <Button
-                ref={settingsTriggerRef}
-                type="button"
-                variant={settingsOpen ? 'secondary' : 'ghost'}
-                size="icon"
-                className="h-10 w-10 rounded-full text-muted-foreground"
-                aria-label="Ambient audio settings"
-                aria-expanded={settingsOpen}
-                aria-controls={isMobile ? undefined : 'ambient-inline-settings'}
-                onClick={() => {
-                  hapticTap()
-                  setSettingsOpen((prev) => !prev)
-                }}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </Button>
+              {isPublicMode ? (
+                <span className="h-10 w-10 shrink-0" aria-hidden="true" />
+              ) : (
+                <Button
+                  ref={settingsTriggerRef}
+                  type="button"
+                  variant={settingsOpen ? 'secondary' : 'ghost'}
+                  size="icon"
+                  className="h-10 w-10 rounded-full text-muted-foreground"
+                  aria-label="Ambient audio settings"
+                  aria-expanded={settingsOpen}
+                  aria-controls={isMobile ? undefined : 'ambient-inline-settings'}
+                  onClick={() => {
+                    hapticTap()
+                    setSettingsOpen((prev) => !prev)
+                  }}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </Button>
+              )}
             </div>
 
-            {!isMobile && (
+            {!isMobile && !isPublicMode && (
               <div
                 id="ambient-inline-settings"
                 aria-hidden={!settingsOpen}
@@ -468,7 +475,7 @@ export function AmbientAudioOverlay() {
         className="z-20"
       />
 
-      {isMobile && settingsOpen && (
+      {isMobile && !isPublicMode && settingsOpen && (
         <div
           aria-hidden="true"
           onClick={() => setSettingsOpen(false)}
@@ -476,7 +483,7 @@ export function AmbientAudioOverlay() {
         />
       )}
 
-      {isMobile && (
+      {isMobile && !isPublicMode && (
         <BottomDrawer modal={false} open={settingsOpen} onOpenChange={setSettingsOpen}>
           <BottomDrawerContent ref={drawerContentRef} className="z-[60]">
             <BottomDrawerTitle>Playback Settings</BottomDrawerTitle>

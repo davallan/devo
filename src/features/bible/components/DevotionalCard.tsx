@@ -23,6 +23,8 @@ interface DevotionalCardProps {
   isCurrentDone: boolean
   nextPassage: DailyReading['passages'][number] | null
   readingSettings: ReadingSettings
+  selectable?: boolean
+  isPublicMode?: boolean
   timeOfDay?: DevotionalTime
   onTimeOfDayChange?: (next: DevotionalTime) => void
   passageContainerRef?: React.RefObject<HTMLDivElement | null>
@@ -45,6 +47,8 @@ export function DevotionalCard({
   isCurrentDone,
   nextPassage,
   readingSettings,
+  selectable = true,
+  isPublicMode = false,
   timeOfDay: controlledTimeOfDay,
   onTimeOfDayChange,
   passageContainerRef,
@@ -112,11 +116,12 @@ export function DevotionalCard({
             <div
               key={`${dateKey}-${timeOfDay}`}
               ref={passageContainerRef}
-              onMouseMove={onMouseMove}
-              onMouseLeave={onMouseLeave}
-              onClick={onClick}
+              onMouseMove={selectable ? onMouseMove : undefined}
+              onMouseLeave={selectable ? onMouseLeave : undefined}
+              onClick={selectable ? onClick : undefined}
               className={cn(
-                'bible-passage bible-passage-selectable',
+                'bible-passage',
+                selectable && 'bible-passage-selectable',
                 `bible-font-${readingSettings.fontFamily}`,
                 `bible-size-${readingSettings.fontSize}`,
                 `bible-spacing-${readingSettings.lineSpacing}`,
@@ -147,6 +152,7 @@ export function DevotionalCard({
               dateKey={dateKey}
               nextPassage={nextPassage}
               isCurrentDone={isCurrentDone}
+              isPublicMode={isPublicMode}
               onNextPassage={onNextPassage}
               onCompleteToday={onCompleteToday}
             />

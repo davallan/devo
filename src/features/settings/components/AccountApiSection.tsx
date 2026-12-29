@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
+  BookOpen,
   KeyRound,
   Loader2,
   LogOut,
@@ -208,6 +209,18 @@ export function AccountApiSection() {
           >
             <Sparkles className="h-3.5 w-3.5" />
             Launch Onboarding
+          </Button>
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => hapticTap()}
+          >
+            <Link to="/welcome">
+              <BookOpen className="h-3.5 w-3.5" />
+              Welcome Page
+            </Link>
           </Button>
           <Button
             type="button"

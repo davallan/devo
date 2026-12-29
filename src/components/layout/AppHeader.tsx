@@ -20,6 +20,7 @@ import { useTimers } from '@/contexts/timers-context'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { markWelcomeSeen } from '@/lib/welcomeVisit'
 
 const PROGRESS_RINGS = [
   {
@@ -207,7 +208,9 @@ export function AppHeader({
   const { activeDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
   const readSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
-  const authRedirect = href && href !== '/auth' && !href.startsWith('/auth?') ? href : undefined
+  const isWelcome = pathname === '/welcome' || pathname === '/welcome/'
+  const authRedirect =
+    !isWelcome && href && href !== '/auth' && !href.startsWith('/auth?') ? href : undefined
 
   const isBibleRoot = pathname === '/bible' || pathname === '/bible/'
   const isReadRoot = pathname === '/read' || pathname === '/read/'
@@ -229,7 +232,13 @@ export function AppHeader({
     setLastFeature('devo')
   }
 
-  const displayedFeature: 'devo' | 'bible' = isBible ? 'bible' : isDevo ? 'devo' : lastFeature
+  const displayedFeature: 'devo' | 'bible' = isWelcome
+    ? 'devo'
+    : isBible
+      ? 'bible'
+      : isDevo
+        ? 'devo'
+        : lastFeature
   const showBibleBrand = displayedFeature === 'bible'
   const isSwappableRoute = isBible || isDevo
   const logoTargetIsRead = isSwappableRoute ? isBible : !showBibleBrand
@@ -304,7 +313,10 @@ export function AppHeader({
           <Link
             to="/read"
             search={readSearch}
-            onClick={() => hapticTap()}
+            onClick={() => {
+              hapticTap()
+              if (isPublicMode) markWelcomeSeen()
+            }}
             aria-label={
               isSwappableRoute
                 ? 'Bible mode — switch to Devo daily practice'
@@ -318,7 +330,10 @@ export function AppHeader({
         ) : (
           <Link
             to="/bible"
-            onClick={() => hapticTap()}
+            onClick={() => {
+              hapticTap()
+              if (isPublicMode) markWelcomeSeen()
+            }}
             aria-label={
               isSwappableRoute
                 ? 'Devo mode — switch to Bible reader'
@@ -331,19 +346,47 @@ export function AppHeader({
           </Link>
         )}
 
-        {(showBibleBrand || !isPublicMode) && (
+        {!isWelcome && (showBibleBrand || !isPublicMode) && (
           <PrimaryNavTabs mode={displayedFeature} variant="header" />
         )}
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           {isPublicMode ? (
             <>
-              <Button asChild variant="ghost" size="sm" onClick={() => hapticTap()}>
+              <Button
+                asChild
+                variant={isWelcome ? 'secondary' : 'ghost'}
+                size="sm"
+                className="px-2 sm:px-3"
+                onClick={() => hapticTap()}
+              >
+                <Link to="/welcome" aria-current={isWelcome ? 'page' : undefined}>
+                  Welcome
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="px-2 sm:px-3"
+                onClick={() => {
+                  hapticTap()
+                  markWelcomeSeen()
+                }}
+              >
                 <Link to="/auth" search={{ mode: 'signin', redirect: authRedirect }}>
                   Sign in
                 </Link>
               </Button>
-              <Button asChild size="sm" onClick={() => hapticTap()}>
+              <Button
+                asChild
+                size="sm"
+                className="px-2.5 sm:px-3"
+                onClick={() => {
+                  hapticTap()
+                  markWelcomeSeen()
+                }}
+              >
                 <Link to="/auth" search={{ mode: 'signup', redirect: authRedirect }}>
                   Sign up
                 </Link>

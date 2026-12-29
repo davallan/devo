@@ -29,6 +29,7 @@ export function AppShell() {
   const [hasOpenedPalette, setHasOpenedPalette] = useState(false)
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
+  const isWelcomeRoute = pathname === '/welcome' || pathname === '/welcome/'
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
@@ -37,12 +38,14 @@ export function AppShell() {
     isFormRoute ||
     isOnboardingRoute ||
     isSettingsRoute ||
+    isWelcomeRoute ||
     (isPublicMode && !isBibleRoute)
   const needsOnboardingRedirect =
     !isPublicMode &&
     preferencesLoaded &&
     !onboardingCompleted &&
     !isOnboardingRoute &&
+    !isWelcomeRoute &&
     pathname !== '/copyright' &&
     pathname !== '/privacy' &&
     pathname !== '/terms'
@@ -121,7 +124,7 @@ export function AppShell() {
         <main
           className={cn(
             'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5',
-            isBibleReaderRoute ? 'max-w-5xl' : 'max-w-2xl',
+            isBibleReaderRoute ? 'max-w-5xl' : isWelcomeRoute ? 'max-w-3xl' : 'max-w-2xl',
             isOnboardingRoute && 'flex flex-col',
             isOnboardingRoute
               ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5'
@@ -137,7 +140,9 @@ export function AppShell() {
               !isFormRoute && !isOnboardingRoute && 'animate-tab-enter',
             )}
           >
-            {!isFormRoute && !isOnboardingRoute && !isBibleRoute && <PwaInstallPrompt />}
+            {!isFormRoute && !isOnboardingRoute && !isBibleRoute && !isWelcomeRoute && (
+              <PwaInstallPrompt />
+            )}
             <Outlet />
           </div>
         </main>

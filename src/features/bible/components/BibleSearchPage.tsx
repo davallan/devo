@@ -8,6 +8,7 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { OfflineBibleControls } from '@/features/bible/components/OfflineBibleControls'
 import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
@@ -102,6 +103,7 @@ function SemanticResultsSkeleton({ label }: { label: string }) {
 export function BibleSearchPage() {
   const navigate = useNavigate()
   const search = useSearch({ from: '/bible/search' })
+  const { isPublicMode } = useAuth()
   const { biblePosition } = usePreferences()
   const { isReady, isLoadingMeta } = useOfflineBible()
   const semantic = useSemanticBible()
@@ -463,13 +465,15 @@ export function BibleSearchPage() {
                   : 'Bible Search requires the Offline Bible add-on. Enable it once to search the entire Berean Standard Bible and read any chapter offline (~25 MB download).'
               }
             />
-            <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-              You can enable or remove add-ons anytime in{' '}
-              <Link to="/settings" className="font-medium text-primary underline underline-offset-4">
-                Settings
-              </Link>
-              .
-            </p>
+            {!isPublicMode && (
+              <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                You can enable or remove add-ons anytime in{' '}
+                <Link to="/settings" className="font-medium text-primary underline underline-offset-4">
+                  Settings
+                </Link>
+                .
+              </p>
+            )}
           </CardContent>
         </Card>
       ) : searchMode === 'semantic' ? (
@@ -483,16 +487,18 @@ export function BibleSearchPage() {
           <Card>
             <CardContent className="space-y-3 p-4 sm:p-5">
               <SemanticBibleControls offlineBibleReady compact />
-              <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-                You can manage or remove add-ons anytime in{' '}
-                <Link
-                  to="/settings"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Settings
-                </Link>
-                .
-              </p>
+              {!isPublicMode && (
+                <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                  You can manage or remove add-ons anytime in{' '}
+                  <Link
+                    to="/settings"
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Settings
+                  </Link>
+                  .
+                </p>
+              )}
             </CardContent>
           </Card>
         ) : !trimmedQuery ? (

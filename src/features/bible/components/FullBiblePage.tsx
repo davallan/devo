@@ -54,6 +54,7 @@ import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { markWelcomeSeen } from '@/lib/welcomeVisit'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
@@ -91,6 +92,12 @@ export function FullBiblePage() {
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
   const { showToast } = useToast()
   useIdleWakeLock(true)
+
+  useEffect(() => {
+    if (isPublicMode) {
+      markWelcomeSeen()
+    }
+  }, [isPublicMode])
   const {
     isOpen: isAudioOpen,
     passageKey: audioPassageKey,

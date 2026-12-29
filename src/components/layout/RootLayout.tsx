@@ -10,6 +10,8 @@ import { TimersProvider } from '@/contexts/TimersContext'
 
 const PUBLIC_PATHS = new Set([
   '/',
+  '/welcome',
+  '/welcome/',
   '/read',
   '/bible',
   '/bible/',
