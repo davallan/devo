@@ -106,6 +106,7 @@ export function VerseContextMenu({
   const [tagError, setTagError] = useState<string | null>(null)
   const tagInputRef = useRef<HTMLInputElement | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [revealSelectedFootnotes, setRevealSelectedFootnotes] = useState(false)
   const isOpen = Boolean(selectedVerse)
 
   const closeTagPicker = () => {
@@ -119,6 +120,7 @@ export function VerseContextMenu({
     setPrevOpen(isOpen)
     if (!isOpen) {
       if (expanded) setExpanded(false)
+      if (revealSelectedFootnotes) setRevealSelectedFootnotes(false)
       if (tagPickerOpen) setTagPickerOpen(false)
       if (tagQuery) setTagQuery('')
       if (tagError) setTagError(null)
@@ -135,6 +137,7 @@ export function VerseContextMenu({
         setTagError(null)
       }
       setExpanded(true)
+      setRevealSelectedFootnotes(true)
     }
   }
 
@@ -161,6 +164,15 @@ export function VerseContextMenu({
       delete document.body.dataset.verseDrawerOpen
     }
   }, [isMobile, isOpen])
+
+  // Reveal hidden footnote markers in selected verses after the user taps footnotes while the drawer is open.
+  useEffect(() => {
+    if (!isOpen || !revealSelectedFootnotes || typeof document === 'undefined') return
+    document.body.dataset.revealSelectedFootnotes = 'true'
+    return () => {
+      delete document.body.dataset.revealSelectedFootnotes
+    }
+  }, [isOpen, revealSelectedFootnotes])
 
   const desktopCenterClass = cn(
     'left-1/2 md:transition-[left] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
@@ -834,6 +846,7 @@ export function VerseContextMenu({
         onClick={() => {
           hapticTap()
           setExpanded(true)
+          setRevealSelectedFootnotes(true)
         }}
         className="inline-flex h-5 shrink-0 cursor-pointer items-center rounded-full bg-primary/12 px-2 text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
       >
@@ -846,7 +859,16 @@ export function VerseContextMenu({
       {expandedActionGrid}
 
       {verseFootnotes.length > 0 && (
-        <div className="space-y-1.5">
+        <div
+          className="space-y-1.5"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('a')) return
+            if (!revealSelectedFootnotes) {
+              hapticTap()
+              setRevealSelectedFootnotes(true)
+            }
+          }}
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Footnotes ({verseFootnotes.length})
           </p>

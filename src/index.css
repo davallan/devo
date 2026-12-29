@@ -421,14 +421,8 @@
   display: none;
 }
 
-.bible-hide-verses .bible-verse-selected .verse-num,
-.bible-hide-verses .bible-verse-selected .chapter-num,
-.bible-hide-footnotes .bible-verse-selected .footnote-marker {
+body[data-reveal-selected-footnotes="true"] .bible-hide-footnotes .bible-verse-selected .footnote-marker {
   display: inline;
-}
-
-.bible-hide-verses .bible-verse-selected .verse-bookmark-mark {
-  display: inline-flex;
 }
 
 .bible-red-letter .words-of-christ {
