@@ -138,7 +138,7 @@ export function PrimaryNavTabs({
   const isAudioPlaying = isAudioOpen && audio.isPlaying
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center bg-linear-to-t from-background from-30% via-background/80 via-70% to-transparent px-4 pt-7 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:hidden">
       {control}
       {onOpenCommandPalette ? (
         <div className="ml-2.5 shrink-0">

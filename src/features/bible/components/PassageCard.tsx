@@ -165,6 +165,13 @@ export function PassageCard({
           </div>
         ) : passageData ? (
           <div>
+            <div
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-opacity duration-150 sm:h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.75rem)]',
+                isStickyFloating ? 'opacity-100' : 'invisible opacity-0',
+              )}
+            />
             <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 h-0 overflow-visible">
               <div
                 aria-hidden={!isStickyFloating}
