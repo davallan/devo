@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { createElement, useId } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
@@ -201,15 +201,14 @@ const BACKGROUND_EFFECTS: ReadonlyArray<{
   label: string
   description: string
 }> = [
-  { id: 'mesh', label: 'Lava Lamp', description: 'Soft drifting color waves' },
-  { id: 'smoke', label: 'Ambient Halo', description: 'Gentle glowing ring' },
-  { id: 'rays', label: 'Sunbeams', description: 'Soft light from above' },
-  { id: 'grain', label: 'Paper Wave', description: 'Soft textured gradient waves' },
-  { id: 'warp', label: 'Flowing Silk', description: 'Gentle marbled silk folds' },
-  { id: 'neuro', label: 'Water Caustics', description: 'Shimmering light filaments' },
-  { id: 'panels', label: 'Aurora Curtains', description: 'Soft sweeping light veils' },
+  { id: 'mesh', label: 'Drift', description: 'Soft drifting color waves' },
+  { id: 'smoke', label: 'Halo', description: 'Gentle glowing ring' },
+  { id: 'rays', label: 'Rays', description: 'Soft light from above' },
+  { id: 'grain', label: 'Grain', description: 'Soft textured gradient waves' },
+  { id: 'warp', label: 'Silk', description: 'Gentle marbled silk folds' },
+  { id: 'neuro', label: 'Ripples', description: 'Shimmering light filaments' },
   { id: 'random', label: 'Random', description: 'New animation each visit' },
-  { id: 'none', label: 'Boring', description: 'Solid background' },
+  { id: 'none', label: 'None', description: 'Solid background' },
 ]
 
 const BACKGROUND_SPEED_OPTIONS: ReadonlyArray<SegmentedControlOption<BackgroundAnimationSpeed>> = [
@@ -244,9 +243,18 @@ export function BackgroundEffectSelector() {
           }}
           className="devo-select w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          <button type="button" className="devo-select-trigger">
+            {createElement('selectedcontent')}
+          </button>
           {BACKGROUND_EFFECTS.map(({ id, label, description }) => (
             <option key={id} value={id}>
-              {label} — {description}
+              <span className="devo-select-option-text">
+                <span className="devo-select-title">
+                  {label}
+                  <span className="sr-only"> — </span>
+                </span>
+                <span className="devo-select-desc">{description}</span>
+              </span>
             </option>
           ))}
         </select>

@@ -21,7 +21,6 @@ export type BackgroundEffect =
   | 'grain'
   | 'warp'
   | 'neuro'
-  | 'panels'
   | 'random'
   | 'none'
 export type BackgroundAnimationSpeed = 'off' | 'slow' | 'normal' | 'fast'

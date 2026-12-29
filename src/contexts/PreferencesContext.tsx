@@ -65,7 +65,6 @@ function isBackgroundEffect(val: unknown): val is BackgroundEffect {
     val === 'grain' ||
     val === 'warp' ||
     val === 'neuro' ||
-    val === 'panels' ||
     val === 'random' ||
     val === 'none'
   )

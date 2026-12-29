@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  ColorPanels,
   GodRays,
   GrainGradient,
   MeshGradient,
@@ -31,7 +30,7 @@ interface AmbientGradientBackdropProps {
   className?: string
 }
 
-type ActiveEffect = 'mesh' | 'smoke' | 'rays' | 'grain' | 'warp' | 'neuro' | 'panels'
+type ActiveEffect = 'mesh' | 'smoke' | 'rays' | 'grain' | 'warp' | 'neuro'
 
 interface PaperShaderMountLike {
   gl?: WebGL2RenderingContext | null
@@ -64,7 +63,6 @@ const EFFECT_SPEED_MULTIPLIER: Record<ActiveEffect, number> = {
   grain: 1.1,
   warp: 1.4,
   neuro: 0.8,
-  panels: 0.9,
 }
 
 const RANDOM_EFFECT_POOL: readonly ActiveEffect[] = [
@@ -74,7 +72,6 @@ const RANDOM_EFFECT_POOL: readonly ActiveEffect[] = [
   'grain',
   'warp',
   'neuro',
-  'panels',
 ]
 const SESSION_RANDOM_EFFECT: ActiveEffect =
   RANDOM_EFFECT_POOL[Math.floor(Math.random() * RANDOM_EFFECT_POOL.length)]
@@ -457,24 +454,6 @@ function ShaderBackdropInstance({
             brightness={isDark ? 0.08 : 0.14}
             contrast={isDark ? 0.25 : 0.2}
             scale={isOverlay ? 0.95 : 1.05}
-          />
-        ) : effect === 'panels' ? (
-          <ColorPanels
-            {...commonProps}
-            fit="cover"
-            colorBack={colors[0]}
-            colors={[colors[1], colors[2], colors[3], colors[2]]}
-            angle1={0.35}
-            angle2={0.35}
-            length={2.2}
-            edges={false}
-            blur={0.55}
-            fadeIn={1}
-            fadeOut={0.45}
-            gradient={0.7}
-            density={1.6}
-            rotation={270}
-            scale={isOverlay ? 1.4 : 1.6}
           />
         ) : (
           <MeshGradient
