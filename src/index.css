@@ -1075,3 +1075,69 @@ body[data-verse-drawer-open="true"] main {
     }
   }
 }
+
+/* Scroll-driven slide-down for the floating Bible chapter header */
+@keyframes passage-sticky-bar-reveal {
+  0% {
+    transform: translate3d(0, calc(-100% - max(0.75rem, env(safe-area-inset-top, 0px))), 0);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  1% {
+    visibility: visible;
+    pointer-events: none;
+  }
+  25% {
+    pointer-events: auto;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+}
+
+@keyframes passage-sticky-veil-reveal {
+  0% {
+    opacity: 0;
+    visibility: hidden;
+  }
+  1% {
+    visibility: visible;
+  }
+  100% {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+@supports (
+  (animation-timeline: view()) and (animation-range: 0% 100%) and (timeline-scope: --a)
+) {
+  @media (prefers-reduced-motion: no-preference) {
+    .passage-sticky-scope {
+      timeline-scope: --passage-header-exit;
+    }
+
+    .passage-sticky-sentinel {
+      view-timeline-name: --passage-header-exit;
+      view-timeline-axis: block;
+    }
+
+    .passage-sticky-bar {
+      transition: none;
+      animation: passage-sticky-bar-reveal auto cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-timeline: --passage-header-exit;
+      animation-range: exit 0% exit 100%;
+    }
+
+    .passage-sticky-veil {
+      transition: none;
+      animation: passage-sticky-veil-reveal auto linear both;
+      animation-timeline: --passage-header-exit;
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}

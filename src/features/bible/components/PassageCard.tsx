@@ -88,27 +88,46 @@ export function PassageCard({
   const isCurrentAudioPlaying = isCurrentAudioOpen && isPlaying
 
   const headerRef = useRef<HTMLDivElement | null>(null)
+  const stickyBarRef = useRef<HTMLDivElement | null>(null)
   const [isStickyFloating, setIsStickyFloating] = useState(false)
+  const hasPassageData = Boolean(passageData)
 
   useEffect(() => {
     const header = headerRef.current
-    if (!passageData || !header || typeof IntersectionObserver === 'undefined') {
+    if (!hasPassageData || !header || typeof IntersectionObserver === 'undefined') {
       setIsStickyFloating(false)
       return
     }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setIsStickyFloating(!entry.isIntersecting)
+        if (!entry) return
+        const topEdge = entry.rootBounds ? entry.rootBounds.top : 0
+        const scrolledPastHeader =
+          !entry.isIntersecting && entry.boundingClientRect.bottom <= topEdge + 1
+        setIsStickyFloating((prev) => (prev === scrolledPastHeader ? prev : scrolledPastHeader))
       },
-      { threshold: 0 },
+      {
+        rootMargin: '-8px 0px 0px 0px',
+        threshold: 0,
+      },
     )
     observer.observe(header)
     return () => {
       observer.disconnect()
-      setIsStickyFloating(false)
     }
-  }, [passageData])
+  }, [hasPassageData, passageKey])
+
+  useEffect(() => {
+    if (
+      !isStickyFloating &&
+      stickyBarRef.current &&
+      document.activeElement instanceof HTMLElement &&
+      stickyBarRef.current.contains(document.activeElement)
+    ) {
+      document.activeElement.blur()
+    }
+  }, [isStickyFloating])
 
   const renderActionButtons = (customActions: React.ReactNode, compact = false) =>
     hasAudio || customActions ? (
@@ -164,20 +183,28 @@ export function PassageCard({
             </Button>
           </div>
         ) : passageData ? (
-          <div>
+          <div className="passage-sticky-scope relative [overflow-anchor:none]">
+            <div
+              aria-hidden="true"
+              className="passage-sticky-sentinel pointer-events-none absolute inset-x-0 top-12 h-28"
+            />
             <div
               aria-hidden="true"
               className={cn(
-                'pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-opacity duration-150 sm:h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.75rem)]',
-                isStickyFloating ? 'opacity-100' : 'invisible opacity-0',
+                'passage-sticky-veil pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-[opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] motion-reduce:transition-none sm:h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.75rem)]',
+                isStickyFloating ? 'visible opacity-100' : 'invisible opacity-0',
               )}
             />
             <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 h-0 overflow-visible">
               <div
+                ref={stickyBarRef}
                 aria-hidden={!isStickyFloating}
+                inert={!isStickyFloating}
                 className={cn(
-                  'flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-xs backdrop-blur-md transition-opacity duration-150 dark:border-foreground/15 sm:gap-3 sm:px-4 sm:py-2',
-                  isStickyFloating ? 'opacity-100' : 'invisible pointer-events-none opacity-0',
+                  'passage-sticky-bar flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-xs backdrop-blur-md transition-[opacity,transform,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] motion-reduce:transition-none dark:border-foreground/15 sm:gap-3 sm:px-4 sm:py-2',
+                  isStickyFloating
+                    ? 'visible translate-y-0 scale-100 opacity-100'
+                    : 'invisible pointer-events-none -translate-y-full opacity-0',
                 )}
               >
                 <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
