@@ -519,7 +519,7 @@ export function VerseImageStudioPage() {
           : 'max-w-full'
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="space-y-5 pt-safe pb-6 sm:pt-0">
       <PageHeader
         title="Verse Image"
         subtitle="Generated locally in your browser"
