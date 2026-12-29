@@ -558,19 +558,19 @@ export function VerseImageStudioPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             disabled={exporting || !config.text.trim()}
             onClick={() => void handleDownload()}
-            className="flex-1 gap-2"
+            className="min-w-0 flex-1 gap-1.5 whitespace-nowrap"
           >
             {exporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
             ) : (
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4 shrink-0" />
             )}
-            <span>Download PNG</span>
+            <span>Download</span>
           </Button>
           {canShareFiles && (
             <Button
@@ -578,9 +578,9 @@ export function VerseImageStudioPage() {
               variant="outline"
               disabled={exporting || !config.text.trim()}
               onClick={() => void handleShare()}
-              className="gap-1.5"
+              className="shrink-0 gap-1.5 whitespace-nowrap"
             >
-              <Share2 className="h-4 w-4" />
+              <Share2 className="h-4 w-4 shrink-0" />
               <span>Share</span>
             </Button>
           )}
@@ -589,13 +589,13 @@ export function VerseImageStudioPage() {
             variant="outline"
             disabled={!config.text.trim()}
             onClick={handleSaveConfig}
-            className="gap-1.5"
+            className="shrink-0 gap-1.5 whitespace-nowrap"
             title="Save configuration locally"
           >
             {justSaved ? (
-              <Check className="h-4 w-4 text-primary" />
+              <Check className="h-4 w-4 shrink-0 text-primary" />
             ) : (
-              <BookmarkPlus className="h-4 w-4" />
+              <BookmarkPlus className="h-4 w-4 shrink-0" />
             )}
             <span>{justSaved ? 'Saved' : 'Save'}</span>
           </Button>
