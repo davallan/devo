@@ -79,6 +79,55 @@
   --words-of-christ: #E68A82;
 }
 
+/* Explicit Parchment scope so embedded theme previews can render Light/Dark Parchment regardless of document mode */
+[data-color-theme="parchment"] {
+  color-scheme: light;
+  --background: #FAF8F5;
+  --foreground: #1C1917;
+  --card: #FFFFFF;
+  --card-foreground: #1C1917;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1917;
+  --primary: #7C5338;
+  --primary-foreground: #FAF8F5;
+  --secondary: #F2EDE6;
+  --secondary-foreground: #292524;
+  --muted: #F2EDE6;
+  --muted-foreground: #78716C;
+  --accent: #EDE5DA;
+  --accent-foreground: #1C1917;
+  --destructive: #B91C1C;
+  --destructive-foreground: #FFFFFF;
+  --border: #E7E0D6;
+  --input: #E7E0D6;
+  --ring: #7C5338;
+  --words-of-christ: #9E2A2B;
+}
+
+.dark[data-color-theme="parchment"] {
+  color-scheme: dark;
+  --background: #121110;
+  --foreground: #F5F2EC;
+  --card: #1C1A17;
+  --card-foreground: #F5F2EC;
+  --popover: #1C1A17;
+  --popover-foreground: #F5F2EC;
+  --primary: #D4A373;
+  --primary-foreground: #121110;
+  --secondary: #26231F;
+  --secondary-foreground: #E7E2DA;
+  --muted: #26231F;
+  --muted-foreground: #A8A29E;
+  --accent: #2E2A24;
+  --accent-foreground: #F5F2EC;
+  --destructive: #EF4444;
+  --destructive-foreground: #FFFFFF;
+  --border: #2E2A24;
+  --input: #2E2A24;
+  --ring: #D4A373;
+  --words-of-christ: #E68A82;
+}
+
 /* Sepia theme */
 [data-color-theme="sepia"] {
   --background: #F4ECD8;

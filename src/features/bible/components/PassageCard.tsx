@@ -190,7 +190,7 @@ export function PassageCard({
             <div
               aria-hidden="true"
               className={cn(
-                'passage-sticky-veil pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-[opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] motion-reduce:transition-none sm:h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.75rem)]',
+                'passage-sticky-veil pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-[opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] motion-reduce:transition-none sm:hidden',
                 isStickyFloating ? 'visible opacity-100' : 'invisible opacity-0',
               )}
             />

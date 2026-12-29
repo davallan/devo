@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { useAuth } from '@/contexts/auth-context'
+import { ThemeReadingPlayground } from '@/features/welcome/components/ThemeReadingPlayground'
 import { hapticTap } from '@/lib/haptics'
 import { markWelcomeSeen } from '@/lib/welcomeVisit'
 import { cn } from '@/lib/utils'
@@ -436,6 +437,9 @@ export function WelcomePage() {
           ))}
         </ul>
       </section>
+
+      {/* Interactive Theming & Reading Settings */}
+      <ThemeReadingPlayground />
 
       {/* Scripture Quote */}
       <figure className="mx-auto max-w-lg space-y-2.5 py-2 text-center">
