@@ -79,55 +79,6 @@
   --words-of-christ: #E68A82;
 }
 
-/* Explicit Parchment scope so embedded theme previews can render Light/Dark Parchment regardless of document mode */
-[data-color-theme="parchment"] {
-  color-scheme: light;
-  --background: #FAF8F5;
-  --foreground: #1C1917;
-  --card: #FFFFFF;
-  --card-foreground: #1C1917;
-  --popover: #FFFFFF;
-  --popover-foreground: #1C1917;
-  --primary: #7C5338;
-  --primary-foreground: #FAF8F5;
-  --secondary: #F2EDE6;
-  --secondary-foreground: #292524;
-  --muted: #F2EDE6;
-  --muted-foreground: #78716C;
-  --accent: #EDE5DA;
-  --accent-foreground: #1C1917;
-  --destructive: #B91C1C;
-  --destructive-foreground: #FFFFFF;
-  --border: #E7E0D6;
-  --input: #E7E0D6;
-  --ring: #7C5338;
-  --words-of-christ: #9E2A2B;
-}
-
-.dark[data-color-theme="parchment"] {
-  color-scheme: dark;
-  --background: #121110;
-  --foreground: #F5F2EC;
-  --card: #1C1A17;
-  --card-foreground: #F5F2EC;
-  --popover: #1C1A17;
-  --popover-foreground: #F5F2EC;
-  --primary: #D4A373;
-  --primary-foreground: #121110;
-  --secondary: #26231F;
-  --secondary-foreground: #E7E2DA;
-  --muted: #26231F;
-  --muted-foreground: #A8A29E;
-  --accent: #2E2A24;
-  --accent-foreground: #F5F2EC;
-  --destructive: #EF4444;
-  --destructive-foreground: #FFFFFF;
-  --border: #2E2A24;
-  --input: #2E2A24;
-  --ring: #D4A373;
-  --words-of-christ: #E68A82;
-}
-
 /* Sepia theme */
 [data-color-theme="sepia"] {
   --background: #F4ECD8;
@@ -1202,5 +1153,29 @@ body[data-reveal-selected-footnotes="true"]
       animation-timeline: --passage-header-exit;
       animation-range: exit 0% exit 100%;
     }
+  }
+}
+
+/* Progressive disclosure slide animation for FAQ details */
+.faq-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.faq-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .faq-disclosure::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
   }
 }

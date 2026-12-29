@@ -7,6 +7,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Feather,
   Headphones,
   HeartHandshake,
@@ -23,7 +24,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { useAuth } from '@/contexts/auth-context'
-import { ThemeReadingPlayground } from '@/features/welcome/components/ThemeReadingPlayground'
 import { hapticTap } from '@/lib/haptics'
 import { markWelcomeSeen } from '@/lib/welcomeVisit'
 import { cn } from '@/lib/utils'
@@ -92,7 +92,34 @@ const RHYTHM_PILLARS = [
     icon: HeartHandshake,
     title: 'Pray',
     description:
-      'Maintain an ordered personal prayer list as a list or swipeable card stack, and pray through the Lord’s Prayer step by step.',
+      'Keep an ordered personal prayer list for the people and requests on your heart, and pray through the Lord’s Prayer step by step.',
+  },
+] as const
+
+const WELCOME_FAQS = [
+  {
+    question: 'Why do you use the Berean Standard Bible (BSB)?',
+    answer:
+      'The Berean Standard Bible is a clear, readable, modern English translation dedicated to the public domain (CC0 1.0) for free use. Because it has no restrictive licensing, Devo can store the full Bible on your device for offline reading and build features directly around the text—like instant on-device keyword and meaning search, audio narration, verse highlights, and shareable verse images—while staying completely free and ad-free.',
+    defaultOpen: true,
+  },
+  {
+    question: 'Do I need an account to use Devo?',
+    answer:
+      'No—you can read today’s passages and browse the full Bible without signing in. Creating a free account keeps your reflections, prayer lists, highlights, bookmarks, margin notes, and reading plans private to you and synced across your devices.',
+    defaultOpen: false,
+  },
+  {
+    question: 'Can I install Devo on my phone or read offline?',
+    answer:
+      'Yes. You can add Devo to your phone’s home screen right from your browser for a full-screen app experience. Enable the Offline Bible add-on in Settings once to download the Berean Standard Bible for fast offline reading and search.',
+    defaultOpen: false,
+  },
+  {
+    question: 'What does the “15” in devo15 mean?',
+    answer:
+      'It stands for a simple, sustainable 15-minute daily rhythm: about 5 minutes to Read Scripture, 5 minutes to Reflect in your journal, and 5 minutes to Pray. The three progress rings in the header gently track each part—and you can adjust your daily goal anytime in Settings.',
+    defaultOpen: false,
   },
 ] as const
 
@@ -202,15 +229,12 @@ function DailyRhythmPreview({ tab }: { tab: ShowcaseTab }) {
       <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-3">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-wider text-primary">
-            Prayer Stack · 1 of 4
+            Prayer List
           </p>
           <h3 className="font-serif text-lg font-semibold text-foreground">
             Wisdom &amp; Peace for the Week
           </h3>
         </div>
-        <Badge variant="secondary" className="shrink-0 text-[11px]">
-          Card or List
-        </Badge>
       </div>
 
       <div className="space-y-2.5 font-reading text-sm leading-relaxed text-foreground">
@@ -223,11 +247,47 @@ function DailyRhythmPreview({ tab }: { tab: ShowcaseTab }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>Includes guided Lord’s Prayer cards</span>
+          <span>Includes guided Lord’s Prayer</span>
         </span>
-        <span className="font-medium text-foreground">Swipe or reorder</span>
+        <span className="font-medium text-foreground">Private to you</span>
       </div>
     </div>
+  )
+}
+
+function FaqDisclosureItem({
+  question,
+  answer,
+  defaultOpen = false,
+}: {
+  question: string
+  answer: string
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open)
+      }}
+      className="faq-disclosure group"
+    >
+      <summary
+        onClick={() => hapticTap()}
+        className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 text-left font-serif text-base font-semibold leading-snug text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 sm:py-4"
+      >
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-primary transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+        <span>{question}</span>
+      </summary>
+      <div className="px-4 pb-4 pl-[2.625rem] text-sm leading-relaxed text-muted-foreground sm:px-5 sm:pb-4.5 sm:pl-[2.875rem]">
+        <p>{answer}</p>
+      </div>
+    </details>
   )
 }
 
@@ -438,8 +498,33 @@ export function WelcomePage() {
         </ul>
       </section>
 
-      {/* Interactive Theming & Reading Settings */}
-      <ThemeReadingPlayground />
+      {/* Questions & Answers */}
+      <section aria-labelledby="welcome-faq-heading" className="space-y-4">
+        <div className="space-y-1 text-center">
+          <h2
+            id="welcome-faq-heading"
+            className="font-serif text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
+          >
+            Questions &amp; answers
+          </h2>
+          <p className="mx-auto max-w-md text-sm text-muted-foreground">
+            A bit more about the 15-minute rhythm, our Bible translation, and how Devo works.
+          </p>
+        </div>
+
+        <Card className="overflow-hidden bg-card/85">
+          <CardContent className="divide-y divide-border/70 p-0">
+            {WELCOME_FAQS.map((item) => (
+              <FaqDisclosureItem
+                key={item.question}
+                question={item.question}
+                answer={item.answer}
+                defaultOpen={item.defaultOpen}
+              />
+            ))}
+          </CardContent>
+        </Card>
+      </section>
 
       {/* Scripture Quote */}
       <figure className="mx-auto max-w-lg space-y-2.5 py-2 text-center">
