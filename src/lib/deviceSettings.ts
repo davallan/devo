@@ -10,7 +10,6 @@ export const DEVICE_ID_STORAGE_KEY = 'devo:device_id:v1'
 
 export interface DeviceSettingsSnapshot {
   theme: ThemeMode
-  timerGoalMinutes: number
   readingSettings: ReadingSettings
   updatedAt: number
 }
@@ -99,10 +98,6 @@ export function resolveDevicePreferencesFromDoc(
     fallbackLegacyPlanId?: unknown,
   ): DeviceSettingsSnapshot => {
     const theme = normalizeThemeMode(raw.theme, 'system')
-    const timerGoalMinutes =
-      typeof raw.timerGoalMinutes === 'number'
-        ? clampGoalMinutes(raw.timerGoalMinutes)
-        : DEFAULT_TIMER_GOAL_MINUTES
     const rawReading = isPlainRecord(raw.readingSettings)
       ? (raw.readingSettings as Partial<ReadingSettings> & { backgroundAnimated?: unknown })
       : {}
@@ -113,7 +108,6 @@ export function resolveDevicePreferencesFromDoc(
     )
     return {
       theme,
-      timerGoalMinutes,
       readingSettings,
       updatedAt: toTimestampMillis(raw.updatedAt),
     }
@@ -159,4 +153,37 @@ export function resolveDevicePreferencesFromDoc(
     isRegisteredDevice: false,
     registeredDeviceIds,
   }
+}
+
+/**
+ * Resolves the account-wide daily timer goal (shared across all devices) from a
+ * Firestore preferences document, falling back to the most recently updated
+ * legacy per-device entry if the top-level field is absent.
+ */
+export function resolveAccountTimerGoalMinutes(data: Record<string, unknown>): number {
+  if (typeof data.timerGoalMinutes === 'number') {
+    return clampGoalMinutes(data.timerGoalMinutes)
+  }
+
+  const rawDevices = isPlainRecord(data.devices) ? data.devices : {}
+  const preferredLastId = typeof data.lastDeviceId === 'string' ? data.lastDeviceId : null
+  let latestGoal: number | null = null
+  let latestUpdatedAt = -1
+
+  for (const [id, candidateRaw] of Object.entries(rawDevices)) {
+    if (!isPlainRecord(candidateRaw) || typeof candidateRaw.timerGoalMinutes !== 'number') {
+      continue
+    }
+    const updatedAt = toTimestampMillis(candidateRaw.updatedAt)
+    if (
+      latestGoal === null ||
+      updatedAt > latestUpdatedAt ||
+      (updatedAt === latestUpdatedAt && id === preferredLastId)
+    ) {
+      latestGoal = clampGoalMinutes(candidateRaw.timerGoalMinutes)
+      latestUpdatedAt = updatedAt
+    }
+  }
+
+  return latestGoal ?? DEFAULT_TIMER_GOAL_MINUTES
 }

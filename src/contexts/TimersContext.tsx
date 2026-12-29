@@ -108,12 +108,23 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     () => ({ read: record.read, pray: record.pray, reflect: record.reflect }),
     [record.read, record.pray, record.reflect],
   )
-  const recordRef = useRef(record)
+  const recordRef = useRef<{ scopeKey: string; record: StoredTimersRecord }>({ scopeKey, record })
   const remoteSyncedScopeRef = useRef<string | null>(null)
 
   useEffect(() => {
-    recordRef.current = record
-  }, [record])
+    recordRef.current = { scopeKey, record }
+  }, [scopeKey, record])
+
+  useEffect(() => {
+    const handleSignedOut = () => {
+      remoteSyncedScopeRef.current = null
+      const localScopeKey = `local:${getTodayDateKey()}`
+      recordRef.current = { scopeKey: localScopeKey, record: EMPTY_RECORD }
+      setTimerState({ scopeKey: localScopeKey, record: EMPTY_RECORD })
+    }
+    window.addEventListener('devo:signed-out', handleSignedOut)
+    return () => window.removeEventListener('devo:signed-out', handleSignedOut)
+  }, [])
 
   const syncToFirestore = useCallback(
     async (targetDateKey: string, nextRecord: StoredTimersRecord) => {
@@ -145,18 +156,23 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     const unsub = onSnapshot(
       ref,
       (snap) => {
+        const currentLocal =
+          recordRef.current.scopeKey === scopeKey
+            ? recordRef.current.record
+            : loadLocalTimers(user.uid, dateKey)
+
         if (snap.exists() || !snap.metadata.fromCache) {
           remoteSyncedScopeRef.current = scopeKey
         }
         if (!snap.exists()) {
           if (
             !snap.metadata.fromCache &&
-            (recordRef.current.read > 0 ||
-              recordRef.current.pray > 0 ||
-              recordRef.current.reflect > 0 ||
-              recordRef.current.resetAt > 0)
+            (currentLocal.read > 0 ||
+              currentLocal.pray > 0 ||
+              currentLocal.reflect > 0 ||
+              currentLocal.resetAt > 0)
           ) {
-            void syncToFirestore(dateKey, recordRef.current)
+            void syncToFirestore(dateKey, currentLocal)
           }
           return
         }
@@ -167,11 +183,11 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
         const remoteResetAt = typeof data.resetAt === 'number' ? data.resetAt : 0
 
         const base =
-          recordRef.current.resetAt > 0 ||
-          recordRef.current.read > 0 ||
-          recordRef.current.pray > 0 ||
-          recordRef.current.reflect > 0
-            ? recordRef.current
+          currentLocal.resetAt > 0 ||
+          currentLocal.read > 0 ||
+          currentLocal.pray > 0 ||
+          currentLocal.reflect > 0
+            ? currentLocal
             : loadLocalTimers(user.uid, dateKey)
 
         let merged: StoredTimersRecord
@@ -193,7 +209,7 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        recordRef.current = merged
+        recordRef.current = { scopeKey, record: merged }
         saveLocalTimers(user.uid, dateKey, merged)
         setTimerState({ scopeKey, record: merged })
 
@@ -210,7 +226,12 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
         console.error('Failed to sync daily timers:', err)
       },
     )
-    return unsub
+    return () => {
+      unsub()
+      if (remoteSyncedScopeRef.current === scopeKey) {
+        remoteSyncedScopeRef.current = null
+      }
+    }
   }, [user, dateKey, scopeKey, syncToFirestore])
 
   // Tick active tab timer every second while page is visible
@@ -218,13 +239,34 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     if (!isTimerActive || !activeTimerTab) return
 
     let ticksSinceSync = 0
+    const flushPendingTicks = () => {
+      if (
+        ticksSinceSync > 0 &&
+        remoteSyncedScopeRef.current === scopeKey &&
+        recordRef.current.scopeKey === scopeKey
+      ) {
+        ticksSinceSync = 0
+        void syncToFirestore(dateKey, recordRef.current.record)
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingTicks()
+      }
+    }
+
     const interval = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
 
       const currentTodayKey = getTodayDateKey()
       if (currentTodayKey !== dateKey) return
 
-      const prevVal = recordRef.current[activeTimerTab]
+      const currentRecord =
+        recordRef.current.scopeKey === scopeKey
+          ? recordRef.current.record
+          : loadLocalTimers(uid, dateKey)
+      const prevVal = currentRecord[activeTimerTab]
       const targetSeconds = goalSeconds
       if (prevVal >= targetSeconds) return
 
@@ -240,25 +282,28 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
       }
 
       const nextRecord: StoredTimersRecord = {
-        ...recordRef.current,
+        ...currentRecord,
         [activeTimerTab]: nextVal,
       }
-      recordRef.current = nextRecord
+      recordRef.current = { scopeKey, record: nextRecord }
       saveLocalTimers(uid, dateKey, nextRecord)
       setTimerState({ scopeKey, record: nextRecord })
 
       ticksSinceSync += 1
-      if ((reachedGoal || ticksSinceSync >= 15) && remoteSyncedScopeRef.current === scopeKey) {
+      if ((reachedGoal || ticksSinceSync >= 10) && remoteSyncedScopeRef.current === scopeKey) {
         ticksSinceSync = 0
         void syncToFirestore(dateKey, nextRecord)
       }
     }, 1000)
 
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pagehide', flushPendingTicks)
+
     return () => {
       window.clearInterval(interval)
-      if (ticksSinceSync > 0 && remoteSyncedScopeRef.current === scopeKey) {
-        void syncToFirestore(dateKey, recordRef.current)
-      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pagehide', flushPendingTicks)
+      flushPendingTicks()
     }
   }, [activeTimerTab, dateKey, goalSeconds, isTimerActive, scopeKey, syncToFirestore, uid])
 
@@ -271,8 +316,13 @@ export function TimersProvider({ children }: { children: React.ReactNode }) {
     const todayKey = getTodayDateKey()
     const resetUid = user?.uid ?? 'local'
     const resetScopeKey = `${resetUid}:${todayKey}`
-    const resetRecord: StoredTimersRecord = { ...EMPTY_TIMERS, resetAt: Date.now() }
-    recordRef.current = resetRecord
+    const prevResetAt =
+      recordRef.current.scopeKey === resetScopeKey ? recordRef.current.record.resetAt : 0
+    const resetRecord: StoredTimersRecord = {
+      ...EMPTY_TIMERS,
+      resetAt: Math.max(Date.now(), prevResetAt + 1),
+    }
+    recordRef.current = { scopeKey: resetScopeKey, record: resetRecord }
     setTimerState({ scopeKey: resetScopeKey, record: resetRecord })
     saveLocalTimers(resetUid, todayKey, resetRecord)
     if (db && user) {

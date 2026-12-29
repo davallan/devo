@@ -29,7 +29,9 @@ export function DailyPracticeSection() {
     <Card>
       <CardHeader className="pb-6">
         <CardTitle className="text-base">Daily Practice</CardTitle>
-        <CardDescription>Configure your daily goal length and manage today’s tab timers.</CardDescription>
+        <CardDescription>
+          Configure your daily goal length and manage today’s tab timers. Both sync across your devices.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <DailyGoalSelector />

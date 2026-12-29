@@ -33,6 +33,7 @@ import { isValidDateKey, parseDateKey } from '@/lib/date'
 import {
   clampGoalMinutes,
   getOrCreateDeviceId,
+  resolveAccountTimerGoalMinutes,
   resolveDevicePreferencesFromDoc,
   type DeviceSettingsSnapshot,
 } from '@/lib/deviceSettings'
@@ -342,7 +343,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const effectiveOnboardingCompleted = isGuestSession ? true : onboardingCompleted
 
   const themeRef = useRef(effectiveTheme)
-  const timerGoalMinutesRef = useRef(effectiveTimerGoalMinutes)
   const readingSettingsRef = useRef(effectiveReadingSettings)
   const registeredDeviceIdsRef = useRef<string[]>([deviceId])
   const registeredDeviceForUidRef = useRef<string | null>(null)
@@ -350,10 +350,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     themeRef.current = effectiveTheme
   }, [effectiveTheme])
-
-  useEffect(() => {
-    timerGoalMinutesRef.current = effectiveTimerGoalMinutes
-  }, [effectiveTimerGoalMinutes])
 
   useEffect(() => {
     readingSettingsRef.current = effectiveReadingSettings
@@ -433,17 +429,15 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
           const initialSnapshot: DeviceSettingsSnapshot = {
             theme: 'system',
-            timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
             readingSettings: DEFAULT_READING_SETTINGS,
             updatedAt: Date.now(),
           }
           themeRef.current = initialSnapshot.theme
-          timerGoalMinutesRef.current = initialSnapshot.timerGoalMinutes
           readingSettingsRef.current = initialSnapshot.readingSettings
           setThemeState(initialSnapshot.theme)
           saveLocalTheme(initialSnapshot.theme)
-          setTimerGoalMinutesState(initialSnapshot.timerGoalMinutes)
-          saveLocalGoalMinutes(initialSnapshot.timerGoalMinutes)
+          setTimerGoalMinutesState(DEFAULT_TIMER_GOAL_MINUTES)
+          saveLocalGoalMinutes(DEFAULT_TIMER_GOAL_MINUTES)
           setReadingSettingsState(initialSnapshot.readingSettings)
           saveLocalReadingSettings(initialSnapshot.readingSettings)
           setOnboardingCompletedState(false)
@@ -459,7 +453,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             prefRef,
             {
               theme: initialSnapshot.theme,
-              timerGoalMinutes: initialSnapshot.timerGoalMinutes,
+              timerGoalMinutes: DEFAULT_TIMER_GOAL_MINUTES,
               readingSettings: initialSnapshot.readingSettings,
               lastDeviceId: deviceId,
               devices: {
@@ -485,16 +479,17 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         setBiblePositionState(nextBiblePos)
         saveLastBiblePosition(nextBiblePos.bookId, nextBiblePos.chapter)
 
+        const remoteTimerGoalMinutes = resolveAccountTimerGoalMinutes(data)
+        setTimerGoalMinutesState(remoteTimerGoalMinutes)
+        saveLocalGoalMinutes(remoteTimerGoalMinutes)
+
         const resolved = resolveDevicePreferencesFromDoc(data, deviceId, mergeReadingSettings)
         const { snapshot, isRegisteredDevice, registeredDeviceIds } = resolved
 
         themeRef.current = snapshot.theme
-        timerGoalMinutesRef.current = snapshot.timerGoalMinutes
         readingSettingsRef.current = snapshot.readingSettings
         setThemeState(snapshot.theme)
         saveLocalTheme(snapshot.theme)
-        setTimerGoalMinutesState(snapshot.timerGoalMinutes)
-        saveLocalGoalMinutes(snapshot.timerGoalMinutes)
         setReadingSettingsState(snapshot.readingSettings)
         saveLocalReadingSettings(snapshot.readingSettings)
 
@@ -514,7 +509,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
           registeredDeviceForUidRef.current = user.uid
           const registeredSnapshot: DeviceSettingsSnapshot = {
             theme: snapshot.theme,
-            timerGoalMinutes: snapshot.timerGoalMinutes,
             readingSettings: snapshot.readingSettings,
             updatedAt: snapshot.updatedAt > 0 ? snapshot.updatedAt : Date.now(),
           }
@@ -580,7 +574,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         {
           // Keep top-level fields updated with the latest recorded device settings for new devices
           theme: snapshot.theme,
-          timerGoalMinutes: snapshot.timerGoalMinutes,
           readingSettings: snapshot.readingSettings,
           lastDeviceId: deviceId,
           devices: {
@@ -603,7 +596,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if (db && user) {
         const snapshot: DeviceSettingsSnapshot = {
           theme: nextTheme,
-          timerGoalMinutes: timerGoalMinutesRef.current,
           readingSettings: readingSettingsRef.current,
           updatedAt: Date.now(),
         }
@@ -627,7 +619,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if (db && user) {
         const snapshot: DeviceSettingsSnapshot = {
           theme: themeRef.current,
-          timerGoalMinutes: timerGoalMinutesRef.current,
           readingSettings: next,
           updatedAt: Date.now(),
         }
@@ -645,24 +636,21 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     async (minutes: number) => {
       if (isPublicMode) return
       const clamped = clampGoalMinutes(minutes)
-      timerGoalMinutesRef.current = clamped
       setTimerGoalMinutesState(clamped)
       saveLocalGoalMinutes(clamped)
       if (db && user) {
-        const snapshot: DeviceSettingsSnapshot = {
-          theme: themeRef.current,
-          timerGoalMinutes: clamped,
-          readingSettings: readingSettingsRef.current,
-          updatedAt: Date.now(),
-        }
         try {
-          await persistCurrentDeviceSnapshot(snapshot)
+          await setDoc(
+            userPreferencesDoc(db, user.uid),
+            { timerGoalMinutes: clamped, updatedAt: serverTimestamp() },
+            { merge: true },
+          )
         } catch (err) {
           console.error('Failed to persist daily goal:', err)
         }
       }
     },
-    [isPublicMode, user, persistCurrentDeviceSnapshot],
+    [isPublicMode, user],
   )
 
   const syncSettingsToAllDevices = useCallback(async (): Promise<number> => {
@@ -670,7 +658,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     const now = Date.now()
     const snapshot: DeviceSettingsSnapshot = {
       theme: themeRef.current,
-      timerGoalMinutes: timerGoalMinutesRef.current,
       readingSettings: readingSettingsRef.current,
       updatedAt: now,
     }
@@ -684,7 +671,6 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         userPreferencesDoc(db, user.uid),
         {
           theme: snapshot.theme,
-          timerGoalMinutes: snapshot.timerGoalMinutes,
           readingSettings: snapshot.readingSettings,
           lastDeviceId: deviceId,
           syncedAllAt: now,
