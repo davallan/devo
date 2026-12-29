@@ -41,12 +41,21 @@ function CommandDialog({
   ...props
 }: CommandDialogProps) {
   const isMobile = useIsMobile()
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
 
   return (
     <Dialog {...props}>
       <DialogPortal>
         <DialogOverlay className="command-overlay bg-transparent backdrop-blur-none sm:bg-black/50 sm:backdrop-blur-xs" />
         <DialogPrimitive.Content
+          ref={contentRef}
+          tabIndex={-1}
+          onOpenAutoFocus={(event) => {
+            if (isMobile) {
+              event.preventDefault()
+              contentRef.current?.focus({ preventScroll: true })
+            }
+          }}
           className={cn(
             'command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-transparent pt-safe text-foreground focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
           )}
@@ -102,7 +111,7 @@ const CommandInput = React.forwardRef<
           inputMode="search"
           enterKeyHint="search"
           name="command-palette-search"
-          autoFocus={autoFocus ?? isMobile}
+          autoFocus={isMobile ? false : autoFocus}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"
