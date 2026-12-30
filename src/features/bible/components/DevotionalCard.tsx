@@ -21,6 +21,7 @@ interface DevotionalCardProps {
   devotional: SpurgeonDayDevotional | undefined
   loading: boolean
   isCurrentDone: boolean
+  prevPassage?: DailyReading['passages'][number] | null
   nextPassage: DailyReading['passages'][number] | null
   readingSettings: ReadingSettings
   selectable?: boolean
@@ -31,6 +32,7 @@ interface DevotionalCardProps {
   onMouseMove?: React.MouseEventHandler<HTMLDivElement>
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
   onClick?: React.MouseEventHandler<HTMLDivElement>
+  onPrevPassage?: () => void
   onNextPassage: () => void
   onCompleteToday: () => void
 }
@@ -45,6 +47,7 @@ export function DevotionalCard({
   devotional,
   loading,
   isCurrentDone,
+  prevPassage = null,
   nextPassage,
   readingSettings,
   selectable = true,
@@ -55,6 +58,7 @@ export function DevotionalCard({
   onMouseMove,
   onMouseLeave,
   onClick,
+  onPrevPassage,
   onNextPassage,
   onCompleteToday,
 }: DevotionalCardProps) {
@@ -147,18 +151,21 @@ export function DevotionalCard({
                 </p>
               ))}
             </div>
-
-            <PassageFooterAction
-              dateKey={dateKey}
-              nextPassage={nextPassage}
-              isCurrentDone={isCurrentDone}
-              isPublicMode={isPublicMode}
-              onNextPassage={onNextPassage}
-              onCompleteToday={onCompleteToday}
-            />
           </div>
         )}
       </CardContent>
+      {!loading && reading && (
+        <PassageFooterAction
+          dateKey={dateKey}
+          prevPassage={prevPassage}
+          nextPassage={nextPassage}
+          isCurrentDone={isCurrentDone}
+          isPublicMode={isPublicMode}
+          onPrevPassage={onPrevPassage}
+          onNextPassage={onNextPassage}
+          onCompleteToday={onCompleteToday}
+        />
+      )}
     </Card>
   )
 }

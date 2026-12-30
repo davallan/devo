@@ -380,6 +380,7 @@ export function BibleReaderPage() {
 
   const isCurrentDone = !isPublicMode && Boolean(currentPassage && completedIds.includes(currentPassage.id))
   const currentIndex = passages.findIndex((p) => p.id === currentPassage?.id)
+  const prevPassage = currentIndex > 0 ? passages[currentIndex - 1] : null
   const isLastPassage = currentIndex === passages.length - 1
   const nextSequential =
     currentIndex >= 0 && !isLastPassage ? passages[currentIndex + 1] : null
@@ -396,6 +397,26 @@ export function BibleReaderPage() {
       : nextSequential && !completedIds.includes(nextSequential.id)
         ? nextSequential
         : firstRemainingUnread ?? nextSequential
+
+  const handleGoToPrevPassage = () => {
+    if (!prevPassage) return
+    hapticTap()
+    if (
+      isAudioOpen &&
+      audioPassageKey === `${dateKey}:${activePassageId}` &&
+      isAudioPlaying &&
+      prevPassage.chapters &&
+      prevPassage.chapters.length > 0
+    ) {
+      const prevKey = `${dateKey}:${prevPassage.id}`
+      const cached = queryClient.getQueryData<BsbPassageResult>(
+        bsbPassageQueryKey(dateKey, prevPassage.reference),
+      )
+      requestAutoplayForPassage(prevKey, cached)
+    }
+    selectPassage(prevPassage.id)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const handleGoToNextPassage = () => {
     hapticSuccess()
@@ -506,6 +527,7 @@ export function BibleReaderPage() {
           devotional={devotionalData}
           loading={loadingDevotional}
           isCurrentDone={isCurrentDone}
+          prevPassage={prevPassage}
           nextPassage={nextPassage}
           readingSettings={readingSettings}
           selectable={!isPublicMode}
@@ -516,6 +538,7 @@ export function BibleReaderPage() {
           onMouseMove={handlePassageMouseMove}
           onMouseLeave={clearHoverHighlight}
           onClick={handlePassageClick}
+          onPrevPassage={handleGoToPrevPassage}
           onNextPassage={handleGoToNextPassage}
           onCompleteToday={() => {
             if (currentPassage && !isCurrentDone) {
@@ -561,9 +584,11 @@ export function BibleReaderPage() {
           footer={
             <PassageFooterAction
               dateKey={dateKey}
+              prevPassage={prevPassage}
               nextPassage={nextPassage}
               isCurrentDone={isCurrentDone}
               isPublicMode={isPublicMode}
+              onPrevPassage={handleGoToPrevPassage}
               onNextPassage={handleGoToNextPassage}
               onCompleteToday={() => {
                 if (!isPublicMode && currentPassage && !isCurrentDone) {

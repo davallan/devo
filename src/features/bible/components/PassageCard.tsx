@@ -31,6 +31,7 @@ interface PassageCardProps {
   headerActions?: React.ReactNode
   stickyHeaderActions?: React.ReactNode
   hideHeaderTitle?: boolean
+  hideHeader?: boolean
   footer?: React.ReactNode
 }
 
@@ -53,6 +54,7 @@ export function PassageCard({
   headerActions,
   stickyHeaderActions,
   hideHeaderTitle = false,
+  hideHeader = false,
   footer,
 }: PassageCardProps) {
   const {
@@ -162,7 +164,7 @@ export function PassageCard({
       </div>
     ) : null
 
-  const actionButtons = renderActionButtons(headerActions)
+  const actionButtons = hideHeader ? null : renderActionButtons(headerActions)
   const stickyActions = renderActionButtons(
     stickyHeaderActions !== undefined ? stickyHeaderActions : headerActions,
     true,
@@ -185,7 +187,10 @@ export function PassageCard({
           <div className="passage-sticky-scope relative [overflow-anchor:none]">
             <div
               aria-hidden="true"
-              className="passage-sticky-sentinel pointer-events-none absolute inset-x-0 top-12 h-28"
+              className={cn(
+                'passage-sticky-sentinel pointer-events-none absolute inset-x-0',
+                hideHeader ? 'top-0 h-20' : 'top-12 h-28',
+              )}
             />
             <div
               aria-hidden="true"
@@ -213,18 +218,22 @@ export function PassageCard({
               </div>
             </div>
 
-            <div
-              ref={headerRef}
-              className="mb-4 flex items-center justify-between gap-3 border-b pb-3"
-            >
-              <div className="min-w-0">
-                {!hideHeaderTitle && (
-                  <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
-                )}
-                <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+            {hideHeader ? (
+              <div ref={headerRef} aria-hidden="true" className="pointer-events-none h-px" />
+            ) : (
+              <div
+                ref={headerRef}
+                className="mb-4 flex items-center justify-between gap-3 border-b pb-3"
+              >
+                <div className="min-w-0">
+                  {!hideHeaderTitle && (
+                    <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+                  )}
+                  <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+                </div>
+                {actionButtons}
               </div>
-              {actionButtons}
-            </div>
+            )}
 
             {isCurrentAudioOpen && (
               <PassageAudioPlayer
@@ -268,11 +277,10 @@ export function PassageCard({
                 onFootnoteClick={onFootnoteClick}
               />
             </div>
-
-            {footer}
           </div>
         ) : null}
       </CardContent>
+      {!loading && !errorCode && passageData && footer}
     </Card>
   )
 }

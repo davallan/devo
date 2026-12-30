@@ -7,7 +7,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Feather,
+  Headphones,
+  Pause,
 } from 'lucide-react'
+import {
+  CardFooterActions,
+  type CardFooterActionItem,
+} from '@/components/shared/CardFooterActions'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
@@ -102,6 +108,8 @@ export function FullBiblePage() {
     isOpen: isAudioOpen,
     passageKey: audioPassageKey,
     isPlaying: isAudioPlaying,
+    startPassage,
+    togglePlayPause,
     requestAutoplayForPassage,
   } = usePassageAudio()
 
@@ -676,6 +684,75 @@ export function FullBiblePage() {
   }
 
   const hasNotes = noteBody.trim().length > 0
+  const hasAudio = Boolean(
+    chapterData?.chapters.some((ch) => Object.keys(ch.audioLinks).length > 0),
+  )
+  const isCurrentAudioOpen = isAudioOpen && audioPassageKey === currentAudioKey
+  const isCurrentAudioPlaying = isCurrentAudioOpen && isAudioPlaying
+
+  const chapterActions = !isPublicMode ? (
+    <>
+      <PassageBookmarkControl
+        chapters={currentChapterRef}
+        isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
+        onToggleChapter={async (ch) => {
+          const added = await toggleBookmark(ch.bookId, ch.chapter)
+          showToast({
+            message: added
+              ? `Bookmarked ${ch.book} ${ch.chapter}`
+              : `Removed bookmark ${ch.book} ${ch.chapter}`,
+          })
+        }}
+      />
+      <Button
+        type="button"
+        variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+        size="sm"
+        className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
+        onClick={handleToggleNotes}
+        aria-label={!isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'}
+        aria-pressed={!isMobile && desktopNotesOpen}
+      >
+        <Feather className={cn('h-3.5 w-3.5', hasNotes && 'text-primary sm:text-current')} />
+        <span className="hidden sm:inline">Notes</span>
+        {hasNotes && !desktopNotesOpen && (
+          <span
+            aria-hidden="true"
+            className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+          />
+        )}
+      </Button>
+    </>
+  ) : null
+
+  const chapterFooterActions: CardFooterActionItem[] = []
+  if (prevTarget) {
+    chapterFooterActions.push({
+      id: `prev-${prevTarget.book.bookId}-${prevTarget.chapter}`,
+      eyebrow: 'Previous',
+      label: `${prevTarget.book.name} ${prevTarget.chapter}`,
+      leadingIcon: <ArrowLeft className="h-4 w-4" />,
+      align: 'start',
+      onClick: () => {
+        hapticTap()
+        goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
+      },
+    })
+  }
+  if (nextTarget) {
+    chapterFooterActions.push({
+      id: `next-${nextTarget.book.bookId}-${nextTarget.chapter}`,
+      eyebrow: 'Next',
+      label: `${nextTarget.book.name} ${nextTarget.chapter}`,
+      trailingIcon: <ArrowRight className="h-4 w-4" />,
+      align: 'end',
+      emphasis: 'primary',
+      onClick: () => {
+        hapticTap()
+        goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
+      },
+    })
+  }
 
   return (
     <div
@@ -691,74 +768,115 @@ export function FullBiblePage() {
           desktopNotesOpen ? 'md:max-w-5xl' : 'md:max-w-2xl',
         )}
       >
-        {prevTarget ? (
+        <nav aria-label="Chapter navigation" className="flex min-w-0 items-center gap-0.5 sm:gap-1">
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            disabled={!prevTarget}
+            className="h-10 w-8 shrink-0 sm:h-9 sm:w-9"
             onClick={() => {
+              if (!prevTarget) return
               hapticTap()
               goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
             }}
-            aria-label={`Previous chapter: ${prevTarget.book.name} ${prevTarget.chapter}`}
+            aria-label={
+              prevTarget
+                ? `Previous chapter: ${prevTarget.book.name} ${prevTarget.chapter}`
+                : 'No previous chapter'
+            }
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
           </Button>
-        ) : (
-          <span className="h-9 w-9 shrink-0" aria-hidden="true" />
-        )}
 
-        <div className="flex flex-col items-center gap-0.5 text-center">
-          <button
-            type="button"
-            onClick={() => openBrowse('books')}
-            aria-label="Choose Bible book and chapter"
-            className="cursor-pointer rounded-lg px-2.5 py-0.5 font-serif text-xl font-semibold leading-tight tracking-tight transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {book.name} {chapter}
-          </button>
-
-          {book.chapters > 1 ? (
+          <div className="flex min-w-0 items-baseline gap-0.5">
             <button
               type="button"
-              onClick={() => openBrowse('chapters')}
-              className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openBrowse('books')}
+              aria-label={`Choose Bible book (currently ${book.name})`}
+              className="min-h-10 min-w-0 cursor-pointer truncate rounded-lg px-1.5 py-1.5 font-serif text-lg font-semibold leading-tight tracking-tight text-foreground transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-2 sm:text-xl"
             >
-              Chapter {chapter} of {book.chapters}
+              {book.name}
             </button>
-          ) : (
-            <span className="text-xs text-muted-foreground">1 chapter</span>
-          )}
-        </div>
 
-        {nextTarget ? (
+            <button
+              type="button"
+              onClick={() => openBrowse(book.chapters > 1 ? 'chapters' : 'books')}
+              aria-label={
+                book.chapters > 1
+                  ? `Choose chapter (currently chapter ${chapter} of ${book.chapters})`
+                  : `${book.name} has 1 chapter; choose another book`
+              }
+              className="min-h-10 shrink-0 cursor-pointer rounded-lg px-1.5 py-1.5 font-serif text-lg font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-2 sm:text-xl"
+            >
+              {chapter}
+            </button>
+          </div>
+
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            disabled={!nextTarget}
+            className="h-10 w-8 shrink-0 sm:h-9 sm:w-9"
             onClick={() => {
+              if (!nextTarget) return
               hapticTap()
               goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
             }}
-            aria-label={`Next chapter: ${nextTarget.book.name} ${nextTarget.chapter}`}
+            aria-label={
+              nextTarget
+                ? `Next chapter: ${nextTarget.book.name} ${nextTarget.chapter}`
+                : 'No next chapter'
+            }
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
           </Button>
-        ) : (
-          <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+        </nav>
+
+        {(chapterActions || hasAudio) && (
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {chapterActions}
+            {hasAudio && chapterData && (
+              <Button
+                type="button"
+                variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
+                onClick={() => {
+                  hapticTap()
+                  if (!isCurrentAudioOpen) {
+                    startPassage(chapterData, currentAudioKey)
+                  } else {
+                    togglePlayPause()
+                  }
+                }}
+                aria-label={isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
+              >
+                {isCurrentAudioPlaying ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Headphones className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
+                </span>
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
       <div className="md:flex md:items-start md:justify-center">
         <div className="min-w-0 md:w-full md:max-w-2xl md:flex-1">
           <PassageCard
-            passageKey={`bible:${book.bookId}:${chapter}`}
+            passageKey={currentAudioKey}
             loadingLabel={`${book.name} ${chapter}`}
             passageData={chapterData}
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={readingSettings}
-            hideHeaderTitle
+            hideHeader
             selectable={!isPublicMode}
             highlightedVerses={isPublicMode ? undefined : highlightedVerseSet}
             bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
@@ -770,132 +888,8 @@ export function FullBiblePage() {
             onRetry={() => {
               void refetchChapter()
             }}
-            headerActions={
-              !isPublicMode ? (
-                <>
-                  <PassageBookmarkControl
-                    chapters={currentChapterRef}
-                    isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
-                    onToggleChapter={async (ch) => {
-                      const added = await toggleBookmark(ch.bookId, ch.chapter)
-                      showToast({
-                        message: added
-                          ? `Bookmarked ${ch.book} ${ch.chapter}`
-                          : `Removed bookmark ${ch.book} ${ch.chapter}`,
-                      })
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                    size="sm"
-                    className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
-                    onClick={handleToggleNotes}
-                    aria-label={
-                      !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                    }
-                    aria-pressed={!isMobile && desktopNotesOpen}
-                  >
-                    <Feather
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        hasNotes && 'text-primary sm:text-current',
-                      )}
-                    />
-                    <span className="hidden sm:inline">Notes</span>
-                    {hasNotes && !desktopNotesOpen && (
-                      <span
-                        aria-hidden="true"
-                        className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
-                      />
-                    )}
-                  </Button>
-                </>
-              ) : undefined
-            }
-            stickyHeaderActions={
-              !isPublicMode ? (
-                <>
-                  <PassageBookmarkControl
-                    chapters={currentChapterRef}
-                    isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
-                    onToggleChapter={async (ch) => {
-                      const added = await toggleBookmark(ch.bookId, ch.chapter)
-                      showToast({
-                        message: added
-                          ? `Bookmarked ${ch.book} ${ch.chapter}`
-                          : `Removed bookmark ${ch.book} ${ch.chapter}`,
-                      })
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-                    size="sm"
-                    className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
-                    onClick={handleToggleNotes}
-                    aria-label={
-                      !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
-                    }
-                    aria-pressed={!isMobile && desktopNotesOpen}
-                  >
-                    <Feather
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        hasNotes && 'text-primary sm:text-current',
-                      )}
-                    />
-                    <span className="hidden sm:inline">Notes</span>
-                    {hasNotes && !desktopNotesOpen && (
-                      <span
-                        aria-hidden="true"
-                        className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
-                      />
-                    )}
-                  </Button>
-                </>
-              ) : undefined
-            }
-            footer={
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-                {prevTarget ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-w-0 max-w-full"
-                    onClick={() => {
-                      hapticTap()
-                      goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
-                    }}
-                  >
-                    <ArrowLeft className="h-4 w-4 shrink-0" />
-                    <span className="truncate">
-                      {prevTarget.book.name} {prevTarget.chapter}
-                    </span>
-                  </Button>
-                ) : (
-                  <span />
-                )}
-
-                {nextTarget && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="min-w-0 max-w-full"
-                    onClick={() => {
-                      hapticTap()
-                      goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
-                    }}
-                  >
-                    <span className="truncate">
-                      {nextTarget.book.name} {nextTarget.chapter}
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0" />
-                  </Button>
-                )}
-              </div>
-            }
+            stickyHeaderActions={chapterActions ?? undefined}
+            footer={<CardFooterActions actions={chapterFooterActions} />}
           />
         </div>
 
