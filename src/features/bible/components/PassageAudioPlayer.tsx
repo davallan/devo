@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { type AudioTrack, usePassageAudioProgress } from '@/contexts/passage-audio-context'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 interface PassageAudioPlayerProps {
   tracks: AudioTrack[]
@@ -22,7 +21,6 @@ interface PassageAudioPlayerProps {
   isPlaying: boolean
   isLoading: boolean
   error: string | null
-  className?: string
   onTogglePlayPause: () => void
   onSeek: (seconds: number) => void
   onSkipBy: (deltaSeconds: number) => void
@@ -40,7 +38,6 @@ export function PassageAudioPlayer({
   isPlaying,
   isLoading,
   error,
-  className,
   onTogglePlayPause,
   onSeek,
   onSkipBy,
@@ -62,7 +59,7 @@ export function PassageAudioPlayer({
     <div
       role="region"
       aria-label="Passage audio player"
-      className={cn('mb-5 rounded-xl border bg-muted/40 px-3 py-2.5', className)}
+      className="border-b border-border bg-muted/35 px-4 py-2.5 sm:px-7"
     >
       <div className="flex items-center gap-1.5">
         <Button
@@ -140,7 +137,7 @@ export function PassageAudioPlayer({
       </div>
 
       {hasMultipleTracks && (
-        <div className="mt-1.5 flex items-center justify-center gap-1 border-t border-border/60 pt-1.5 text-xs">
+        <div className="mt-2 flex items-center justify-center gap-1 border-t border-border/60 pt-2 text-xs">
           <Button
             type="button"
             variant="ghost"
@@ -181,7 +178,7 @@ export function PassageAudioPlayer({
       {error && (
         <div
           role="alert"
-          className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1 text-xs text-destructive"
+          className="mt-2 flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1 text-xs text-destructive"
         >
           <span>{error}</span>
           <button

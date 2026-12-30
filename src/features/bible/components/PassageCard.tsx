@@ -30,9 +30,10 @@ interface PassageCardProps {
   onRetry: () => void
   headerActions?: React.ReactNode
   stickyHeaderActions?: React.ReactNode
+  topBar?: React.ReactNode
+  stickyTopBar?: React.ReactNode
   hideHeaderTitle?: boolean
   hideHeader?: boolean
-  audioPlayerPlacement?: 'inside' | 'above'
   footer?: React.ReactNode
 }
 
@@ -54,9 +55,10 @@ export function PassageCard({
   onRetry,
   headerActions,
   stickyHeaderActions,
+  topBar,
+  stickyTopBar,
   hideHeaderTitle = false,
   hideHeader = false,
-  audioPlayerPlacement,
   footer,
 }: PassageCardProps) {
   const {
@@ -166,133 +168,135 @@ export function PassageCard({
       </div>
     ) : null
 
-  const actionButtons = hideHeader ? null : renderActionButtons(headerActions)
+  const suppressDefaultHeader = hideHeader || Boolean(topBar)
+  const actionButtons = suppressDefaultHeader ? null : renderActionButtons(headerActions)
   const stickyActions = renderActionButtons(
     stickyHeaderActions !== undefined ? stickyHeaderActions : headerActions,
     true,
   )
-  const resolvedAudioPlacement = audioPlayerPlacement ?? (hideHeader ? 'above' : 'inside')
-  const audioPlayer = isCurrentAudioOpen ? (
-    <PassageAudioPlayer
-      tracks={tracks}
-      activeTrackIndex={activeTrackIndex}
-      activeTrack={activeTrack}
-      isPlaying={isPlaying}
-      isLoading={isLoading}
-      error={audioError}
-      className={
-        resolvedAudioPlacement === 'above'
-          ? 'mb-4 border-border/80 bg-card shadow-xs'
-          : undefined
-      }
-      onTogglePlayPause={togglePlayPause}
-      onSeek={seek}
-      onSkipBy={skipBy}
-      onPrevTrack={prevTrack}
-      onNextTrack={nextTrack}
-      onRetry={retry}
-      onClose={close}
-      onEnterAmbient={enterAmbient}
-    />
-  ) : null
 
   return (
-    <>
-      {resolvedAudioPlacement === 'above' && audioPlayer}
-      <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
-        <CardContent className="px-4 py-5 sm:p-7">
-          {loading ? (
-            <PassageSkeleton label={`Loading ${loadingLabel}…`} className="py-4" />
-          ) : errorCode ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <p className="text-sm text-destructive">Could not load passage ({errorCode}).</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry
-              </Button>
-            </div>
-          ) : passageData ? (
-            <div className="passage-sticky-scope relative [overflow-anchor:none]">
-              <div
-                aria-hidden="true"
-                className={cn(
-                  'passage-sticky-sentinel pointer-events-none absolute inset-x-0',
-                  hideHeader ? 'top-0 h-20' : 'top-12 h-28',
-                )}
-              />
-              <div
-                aria-hidden="true"
-                className={cn(
-                  'passage-sticky-veil pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-[opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] motion-reduce:transition-none sm:hidden',
-                  isStickyFloating ? 'visible opacity-100' : 'invisible opacity-0',
-                )}
-              />
-              <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 h-0 overflow-visible">
-                <div
-                  ref={stickyBarRef}
-                  aria-hidden={!isStickyFloating}
-                  inert={!isStickyFloating}
-                  className={cn(
-                    'passage-sticky-bar flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-xs backdrop-blur-md transition-[opacity,transform,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] motion-reduce:transition-none dark:border-foreground/15 sm:gap-3 sm:px-4 sm:py-2',
-                    isStickyFloating
-                      ? 'visible translate-y-0 scale-100 opacity-100'
-                      : 'invisible pointer-events-none -translate-y-full opacity-0',
-                  )}
-                >
-                  <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
-                    {passageData.canonical}
-                  </span>
-                  {stickyActions}
-                </div>
-              </div>
+    <Card className="-mx-3 rounded-none border-x-0 shadow-none sm:mx-0 sm:rounded-xl sm:border-x sm:shadow-xs">
+      {topBar ? (
+        <div ref={headerRef} className="border-b border-border">
+          {topBar}
+        </div>
+      ) : !hideHeader && !loading && !errorCode && passageData ? (
+        <div
+          ref={headerRef}
+          className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-7 sm:py-4"
+        >
+          <div className="min-w-0">
+            {!hideHeaderTitle && (
+              <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+            )}
+            <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+          </div>
+          {actionButtons}
+        </div>
+      ) : null}
 
-              {hideHeader ? (
-                <div ref={headerRef} aria-hidden="true" className="pointer-events-none h-px" />
-              ) : (
-                <div
-                  ref={headerRef}
-                  className="mb-4 flex items-center justify-between gap-3 border-b pb-3"
-                >
-                  <div className="min-w-0">
-                    {!hideHeaderTitle && (
-                      <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
-                    )}
-                    <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
-                  </div>
-                  {actionButtons}
-                </div>
+      {!loading && !errorCode && passageData && isCurrentAudioOpen && (
+        <PassageAudioPlayer
+          tracks={tracks}
+          activeTrackIndex={activeTrackIndex}
+          activeTrack={activeTrack}
+          isPlaying={isPlaying}
+          isLoading={isLoading}
+          error={audioError}
+          onTogglePlayPause={togglePlayPause}
+          onSeek={seek}
+          onSkipBy={skipBy}
+          onPrevTrack={prevTrack}
+          onNextTrack={nextTrack}
+          onRetry={retry}
+          onClose={close}
+          onEnterAmbient={enterAmbient}
+        />
+      )}
+
+      <CardContent className="px-4 py-5 sm:p-7">
+        {loading ? (
+          <PassageSkeleton label={`Loading ${loadingLabel}…`} className="py-4" />
+        ) : errorCode ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm text-destructive">Could not load passage ({errorCode}).</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </Button>
+          </div>
+        ) : passageData ? (
+          <div className="passage-sticky-scope relative [overflow-anchor:none]">
+            <div
+              aria-hidden="true"
+              className="passage-sticky-sentinel pointer-events-none absolute inset-x-0 top-0 h-20"
+            />
+            <div
+              aria-hidden="true"
+              className={cn(
+                'passage-sticky-veil pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(max(0.625rem,env(safe-area-inset-top,0px))+4.5rem)] bg-linear-to-b from-background from-30% via-background/80 via-70% to-transparent transition-[opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] motion-reduce:transition-none sm:hidden',
+                isStickyFloating ? 'visible opacity-100' : 'invisible opacity-0',
               )}
-
-              {resolvedAudioPlacement === 'inside' && audioPlayer}
-
+            />
+            <div className="sticky top-[max(0.625rem,env(safe-area-inset-top,0px))] z-40 h-0 overflow-visible">
               <div
-                ref={passageContainerRef}
-                onMouseMove={selectable ? onMouseMove : undefined}
-                onMouseLeave={selectable ? onMouseLeave : undefined}
-                onClick={selectable ? onClick : undefined}
+                ref={stickyBarRef}
+                aria-hidden={!isStickyFloating}
+                inert={!isStickyFloating}
                 className={cn(
-                  'bible-passage',
-                  selectable && 'bible-passage-selectable',
-                  `bible-font-${readingSettings.fontFamily}`,
-                  `bible-size-${readingSettings.fontSize}`,
-                  `bible-spacing-${readingSettings.lineSpacing}`,
-                  !readingSettings.showVerseNumbers && 'bible-hide-verses',
-                  !readingSettings.showFootnotes && 'bible-hide-footnotes',
-                  readingSettings.redLetters && 'bible-red-letter',
+                  'passage-sticky-bar rounded-xl border border-border/80 bg-card/95 shadow-xs backdrop-blur-md transition-[opacity,transform,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] motion-reduce:transition-none dark:border-foreground/15',
+                  !stickyTopBar &&
+                    'flex items-center justify-between gap-2 px-3 py-1.5 sm:gap-3 sm:px-4 sm:py-2',
+                  isStickyFloating
+                    ? 'visible translate-y-0 scale-100 opacity-100'
+                    : 'invisible pointer-events-none -translate-y-full opacity-0',
                 )}
               >
-                <BsbPassageContent
-                  passage={passageData}
-                  highlightedVerses={highlightedVerses}
-                  bookmarkedVerses={bookmarkedVerses}
-                  onFootnoteClick={onFootnoteClick}
-                />
+                {stickyTopBar ? (
+                  stickyTopBar
+                ) : (
+                  <>
+                    <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
+                      {passageData.canonical}
+                    </span>
+                    {stickyActions}
+                  </>
+                )}
               </div>
             </div>
-          ) : null}
-        </CardContent>
-        {!loading && !errorCode && passageData && footer}
-      </Card>
-    </>
+
+            {!topBar && hideHeader && (
+              <div ref={headerRef} aria-hidden="true" className="pointer-events-none h-px" />
+            )}
+
+            <div
+              ref={passageContainerRef}
+              onMouseMove={selectable ? onMouseMove : undefined}
+              onMouseLeave={selectable ? onMouseLeave : undefined}
+              onClick={selectable ? onClick : undefined}
+              className={cn(
+                'bible-passage',
+                selectable && 'bible-passage-selectable',
+                `bible-font-${readingSettings.fontFamily}`,
+                `bible-size-${readingSettings.fontSize}`,
+                `bible-spacing-${readingSettings.lineSpacing}`,
+                !readingSettings.showVerseNumbers && 'bible-hide-verses',
+                !readingSettings.showFootnotes && 'bible-hide-footnotes',
+                readingSettings.redLetters && 'bible-red-letter',
+              )}
+            >
+              <BsbPassageContent
+                passage={passageData}
+                highlightedVerses={highlightedVerses}
+                bookmarkedVerses={bookmarkedVerses}
+                onFootnoteClick={onFootnoteClick}
+              />
+            </div>
+          </div>
+        ) : null}
+      </CardContent>
+      {!loading && !errorCode && passageData && footer}
+    </Card>
   )
 }

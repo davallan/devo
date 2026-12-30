@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { ArrowRight, Clock, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
@@ -15,6 +15,7 @@ import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker
 import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
 import {
   BIBLE_BOOKS,
+  clampChapter,
   getBibleBook,
   parseBibleReferenceQuery,
   type Testament,
@@ -101,6 +102,8 @@ function SemanticResultsSkeleton({ label }: { label: string }) {
 }
 
 export function BibleSearchPage() {
+  const router = useRouter()
+  const canGoBack = useCanGoBack()
   const navigate = useNavigate()
   const search = useSearch({ from: '/bible/search' })
   const { isPublicMode } = useAuth()
@@ -110,6 +113,19 @@ export function BibleSearchPage() {
 
   const searchMode: SearchMode = search.mode === 'semantic' ? 'semantic' : 'keyword'
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
+  const currentChapter = clampChapter(currentBook, biblePosition.chapter)
+
+  const handleBack = () => {
+    if (canGoBack) {
+      router.history.back()
+    } else {
+      void navigate({
+        to: '/bible',
+        search: { book: currentBook.bookId, chapter: currentChapter },
+      })
+      window.scrollTo({ top: 0 })
+    }
+  }
 
   const urlQ = search.q ?? ''
   const [queryInput, setQueryInput] = useState(urlQ)
@@ -347,7 +363,12 @@ export function BibleSearchPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Search Bible" subtitle="Berean Standard Bible" />
+      <PageHeader
+        title="Search Bible"
+        subtitle="Berean Standard Bible"
+        onBack={handleBack}
+        backLabel={canGoBack ? 'Back' : 'Back to Bible'}
+      />
 
       <div className="space-y-3">
         <SearchInput

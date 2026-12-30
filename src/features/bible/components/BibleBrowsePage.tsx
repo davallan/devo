@@ -76,6 +76,18 @@ export function BibleBrowsePage() {
     window.scrollTo({ top: 0 })
   }
 
+  const handleBooksBack = () => {
+    if (canGoBack) {
+      router.history.back()
+    } else {
+      void navigate({
+        to: '/bible',
+        search: { book: currentBook.bookId, chapter: currentChapter },
+      })
+      window.scrollTo({ top: 0 })
+    }
+  }
+
   const handleChapterBack = () => {
     if (canGoBack) {
       router.history.back()
@@ -145,7 +157,12 @@ export function BibleBrowsePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Books" subtitle="Berean Standard Bible" />
+      <PageHeader
+        title="Books"
+        subtitle="Berean Standard Bible"
+        onBack={handleBooksBack}
+        backLabel={canGoBack ? 'Back' : 'Back to Bible'}
+      />
 
       {!isPublicMode && !trimmedQuery && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

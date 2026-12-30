@@ -441,7 +441,7 @@ export function CardStack<T>({
       </div>
 
       {/* Stack Navigation Controls */}
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div className="hidden items-center justify-between gap-2 px-1 sm:flex">
         <Button
           type="button"
           variant="outline"

@@ -4,8 +4,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
+  Bookmark,
   Feather,
   Headphones,
   Pause,
@@ -14,7 +13,6 @@ import {
   CardFooterActions,
   type CardFooterActionItem,
 } from '@/components/shared/CardFooterActions'
-import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
@@ -24,7 +22,6 @@ import {
   type MarginNotesEditorHandle,
 } from '@/features/bible/components/MarginNotesPanel'
 import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
-import { PassageBookmarkControl } from '@/features/bible/components/PassageBookmarkControl'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import {
@@ -127,10 +124,6 @@ export function FullBiblePage() {
   } = useMarginNotes(marginPassageKey)
 
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
-  const currentChapterRef = useMemo(
-    () => [{ book: book.name, bookId: book.bookId, chapter }],
-    [book.name, book.bookId, chapter],
-  )
 
   const {
     tags: highlightTags,
@@ -684,46 +677,182 @@ export function FullBiblePage() {
   }
 
   const hasNotes = noteBody.trim().length > 0
+  const isChapterBookmarked = !isPublicMode && isBookmarked(book.bookId, chapter)
   const hasAudio = Boolean(
     chapterData?.chapters.some((ch) => Object.keys(ch.audioLinks).length > 0),
   )
   const isCurrentAudioOpen = isAudioOpen && audioPassageKey === currentAudioKey
   const isCurrentAudioPlaying = isCurrentAudioOpen && isAudioPlaying
 
-  const chapterActions = !isPublicMode ? (
-    <>
-      <PassageBookmarkControl
-        chapters={currentChapterRef}
-        isBookmarked={(bookId, ch) => isBookmarked(bookId, ch)}
-        onToggleChapter={async (ch) => {
-          const added = await toggleBookmark(ch.bookId, ch.chapter)
-          showToast({
-            message: added
-              ? `Bookmarked ${ch.book} ${ch.chapter}`
-              : `Removed bookmark ${ch.book} ${ch.chapter}`,
-          })
-        }}
-      />
-      <Button
-        type="button"
-        variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
-        size="sm"
-        className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
-        onClick={handleToggleNotes}
-        aria-label={!isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'}
-        aria-pressed={!isMobile && desktopNotesOpen}
-      >
-        <Feather className={cn('h-3.5 w-3.5', hasNotes && 'text-primary sm:text-current')} />
-        <span className="hidden sm:inline">Notes</span>
-        {hasNotes && !desktopNotesOpen && (
-          <span
-            aria-hidden="true"
-            className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
-          />
+  const handleToggleCurrentBookmark = async () => {
+    const added = await toggleBookmark(book.bookId, chapter)
+    showToast({
+      message: added
+        ? `Bookmarked ${book.name} ${chapter}`
+        : `Removed bookmark ${book.name} ${chapter}`,
+    })
+  }
+
+  const showAudioAction = hasAudio && Boolean(chapterData)
+  const hasHeaderActions = !isPublicMode || showAudioAction
+
+  const renderChapterBar = (variant: 'header' | 'sticky') => {
+    const isSticky = variant === 'sticky'
+    const minHeightClass = isSticky ? 'min-h-11 sm:min-h-12' : 'min-h-13 sm:min-h-14'
+    const actionWidthClass = isSticky ? 'w-11 sm:w-auto sm:px-3.5' : 'w-12 sm:w-auto sm:px-4'
+    const leftCornerClass = isSticky
+      ? cn('rounded-l-xl', !hasHeaderActions && 'rounded-r-xl')
+      : cn('sm:rounded-tl-xl', !hasHeaderActions && 'sm:rounded-tr-xl')
+    const rightCornerClass = isSticky ? 'rounded-r-xl' : 'sm:rounded-tr-xl sm:pr-5'
+
+    return (
+      <div className="flex items-stretch divide-x divide-border">
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 items-center',
+            minHeightClass,
+            leftCornerClass,
+            isSticky ? 'pl-1.5 pr-2 sm:pl-2 sm:pr-3' : 'pl-2 pr-2 sm:pl-5 sm:pr-4',
+          )}
+        >
+          <div className="inline-flex min-w-0 items-center">
+            <button
+              type="button"
+              onClick={() => openBrowse('books')}
+              aria-label={`Choose Bible book (currently ${book.name})`}
+              className={cn(
+                'inline-flex min-h-9 min-w-0 cursor-pointer items-center rounded-l-lg rounded-r-md pl-2 pr-1 font-serif font-semibold leading-tight tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
+                isSticky ? 'text-base sm:text-lg' : 'text-lg sm:text-xl',
+              )}
+            >
+              <span className="truncate">{book.name}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openBrowse(book.chapters > 1 ? 'chapters' : 'books')}
+              aria-label={
+                book.chapters > 1
+                  ? `Choose chapter (currently chapter ${chapter} of ${book.chapters})`
+                  : `${book.name} has 1 chapter; choose another book`
+              }
+              className={cn(
+                'inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-l-md rounded-r-lg pl-1 pr-2.5 font-serif font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
+                isSticky ? 'text-base sm:text-lg' : 'text-lg sm:text-xl',
+              )}
+            >
+              {chapter}
+            </button>
+          </div>
+        </div>
+
+        {hasHeaderActions && (
+          <div className="flex shrink-0 items-stretch divide-x divide-border">
+            {!isPublicMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap()
+                    void handleToggleCurrentBookmark()
+                  }}
+                  aria-label={
+                    isChapterBookmarked
+                      ? `Remove bookmark for ${book.name} ${chapter}`
+                      : `Bookmark ${book.name} ${chapter}`
+                  }
+                  aria-pressed={isChapterBookmarked}
+                  className={cn(
+                    'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    minHeightClass,
+                    actionWidthClass,
+                    isChapterBookmarked
+                      ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
+                      : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
+                  )}
+                >
+                  <Bookmark
+                    className={cn('h-4 w-4 shrink-0', isChapterBookmarked && 'fill-current')}
+                  />
+                  <span className="hidden sm:inline">
+                    {isChapterBookmarked ? 'Saved' : 'Bookmark'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleNotes}
+                  aria-label={
+                    !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
+                  }
+                  aria-pressed={!isMobile && desktopNotesOpen}
+                  className={cn(
+                    'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    minHeightClass,
+                    actionWidthClass,
+                    !showAudioAction && rightCornerClass,
+                    !isMobile && desktopNotesOpen
+                      ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
+                      : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
+                  )}
+                >
+                  <Feather
+                    className={cn(
+                      'h-4 w-4 shrink-0',
+                      hasNotes && !(!isMobile && desktopNotesOpen) && 'text-primary',
+                    )}
+                  />
+                  <span className="hidden sm:inline">Notes</span>
+                  {hasNotes && !desktopNotesOpen && (
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
+                    />
+                  )}
+                </button>
+              </>
+            )}
+
+            {showAudioAction && chapterData && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTap()
+                  if (!isCurrentAudioOpen) {
+                    startPassage(chapterData, currentAudioKey)
+                  } else {
+                    togglePlayPause()
+                  }
+                }}
+                aria-label={
+                  isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
+                }
+                aria-pressed={isCurrentAudioOpen}
+                className={cn(
+                  'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  minHeightClass,
+                  actionWidthClass,
+                  rightCornerClass,
+                  isCurrentAudioOpen
+                    ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
+                    : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
+                )}
+              >
+                {isCurrentAudioPlaying ? (
+                  <Pause className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Headphones className="h-4 w-4 shrink-0" />
+                )}
+                <span className="hidden sm:inline">
+                  {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
+                </span>
+              </button>
+            )}
+          </div>
         )}
-      </Button>
-    </>
-  ) : null
+      </div>
+    )
+  }
 
   const chapterFooterActions: CardFooterActionItem[] = []
   if (prevTarget) {
@@ -762,111 +891,6 @@ export function FullBiblePage() {
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
-      <div
-        className={cn(
-          'flex items-center justify-between gap-2 md:mx-auto md:transition-[max-width] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-          desktopNotesOpen ? 'md:max-w-5xl' : 'md:max-w-2xl',
-        )}
-      >
-        <nav aria-label="Chapter navigation" className="flex min-w-0 items-center gap-0.5 sm:gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={!prevTarget}
-            className="h-10 w-8 shrink-0 sm:h-9 sm:w-9"
-            onClick={() => {
-              if (!prevTarget) return
-              hapticTap()
-              goToChapter(prevTarget.book, prevTarget.chapter, { autoplayIfOpen: true })
-            }}
-            aria-label={
-              prevTarget
-                ? `Previous chapter: ${prevTarget.book.name} ${prevTarget.chapter}`
-                : 'No previous chapter'
-            }
-          >
-            <ChevronLeft className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-          </Button>
-
-          <div className="flex min-w-0 items-baseline gap-0.5">
-            <button
-              type="button"
-              onClick={() => openBrowse('books')}
-              aria-label={`Choose Bible book (currently ${book.name})`}
-              className="min-h-10 min-w-0 cursor-pointer truncate rounded-lg px-1.5 py-1.5 font-serif text-lg font-semibold leading-tight tracking-tight text-foreground transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-2 sm:text-xl"
-            >
-              {book.name}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openBrowse(book.chapters > 1 ? 'chapters' : 'books')}
-              aria-label={
-                book.chapters > 1
-                  ? `Choose chapter (currently chapter ${chapter} of ${book.chapters})`
-                  : `${book.name} has 1 chapter; choose another book`
-              }
-              className="min-h-10 shrink-0 cursor-pointer rounded-lg px-1.5 py-1.5 font-serif text-lg font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors hover:bg-accent/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-2 sm:text-xl"
-            >
-              {chapter}
-            </button>
-          </div>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={!nextTarget}
-            className="h-10 w-8 shrink-0 sm:h-9 sm:w-9"
-            onClick={() => {
-              if (!nextTarget) return
-              hapticTap()
-              goToChapter(nextTarget.book, nextTarget.chapter, { autoplayIfOpen: true })
-            }}
-            aria-label={
-              nextTarget
-                ? `Next chapter: ${nextTarget.book.name} ${nextTarget.chapter}`
-                : 'No next chapter'
-            }
-          >
-            <ChevronRight className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-          </Button>
-        </nav>
-
-        {(chapterActions || hasAudio) && (
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            {chapterActions}
-            {hasAudio && chapterData && (
-              <Button
-                type="button"
-                variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
-                onClick={() => {
-                  hapticTap()
-                  if (!isCurrentAudioOpen) {
-                    startPassage(chapterData, currentAudioKey)
-                  } else {
-                    togglePlayPause()
-                  }
-                }}
-                aria-label={isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'}
-              >
-                {isCurrentAudioPlaying ? (
-                  <Pause className="h-3.5 w-3.5" />
-                ) : (
-                  <Headphones className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden sm:inline">
-                  {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
-                </span>
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-
       <div className="md:flex md:items-start md:justify-center">
         <div className="min-w-0 md:w-full md:max-w-2xl md:flex-1">
           <PassageCard
@@ -876,7 +900,8 @@ export function FullBiblePage() {
             loading={loadingChapter}
             errorCode={errorCode}
             readingSettings={readingSettings}
-            hideHeader
+            topBar={renderChapterBar('header')}
+            stickyTopBar={renderChapterBar('sticky')}
             selectable={!isPublicMode}
             highlightedVerses={isPublicMode ? undefined : highlightedVerseSet}
             bookmarkedVerses={isPublicMode ? undefined : bookmarkKeySet}
@@ -888,7 +913,6 @@ export function FullBiblePage() {
             onRetry={() => {
               void refetchChapter()
             }}
-            stickyHeaderActions={chapterActions ?? undefined}
             footer={<CardFooterActions actions={chapterFooterActions} />}
           />
         </div>
