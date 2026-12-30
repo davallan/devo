@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Loader2,
   MapPin,
+  Mountain,
   User,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -682,7 +683,7 @@ export function BibleTimelineGraphic({
                             title="Landmark event"
                             className="inline-flex items-center text-primary/80"
                           >
-                            <MapPin className="h-3 w-3" aria-hidden="true" />
+                            <Mountain className="h-3 w-3" aria-hidden="true" />
                             <span className="sr-only">Landmark</span>
                           </span>
                         )}

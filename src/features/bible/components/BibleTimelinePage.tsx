@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { Calendar, ChevronRight, Clock, GitBranch, List, MapPin, Sparkles } from 'lucide-react'
+import {
+  Calendar,
+  ChevronRight,
+  Clock,
+  GitBranch,
+  List,
+  Loader2,
+  Mountain,
+  Sparkles,
+} from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SearchInput } from '@/components/shared/SearchInput'
@@ -38,11 +47,50 @@ const VIEW_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<TimelineViewMode>>
 ]
 
 const DENSITY_OPTIONS: ReadonlyArray<SegmentedControlOption<TimelineDensityMode>> = [
-  { value: 'landmarks', label: 'Landmarks', icon: MapPin },
+  { value: 'landmarks', label: 'Landmarks', icon: Mountain },
   { value: 'all', label: 'All' },
 ]
 
 const ERA_LABEL_BY_ID = new Map(BIBLICAL_ERAS.map((era) => [era.id, era.shortLabel]))
+
+const LIST_SKELETON_WIDTHS = [
+  { title: 'w-48', meta: 'w-28' },
+  { title: 'w-56', meta: 'w-24' },
+  { title: 'w-40', meta: 'w-32' },
+  { title: 'w-52', meta: 'w-28' },
+  { title: 'w-44', meta: 'w-24' },
+] as const
+
+function SemanticListSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-3">
+      <div className="flex items-center gap-2 px-0.5 text-xs text-muted-foreground">
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
+
+      <Card aria-hidden="true">
+        <div className="divide-y divide-border/75">
+          {LIST_SKELETON_WIDTHS.map((row, idx) => (
+            <div
+              key={idx}
+              className="flex min-h-12 animate-pulse items-center justify-between gap-3 px-4 py-3 sm:px-5"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="h-7 w-7 shrink-0 rounded-lg bg-muted" />
+                <div className="min-w-0 space-y-1.5">
+                  <div className={`h-3.5 max-w-full rounded bg-muted ${row.title}`} />
+                  <div className={`h-3 max-w-full rounded bg-muted/70 ${row.meta}`} />
+                </div>
+              </div>
+              <div className="h-4 w-9 shrink-0 rounded-full bg-muted/70" />
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  )
+}
 
 /**
  * Chronological Bible Timeline powered by the offline Theographic events directory,
@@ -266,7 +314,7 @@ export function BibleTimelinePage() {
     ? isSemanticLoading
       ? 'Searching Scripture by meaning…'
       : 'Matching moments across Scripture'
-    : 'Chronological events across Scripture'
+    : 'Biblical Events'
 
   const openEventDetails = (id: string, name: string) => {
     setSelectedEvent({ id, name })
@@ -286,7 +334,7 @@ export function BibleTimelinePage() {
       <div className="space-y-4">
         <PageHeader
           title="Timeline"
-          subtitle="Chronological events across Scripture"
+          subtitle="Biblical Events"
           onBack={handleBack}
           backLabel="Back"
         />
@@ -367,15 +415,27 @@ export function BibleTimelinePage() {
 
       {/* Main Timeline Body */}
       {hasSemanticQuery && isSemanticLoading ? (
-        <SemanticTimelineSkeleton
-          label={
-            semantic.sync.phase === 'loading-model'
-              ? 'Warming Meaning Search model…'
-              : semantic.rerankerEnabled
-                ? 'Finding & ranking matching moments…'
-                : 'Searching biblical history by meaning…'
-          }
-        />
+        viewMode === 'list' ? (
+          <SemanticListSkeleton
+            label={
+              semantic.sync.phase === 'loading-model'
+                ? 'Warming Meaning Search model…'
+                : semantic.rerankerEnabled
+                  ? 'Finding & ranking matching moments…'
+                  : 'Searching biblical history by meaning…'
+            }
+          />
+        ) : (
+          <SemanticTimelineSkeleton
+            label={
+              semantic.sync.phase === 'loading-model'
+                ? 'Warming Meaning Search model…'
+                : semantic.rerankerEnabled
+                  ? 'Finding & ranking matching moments…'
+                  : 'Searching biblical history by meaning…'
+            }
+          />
+        )
       ) : hasSemanticQuery && semanticSearch.isError ? (
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
@@ -468,7 +528,7 @@ export function BibleTimelinePage() {
                           {dateLabel ? ` · ${dateLabel}` : ''}
                         </span>
                         {isLandmark && (
-                          <MapPin
+                          <Mountain
                             className="h-3 w-3 shrink-0 text-primary/80"
                             aria-label="Landmark"
                           />
@@ -525,7 +585,7 @@ export function BibleTimelinePage() {
                             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               {dateLabel && <span className="tabular-nums">{dateLabel}</span>}
                               {isLandmark && (
-                                <MapPin
+                                <Mountain
                                   className="h-3 w-3 shrink-0 text-primary/80"
                                   aria-label="Landmark"
                                 />
