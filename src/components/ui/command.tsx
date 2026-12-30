@@ -33,17 +33,19 @@ interface CommandDialogProps extends React.ComponentPropsWithoutRef<typeof Dialo
   title?: string
   description?: string
   commandProps?: React.ComponentPropsWithoutRef<typeof CommandPrimitive>
+  mobileFooterAction?: React.ReactNode
   children?: React.ReactNode
 }
 
 /**
- * Full-screen on mobile with a thumb-reachable bottom-right close button,
+ * Full-screen on mobile with thumb-reachable bottom-right floating controls,
  * and a centered top-anchored floating modal on desktop (⌘K).
  */
 function CommandDialog({
   title = 'Command Palette',
   description = 'Jump to Scripture, navigate, or run quick actions.',
   commandProps,
+  mobileFooterAction,
   children,
   ...props
 }: CommandDialogProps) {
@@ -79,16 +81,19 @@ function CommandDialog({
           >
             {children}
           </Command>
-          <DialogPrimitive.Close asChild>
-            <button
-              type="button"
-              onClick={() => hapticTap()}
-              aria-label="Close command palette"
-              className="command-mobile-close absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 z-10 flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border border-border/80 bg-popover/95 text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden dark:border-foreground/15"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </DialogPrimitive.Close>
+          <div className="command-mobile-close absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 z-10 flex items-center gap-2 sm:hidden">
+            {mobileFooterAction}
+            <DialogPrimitive.Close asChild>
+              <button
+                type="button"
+                onClick={() => hapticTap()}
+                aria-label="Close command palette"
+                className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border border-border/80 bg-popover/95 text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-foreground/15"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </DialogPrimitive.Close>
+          </div>
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>

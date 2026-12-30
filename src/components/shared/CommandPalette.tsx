@@ -3,7 +3,6 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { defaultFilter } from 'cmdk'
 import {
   Archive,
-  ArrowLeft,
   ArrowRight,
   Asterisk,
   AudioWaveform,
@@ -16,6 +15,7 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  Command as CommandIcon,
   Feather,
   Hash,
   HeartHandshake,
@@ -34,6 +34,7 @@ import {
   RotateCcw,
   ScrollText,
   Search,
+  SearchSparkles,
   Settings,
   Sparkles,
   Square,
@@ -877,6 +878,26 @@ export function CommandPalette({
         shouldFilter: !isSearchMode,
         filter: paletteCommandFilter,
       }}
+      mobileFooterAction={
+        <button
+          type="button"
+          aria-pressed={isSearchMode}
+          aria-label={isSearchMode ? 'Switch back to commands' : 'Switch to search mode'}
+          onClick={() => switchMode(isSearchMode ? 'commands' : 'search', !isSearchMode)}
+          className={cn(
+            'flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isSearchMode
+              ? 'border-primary/50 bg-primary text-primary-foreground hover:bg-primary/90'
+              : 'border-border/80 bg-popover/95 text-primary hover:bg-accent dark:border-foreground/15',
+          )}
+        >
+          {isSearchMode ? (
+            <CommandIcon className="h-5 w-5" aria-hidden="true" />
+          ) : (
+            <SearchSparkles className="h-5 w-5" aria-hidden="true" />
+          )}
+        </button>
+      }
     >
       <CommandInput
         ref={inputRef}
@@ -894,7 +915,7 @@ export function CommandPalette({
         }}
         leading={
           isSearchMode ? (
-            <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <SearchSparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           ) : undefined
         }
         trailing={
@@ -903,11 +924,11 @@ export function CommandPalette({
               type="button"
               onClick={() => switchMode('commands')}
               aria-label="Back to commands"
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2"
+              className="hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <CommandIcon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Commands</span>
-              <kbd className="hidden rounded border border-primary/25 bg-background/70 px-1 py-px font-sans text-[10px] font-medium text-primary/80 sm:inline-block">
+              <kbd className="rounded border border-primary/25 bg-background/70 px-1 py-px font-sans text-[10px] font-medium text-primary/80">
                 Tab
               </kbd>
             </button>
@@ -916,11 +937,11 @@ export function CommandPalette({
               type="button"
               onClick={() => switchMode('search', true)}
               aria-label="Switch to semantic search mode"
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-muted/55 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2"
+              className="hidden h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-muted/55 px-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
             >
-              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <SearchSparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>Search</span>
-              <kbd className="hidden rounded border border-border/70 bg-background/75 px-1 py-px font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+              <kbd className="rounded border border-border/70 bg-background/75 px-1 py-px font-sans text-[10px] font-medium text-muted-foreground">
                 Tab
               </kbd>
             </button>
