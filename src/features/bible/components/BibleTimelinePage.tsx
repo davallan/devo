@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCanGoBack,
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from '@tanstack/react-router'
 import {
   Calendar,
   ChevronRight,
@@ -36,6 +42,10 @@ import {
   getBiblicalEraForDate,
   parseEventStartYear,
 } from '@/features/bible/lib/theographicApi'
+import {
+  readTimelineSnapshot,
+  writeTimelineSnapshot,
+} from '@/features/bible/lib/timelineScrollMemory'
 import { hapticTap } from '@/lib/haptics'
 
 type TimelineViewMode = 'visual' | 'list'
@@ -102,8 +112,17 @@ export function BibleTimelinePage() {
   const navigate = useNavigate()
   const canGoBack = useCanGoBack()
   const search = useSearch({ from: '/bible/timeline' })
+  const historyKey = useLocation({
+    select: (loc) => {
+      const state = loc.state as { __TSR_key?: string; key?: string } | undefined
+      return state?.__TSR_key ?? state?.key ?? loc.href
+    },
+  })
   const bibleGraph = useBibleGraph()
   const semantic = useSemanticBible()
+
+  // Snapshot stored for this exact router history entry (present when returning via Back)
+  const [restoredSnapshot] = useState(() => readTimelineSnapshot(historyKey))
 
   const selectedEra: BiblicalEraId = search.era ?? 'all'
   const targetEventId = search.event
@@ -118,9 +137,42 @@ export function BibleTimelinePage() {
     }
   }
 
-  const [viewMode, setViewMode] = useState<TimelineViewMode>('visual')
-  const [density, setDensity] = useState<TimelineDensityMode>('landmarks')
+  const [viewMode, setViewMode] = useState<TimelineViewMode>(
+    () => restoredSnapshot?.viewMode ?? 'visual',
+  )
+  const [density, setDensity] = useState<TimelineDensityMode>(
+    () => restoredSnapshot?.density ?? 'landmarks',
+  )
   const [selectedEvent, setSelectedEvent] = useState<{ id: string; name: string } | null>(null)
+
+  const expandedIdsRef = useRef<string[]>(
+    restoredSnapshot?.expandedEventIds ?? (targetEventId ? [targetEventId] : []),
+  )
+  const latestScrollYRef = useRef<number>(restoredSnapshot?.scrollY ?? 0)
+  const hasRestoredScrollRef = useRef<boolean>(false)
+  const stateRef = useRef({ viewMode, density, historyKey })
+  useEffect(() => {
+    stateRef.current = { viewMode, density, historyKey }
+  }, [viewMode, density, historyKey])
+
+  const persistCurrentPosition = useCallback((scrollY?: number) => {
+    const current = stateRef.current
+    const y = typeof scrollY === 'number' ? scrollY : latestScrollYRef.current
+    writeTimelineSnapshot(current.historyKey, {
+      viewMode: current.viewMode,
+      density: current.density,
+      expandedEventIds: expandedIdsRef.current,
+      scrollY: y,
+    })
+  }, [])
+
+  const handleExpandedIdsChange = useCallback(
+    (ids: string[]) => {
+      expandedIdsRef.current = ids
+      persistCurrentPosition()
+    },
+    [persistCurrentPosition],
+  )
 
   const canRunSemantic = semantic.isDownloaded
 
@@ -318,6 +370,60 @@ export function BibleTimelinePage() {
   const hasOtherEraSemanticMatches =
     hasSemanticQuery && selectedEra !== 'all' && (matchScores?.size ?? 0) > 0
 
+  // Restore saved scroll position once directory & search results have rendered on back navigation
+  useEffect(() => {
+    if (!restoredSnapshot || hasRestoredScrollRef.current) return
+    if (bibleGraph.isLoadingDirectory || isSemanticLoading) return
+    if (!hasMatches) return
+
+    hasRestoredScrollRef.current = true
+    const targetY = restoredSnapshot.scrollY
+    if (targetY <= 0) return
+
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' })
+      // Second frame corrects for any initial layout / router restoration settling
+      raf2 = window.requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - targetY) > 2) {
+          window.scrollTo({ top: targetY, behavior: 'instant' })
+        }
+        latestScrollYRef.current = window.scrollY
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+    }
+  }, [restoredSnapshot, bibleGraph.isLoadingDirectory, isSemanticLoading, hasMatches])
+
+  // Continuously save scroll offset (rAF-throttled) and UI state under the current history key
+  useEffect(() => {
+    let rafId: number | null = null
+    const handleScroll = () => {
+      // Wait until initial back-navigation scroll restoration finishes before recording new offsets
+      if (restoredSnapshot && !hasRestoredScrollRef.current) return
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        latestScrollYRef.current = window.scrollY
+        persistCurrentPosition(window.scrollY)
+      })
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+      persistCurrentPosition()
+    }
+  }, [restoredSnapshot, persistCurrentPosition])
+
+  // Also persist immediately when viewMode, density, or historyKey updates
+  useEffect(() => {
+    persistCurrentPosition()
+  }, [viewMode, density, historyKey, persistCurrentPosition])
+
   const subtitle = hasSemanticQuery
     ? isSemanticLoading
       ? 'Searching Scripture by meaning…'
@@ -508,6 +614,9 @@ export function BibleTimelinePage() {
           groups={groupedByEra}
           matchScores={matchScores}
           focusEventId={targetEventId}
+          skipFocusAutoScroll={Boolean(restoredSnapshot)}
+          initialExpandedIds={restoredSnapshot?.expandedEventIds}
+          onExpandedIdsChange={handleExpandedIdsChange}
           onOpenEventDetails={openEventDetails}
         />
       ) : hasSemanticQuery && matchScores ? (

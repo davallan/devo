@@ -76,7 +76,6 @@ function EntityPillsSection({
               onClick={() => {
                 hapticTap()
                 onNavigate()
-                window.scrollTo({ top: 0 })
               }}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -339,7 +338,6 @@ export function TimelineEventDetailsModal({
                           onClick={() => {
                             hapticTap()
                             onClose()
-                            window.scrollTo({ top: 0 })
                           }}
                           className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
@@ -360,7 +358,6 @@ export function TimelineEventDetailsModal({
                     onClick={() => {
                       hapticTap()
                       onClose()
-                      window.scrollTo({ top: 0 })
                     }}
                   >
                     <Link to="/bible/graph/$type/$id" params={{ type: 'events', id: ev.id }}>

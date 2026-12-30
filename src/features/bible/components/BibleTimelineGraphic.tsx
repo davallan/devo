@@ -132,7 +132,6 @@ function InlineEventPreview({
                 onClick={(e) => {
                   e.stopPropagation()
                   hapticTap()
-                  window.scrollTo({ top: 0 })
                 }}
                 className="inline-flex min-h-7 items-center gap-1 rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
               >
@@ -158,7 +157,6 @@ function InlineEventPreview({
                 onClick={(e) => {
                   e.stopPropagation()
                   hapticTap()
-                  window.scrollTo({ top: 0 })
                 }}
                 className="inline-flex min-h-7 items-center gap-1 rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
               >
@@ -189,7 +187,6 @@ function InlineEventPreview({
                 onClick={(e) => {
                   e.stopPropagation()
                   hapticTap()
-                  window.scrollTo({ top: 0 })
                 }}
                 className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-accent"
               >
@@ -368,6 +365,12 @@ interface BibleTimelineGraphicProps {
   matchScores?: ReadonlyMap<string, number>
   /** Optional event ID to auto-expand and smoothly scroll into view (e.g. from Scripture or search). */
   focusEventId?: string
+  /** When true, skips auto-scrolling to `focusEventId` because a saved back-navigation scroll position is being restored. */
+  skipFocusAutoScroll?: boolean
+  /** Optional previously expanded event IDs restored on back navigation. */
+  initialExpandedIds?: readonly string[]
+  /** Called whenever the set of expanded event IDs changes so the page can persist them for back navigation. */
+  onExpandedIdsChange?: (ids: string[]) => void
   onOpenEventDetails: (eventId: string, eventName: string) => void
 }
 
@@ -431,18 +434,29 @@ export function BibleTimelineGraphic({
   groups,
   matchScores,
   focusEventId,
+  skipFocusAutoScroll = false,
+  initialExpandedIds,
+  onExpandedIdsChange,
   onOpenEventDetails,
 }: BibleTimelineGraphicProps) {
-  const [expandedEventIds, setExpandedEventIds] = useState<ReadonlySet<string>>(
-    () => new Set(focusEventId ? [focusEventId] : []),
-  )
-  const [openedEventIds, setOpenedEventIds] = useState<ReadonlySet<string>>(
-    () => new Set(focusEventId ? [focusEventId] : []),
-  )
+  const [expandedEventIds, setExpandedEventIds] = useState<ReadonlySet<string>>(() => {
+    const initial = new Set<string>(initialExpandedIds ?? [])
+    if (focusEventId && !skipFocusAutoScroll) {
+      initial.add(focusEventId)
+    }
+    return initial
+  })
+  const [openedEventIds, setOpenedEventIds] = useState<ReadonlySet<string>>(() => {
+    const initial = new Set<string>(initialExpandedIds ?? [])
+    if (focusEventId && !skipFocusAutoScroll) {
+      initial.add(focusEventId)
+    }
+    return initial
+  })
   const [prevFocusEventId, setPrevFocusEventId] = useState<string | undefined>(focusEventId)
   if (focusEventId !== prevFocusEventId) {
     setPrevFocusEventId(focusEventId)
-    if (focusEventId) {
+    if (focusEventId && !skipFocusAutoScroll) {
       if (!expandedEventIds.has(focusEventId)) {
         const nextExpanded = new Set(expandedEventIds)
         nextExpanded.add(focusEventId)
@@ -457,7 +471,7 @@ export function BibleTimelineGraphic({
   }
 
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const lastScrolledFocusRef = useRef<string | null>(null)
+  const lastScrolledFocusRef = useRef<string | null>(skipFocusAutoScroll ? (focusEventId ?? null) : null)
 
   const toggleEvent = (id: string) => {
     hapticTap()
@@ -477,6 +491,10 @@ export function BibleTimelineGraphic({
       return next
     })
   }
+
+  useEffect(() => {
+    onExpandedIdsChange?.(Array.from(expandedEventIds))
+  }, [expandedEventIds, onExpandedIdsChange])
 
   const segments = useMemo<TimelineSegment[]>(() => {
     const out: TimelineSegment[] = []
@@ -557,8 +575,8 @@ export function BibleTimelineGraphic({
   }, [groups])
 
   useEffect(() => {
-    if (!focusEventId) {
-      lastScrolledFocusRef.current = null
+    if (!focusEventId || skipFocusAutoScroll) {
+      if (!focusEventId) lastScrolledFocusRef.current = null
       return
     }
     if (lastScrolledFocusRef.current === focusEventId) return
@@ -578,7 +596,7 @@ export function BibleTimelineGraphic({
       })
     })
     return () => window.cancelAnimationFrame(rafId)
-  }, [focusEventId, segments.length])
+  }, [focusEventId, skipFocusAutoScroll, segments.length])
 
   return (
     <div ref={containerRef} className="relative flex flex-col pb-4">
@@ -686,7 +704,7 @@ export function BibleTimelineGraphic({
                   'rounded-xl border transition-[background-color,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                   isExpanded
                     ? 'border-primary/40 bg-card/95 shadow-sm backdrop-blur-xs'
-                    : 'border-transparent bg-transparent hover:bg-card/55',
+                    : 'border-transparent bg-transparent',
                 )}
               >
                 <button
@@ -694,7 +712,7 @@ export function BibleTimelineGraphic({
                   aria-expanded={isExpanded}
                   onClick={() => toggleEvent(node.event.id)}
                   className={cn(
-                    'block w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5',
+                    'group block w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5',
                     !isRightDesktop && 'md:text-right',
                   )}
                 >
@@ -706,7 +724,7 @@ export function BibleTimelineGraphic({
                         !isRightDesktop && 'md:flex-row-reverse',
                       )}
                     >
-                      <p className="font-serif text-[15px] font-semibold leading-snug text-foreground sm:text-[17px]">
+                      <p className="font-serif text-[15px] font-semibold leading-snug text-foreground transition-colors duration-150 group-hover:text-primary sm:text-[17px]">
                         {node.event.name}
                       </p>
                       <ChevronDown
