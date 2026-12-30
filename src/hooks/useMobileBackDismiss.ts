@@ -10,14 +10,15 @@ type WindowWithCloseWatcher = Window & {
   CloseWatcher?: new () => CloseWatcherInstance
 }
 
-const EDGE_SWIPE_START_MAX_X = 28
+const EDGE_SWIPE_START_MAX_X = 24
 const EDGE_SWIPE_MIN_DISTANCE_X = 56
 const EDGE_SWIPE_MAX_VERTICAL_DRIFT = 40
+const TAP_SLOP_PX = 10
 
 /**
- * Intercepts mobile back navigation (browser/PWA edge-swipe back, Android system back
- * via CloseWatcher, and fallback left-edge swipe when there is no prior history entry)
- * and dismisses an open full-screen overlay instead of navigating away.
+ * Intercepts mobile back navigation (iOS edge-swipe, Android system back via
+ * CloseWatcher, and browser back via TanStack Router's useBlocker) and dismisses
+ * an open full-screen overlay instead of navigating away.
  */
 export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): void {
   const onDismissRef = useRef(onDismiss)
@@ -27,7 +28,13 @@ export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): v
 
   const shouldBlockFn = useCallback(({ action }: { action: string }) => {
     if (action === 'BACK') {
-      onDismissRef.current()
+      // Defer dismissal past TanStack Router's synchronous history.go(1) restore
+      // so WebKit does not abort/freeze CSS opacity transitions on the underlying page.
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          onDismissRef.current()
+        })
+      })
       return true
     }
     return false
@@ -67,6 +74,8 @@ export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): v
       startY: number
       lastX: number
       lastY: number
+      preventedDefault: boolean
+      target: HTMLElement | null
     } | null = null
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -83,11 +92,20 @@ export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): v
         tracking = null
         return
       }
+      let preventedDefault = false
+      if (event.cancelable) {
+        // Prevent iOS Safari's native edge-swipe back transition from starting,
+        // avoiding the previous-page snapshot flash and WebKit opacity transition freeze.
+        event.preventDefault()
+        preventedDefault = true
+      }
       tracking = {
         startX: touch.clientX,
         startY: touch.clientY,
         lastX: touch.clientX,
         lastY: touch.clientY,
+        preventedDefault,
+        target: event.target instanceof HTMLElement ? event.target : null,
       }
     }
 
@@ -105,14 +123,31 @@ export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): v
 
     const handleTouchEnd = (event: TouchEvent) => {
       if (!tracking) return
-      const endTouch = event.changedTouches[0]
-      const endX = endTouch ? endTouch.clientX : tracking.lastX
-      const endY = endTouch ? endTouch.clientY : tracking.lastY
-      const dx = endX - tracking.startX
-      const dy = Math.abs(endY - tracking.startY)
+      const current = tracking
       tracking = null
+
+      const endTouch = event.changedTouches[0]
+      const endX = endTouch ? endTouch.clientX : current.lastX
+      const endY = endTouch ? endTouch.clientY : current.lastY
+      const dx = endX - current.startX
+      const dy = Math.abs(endY - current.startY)
+
       if (dx >= EDGE_SWIPE_MIN_DISTANCE_X && dx > dy * 1.5) {
         onDismissRef.current()
+        return
+      }
+
+      if (
+        current.preventedDefault &&
+        Math.abs(dx) < TAP_SLOP_PX &&
+        dy < TAP_SLOP_PX &&
+        current.target
+      ) {
+        if (current.target instanceof HTMLInputElement || current.target instanceof HTMLTextAreaElement) {
+          current.target.focus()
+        } else {
+          current.target.click()
+        }
       }
     }
 
@@ -120,7 +155,7 @@ export function useMobileBackDismiss(enabled: boolean, onDismiss: () => void): v
       tracking = null
     }
 
-    window.addEventListener('touchstart', handleTouchStart, { passive: true })
+    window.addEventListener('touchstart', handleTouchStart, { passive: false })
     window.addEventListener('touchmove', handleTouchMove, { passive: true })
     window.addEventListener('touchend', handleTouchEnd, { passive: true })
     window.addEventListener('touchcancel', handleTouchCancel, { passive: true })

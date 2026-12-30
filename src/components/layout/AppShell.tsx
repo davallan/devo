@@ -107,8 +107,9 @@ export function AppShell() {
       <div
         className={cn(
           'flex min-h-dvh flex-1 flex-col transition-opacity duration-150 motion-reduce:transition-none',
-          commandPaletteOpen &&
-            'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100',
+          commandPaletteOpen
+            ? 'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100'
+            : 'opacity-100',
         )}
       >
         <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
