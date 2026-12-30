@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { type AudioTrack, usePassageAudioProgress } from '@/contexts/passage-audio-context'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 interface PassageAudioPlayerProps {
   tracks: AudioTrack[]
@@ -21,6 +22,7 @@ interface PassageAudioPlayerProps {
   isPlaying: boolean
   isLoading: boolean
   error: string | null
+  className?: string
   onTogglePlayPause: () => void
   onSeek: (seconds: number) => void
   onSkipBy: (deltaSeconds: number) => void
@@ -38,6 +40,7 @@ export function PassageAudioPlayer({
   isPlaying,
   isLoading,
   error,
+  className,
   onTogglePlayPause,
   onSeek,
   onSkipBy,
@@ -59,7 +62,7 @@ export function PassageAudioPlayer({
     <div
       role="region"
       aria-label="Passage audio player"
-      className="mb-5 rounded-xl border bg-muted/40 px-3 py-2.5"
+      className={cn('mb-5 rounded-xl border bg-muted/40 px-3 py-2.5', className)}
     >
       <div className="flex items-center gap-1.5">
         <Button
