@@ -68,6 +68,9 @@ export function BibleGraphControls({
               <GitBranch className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             )}
             <span className="text-sm font-medium leading-none">Bible Graph Data</span>
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+              Experimental
+            </Badge>
             {isDownloaded && (
               <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                 {isEnabled ? 'Enabled' : 'Off'}

@@ -46,6 +46,7 @@ export function AppShell() {
   const isWelcomeRoute = pathname === '/welcome' || pathname === '/welcome/'
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
+  const isBibleTimelineRoute = pathname === '/bible/timeline' || pathname === '/bible/timeline/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
   const isLegalRoute =
     pathname === '/copyright' || pathname === '/privacy' || pathname === '/terms'
@@ -194,7 +195,13 @@ export function AppShell() {
         <main
           className={cn(
             'mx-auto w-full flex-1 px-3 pt-4 sm:px-4 sm:py-5',
-            isBibleReaderRoute ? 'max-w-5xl' : isWelcomeRoute ? 'max-w-3xl' : 'max-w-2xl',
+            isBibleReaderRoute
+              ? 'max-w-5xl'
+              : isBibleTimelineRoute
+                ? 'max-w-4xl'
+                : isWelcomeRoute
+                  ? 'max-w-3xl'
+                  : 'max-w-2xl',
             isOnboardingRoute && 'flex flex-col',
             isOnboardingRoute
               ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5'

@@ -15,6 +15,8 @@ export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
 export const OFFLINE_BIBLE_DB_VERSION = 4
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
 export const SEMANTIC_INDEX_VERSION = 3
+export const TIMELINE_SEMANTIC_INDEX_KEY = 'timeline-v1'
+export const TIMELINE_SEMANTIC_INDEX_VERSION = 1
 export const VERSE_OF_THE_DAY_DATASET_KEY = 'verse-of-the-day'
 export const VERSE_OF_THE_DAY_DATASET_VERSION = 1
 export const BIBLE_GRAPH_DIRECTORY_KEY = 'theographic-directory'
@@ -475,7 +477,10 @@ export async function clearSemanticIndexData(
   const db = await getOfflineBibleDb()
   if (db) {
     try {
-      await db.delete('semantic', translationId)
+      await Promise.all([
+        db.delete('semantic', translationId),
+        db.delete('semantic', TIMELINE_SEMANTIC_INDEX_KEY),
+      ])
     } catch {
       // Ignore storage errors
     }
