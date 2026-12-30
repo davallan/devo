@@ -13,19 +13,21 @@ export function AddonsSection() {
       <CardHeader className="pb-6">
         <CardTitle className="text-base">Add-ons</CardTitle>
         <CardDescription>
-          Optional downloads that unlock offline reading, enhanced Bible search, Bible Graph study
-          context, and a daily Verse of the Day on this device.
+          Optional on-device downloads for offline reading, meaning search, Verse of the Day, and
+          Bible Graph context.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <OfflineBibleControls />
-        <div className="border-t pt-5">
+      <CardContent className="divide-y divide-border">
+        <div className="pb-4">
+          <OfflineBibleControls />
+        </div>
+        <div className="py-4">
           <SemanticBibleControls offlineBibleReady={isReady} />
         </div>
-        <div className="border-t pt-5">
+        <div className="py-4">
           <VerseOfTheDayControls offlineBibleReady={isReady} />
         </div>
-        <div className="border-t pt-5">
+        <div className="pt-4">
           <BibleGraphControls />
         </div>
       </CardContent>

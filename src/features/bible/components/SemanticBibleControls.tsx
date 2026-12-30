@@ -1,12 +1,13 @@
-import { CheckCircle2, Download, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Download, RefreshCw, Sparkles, X } from 'lucide-react'
+import { AddonRowLayout } from '@/components/shared/AddonRowLayout'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/contexts/toast-context'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { formatReadableDate } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 function formatMegabytes(bytes: number): string {
   const mb = bytes / (1024 * 1024)
@@ -22,7 +23,7 @@ interface SemanticBibleControlsProps {
 
 /**
  * Displays Meaning Search add-on status, live setup progress, and
- * non-technical controls to enable, update, or remove it from this device.
+ * controls to enable, update, remove, or toggle Enhanced Accuracy.
  */
 export function SemanticBibleControls({
   offlineBibleReady,
@@ -86,186 +87,154 @@ export function SemanticBibleControls({
   const lastUpdatedLabel =
     summary?.downloadedAt != null ? formatReadableDate(new Date(summary.downloadedAt)) : null
 
-  return (
-    <div className={cn('space-y-3', className)}>
-      <div className="min-w-0 space-y-1">
-        {showHeader && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isDownloaded ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            )}
-            <span className="text-sm font-medium leading-none">Meaning Search</span>
-            {isDownloaded && (
-              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                {needsUpdate ? 'Update available' : 'Enabled'}
-              </Badge>
-            )}
-          </div>
-        )}
+  const description = isLoadingSummary ? (
+    'Checking availability…'
+  ) : !isSupported ? (
+    'Not supported in this browser.'
+  ) : !offlineBibleReady ? (
+    'Requires Offline Bible above to search Scripture by topic, theme, or question.'
+  ) : isDownloaded && summary ? (
+    needsUpdate ? (
+      <span>
+        Private, on-device search by topic or theme.{' '}
+        <span className="font-medium text-primary">An update is available.</span>
+      </span>
+    ) : (
+      'Private, on-device search by topic, theme, or question.'
+    )
+  ) : (
+    'Find passages by topic, theme, or question—even without exact words (~37 MB).'
+  )
 
-        {isLoadingSummary ? (
-          <p className="text-xs text-muted-foreground">Checking availability…</p>
-        ) : !isSupported ? (
-          <p className="text-xs text-muted-foreground">
-            Meaning Search isn’t supported in this browser.
-          </p>
-        ) : !offlineBibleReady ? (
-          <p className="text-xs text-muted-foreground">
-            Enable Offline Bible above first to search Scripture by topic, theme, or question on
-            your device.
-          </p>
-        ) : isDownloaded && summary ? (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">
-              Ready on this device{lastUpdatedLabel ? ` · updated ${lastUpdatedLabel}` : ''}. Search
-              by topic, theme, or question privately and offline.
-            </p>
-            {needsUpdate && (
-              <p className="text-xs font-medium text-primary">
-                An update is available for better search results.
-              </p>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Find passages by topic, theme, or question—even when you don’t remember the exact words.
-            Runs privately and offline on your device (~37 MB download).
-          </p>
-        )}
-      </div>
+  const action =
+    !isSupported || !offlineBibleReady || isLoadingSummary ? null : showProgressBar ? (
+      !isClearing && !rerankerLoading ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            hapticTap()
+            cancelDownload()
+          }}
+        >
+          <X className="h-3.5 w-3.5" />
+          Cancel
+        </Button>
+      ) : null
+    ) : isDownloaded ? (
+      needsUpdate ? (
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          onClick={() => {
+            hapticTap()
+            void rebuildIndex()
+          }}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Update
+        </Button>
+      ) : null
+    ) : (
+      <Button
+        type="button"
+        variant="default"
+        size="sm"
+        onClick={() => {
+          hapticTap()
+          void startDownload()
+        }}
+      >
+        <Download className="h-3.5 w-3.5" />
+        Enable
+      </Button>
+    )
 
-      {showProgressBar && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
-              <span>{progressLabel}</span>
-            </span>
-            {sync.progress !== null && (
-              <span className="tabular-nums font-medium text-foreground">{sync.progress}%</span>
-            )}
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                'h-full rounded-full bg-primary transition-[width] duration-200',
-                sync.progress === null && 'w-1/3 animate-pulse',
-              )}
-              style={sync.progress !== null ? { width: `${sync.progress}%` } : undefined}
-            />
-          </div>
-        </div>
-      )}
-
-      {sync.error && (
-        <p role="alert" className="text-xs text-destructive">
-          {sync.error}
-        </p>
-      )}
-
-      {rerankerError && (
-        <p role="alert" className="text-xs text-destructive">
-          {rerankerError}
-        </p>
-      )}
-
-      {isSupported && offlineBibleReady && !isLoadingSummary && (
-        <div className="flex flex-wrap items-center gap-2">
-          {showProgressBar ? (
-            !isClearing &&
-            !rerankerLoading && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  hapticTap()
-                  cancelDownload()
-                }}
-              >
-                <X className="h-3.5 w-3.5" />
-                Cancel
-              </Button>
-            )
-          ) : isDownloaded ? (
-            <>
-              <Button
-                type="button"
-                variant={needsUpdate ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  hapticTap()
-                  void rebuildIndex()
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                {needsUpdate ? 'Update' : 'Refresh'}
-              </Button>
-              <HoldToDeleteButton
-                durationMs={1500}
-                label="Remove"
-                holdingLabel="Hold to remove"
-                deletingLabel="Removing…"
-                ariaLabel="Hold to remove Meaning Search"
-                onConfirm={handleRemove}
-              />
-            </>
-          ) : (
+  const footer =
+    isSupported && offlineBibleReady && !isLoadingSummary && isDownloaded && !showProgressBar ? (
+      <>
+        <span className="text-[11px] text-muted-foreground">
+          {lastUpdatedLabel ? `Updated ${lastUpdatedLabel}` : 'Ready on this device'}
+        </span>
+        <div className="flex items-center gap-1">
+          {!needsUpdate && (
             <Button
               type="button"
-              variant="default"
+              variant="ghost"
               size="sm"
+              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => {
                 hapticTap()
-                void startDownload()
+                void rebuildIndex()
               }}
             >
-              <Download className="h-3.5 w-3.5" />
-              Enable Meaning Search
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Refresh</span>
             </Button>
           )}
+          <HoldToDeleteButton
+            iconOnly
+            durationMs={1500}
+            holdingLabel="Hold to remove"
+            deletingLabel="Removing…"
+            ariaLabel="Hold to remove Meaning Search"
+            title="Hold to remove Meaning Search"
+            onConfirm={handleRemove}
+          />
         </div>
-      )}
+      </>
+    ) : null
 
-      {!compact && isSupported && offlineBibleReady && isDownloaded && !isDownloading && !isClearing && (
-        <div className="rounded-lg border border-border/70 bg-muted/25 p-3 space-y-2">
-          <div className="flex items-start justify-between gap-3">
+  return (
+    <AddonRowLayout
+      icon={<Sparkles className="h-4 w-4" />}
+      active={isDownloaded && offlineBibleReady}
+      title="Meaning Search"
+      badge={
+        isDownloaded && needsUpdate ? (
+          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+            Update
+          </Badge>
+        ) : undefined
+      }
+      description={description}
+      action={action}
+      showHeader={showHeader}
+      progress={showProgressBar ? { label: progressLabel, percent: sync.progress } : null}
+      error={sync.error ?? rerankerError}
+      footer={footer}
+      className={className}
+    >
+      {!compact &&
+        isSupported &&
+        offlineBibleReady &&
+        isDownloaded &&
+        !isDownloading &&
+        !isClearing && (
+          <div className="mt-1 flex items-center justify-between gap-3 border-l-2 border-border/75 py-0.5 pl-3">
             <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-foreground">Enhanced Accuracy</span>
-                {rerankerEnabled && (
-                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                    Enabled
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Takes a closer look at top Meaning Search matches for even better results (~22 MB
-                download).
+              <p className="text-xs font-medium text-foreground">Enhanced Accuracy</p>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Reranks top matches for higher relevance (~22 MB).
               </p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+            <Switch
+              checked={rerankerEnabled}
               disabled={rerankerLoading}
-              className="shrink-0"
-              onClick={() => {
+              ariaLabel="Toggle Enhanced Accuracy"
+              onCheckedChange={(checked) => {
                 hapticTap()
-                if (rerankerEnabled) {
-                  disableReranker()
-                } else {
+                if (checked) {
                   void enableReranker()
+                } else {
+                  disableReranker()
                 }
               }}
-            >
-              {rerankerLoading ? 'Enabling…' : rerankerEnabled ? 'Turn Off' : 'Enable'}
-            </Button>
+            />
           </div>
-        </div>
-      )}
-    </div>
+        )}
+    </AddonRowLayout>
   )
 }
