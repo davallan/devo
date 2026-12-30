@@ -1025,11 +1025,18 @@ export function FullBiblePage() {
             ? (entity) => {
                 clearSelection()
                 clearReferenceParams()
-                void navigate({
-                  to: '/bible/graph/$type/$id',
-                  params: { type: entity.type, id: entity.id },
-                })
-                window.scrollTo({ top: 0 })
+                if (entity.type === 'events') {
+                  void navigate({
+                    to: '/bible/timeline',
+                    search: { event: entity.id },
+                  })
+                } else {
+                  void navigate({
+                    to: '/bible/graph/$type/$id',
+                    params: { type: entity.type, id: entity.id },
+                  })
+                  window.scrollTo({ top: 0 })
+                }
               }
             : undefined
         }

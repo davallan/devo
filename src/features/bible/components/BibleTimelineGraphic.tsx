@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { ApiDatasetEventSummary } from 'free-use-bible-api'
 import {
@@ -366,6 +366,8 @@ interface BibleTimelineGraphicProps {
   groups: readonly TimelineEraGroup[]
   /** Optional semantic match scores (0–1) by eventId to display relevance badges on cards. */
   matchScores?: ReadonlyMap<string, number>
+  /** Optional event ID to auto-expand and smoothly scroll into view (e.g. from Scripture or search). */
+  focusEventId?: string
   onOpenEventDetails: (eventId: string, eventName: string) => void
 }
 
@@ -428,10 +430,34 @@ export function SemanticTimelineSkeleton({ label }: { label: string }) {
 export function BibleTimelineGraphic({
   groups,
   matchScores,
+  focusEventId,
   onOpenEventDetails,
 }: BibleTimelineGraphicProps) {
-  const [expandedEventIds, setExpandedEventIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [openedEventIds, setOpenedEventIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [expandedEventIds, setExpandedEventIds] = useState<ReadonlySet<string>>(
+    () => new Set(focusEventId ? [focusEventId] : []),
+  )
+  const [openedEventIds, setOpenedEventIds] = useState<ReadonlySet<string>>(
+    () => new Set(focusEventId ? [focusEventId] : []),
+  )
+  const [prevFocusEventId, setPrevFocusEventId] = useState<string | undefined>(focusEventId)
+  if (focusEventId !== prevFocusEventId) {
+    setPrevFocusEventId(focusEventId)
+    if (focusEventId) {
+      if (!expandedEventIds.has(focusEventId)) {
+        const nextExpanded = new Set(expandedEventIds)
+        nextExpanded.add(focusEventId)
+        setExpandedEventIds(nextExpanded)
+      }
+      if (!openedEventIds.has(focusEventId)) {
+        const nextOpened = new Set(openedEventIds)
+        nextOpened.add(focusEventId)
+        setOpenedEventIds(nextOpened)
+      }
+    }
+  }
+
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const lastScrolledFocusRef = useRef<string | null>(null)
 
   const toggleEvent = (id: string) => {
     hapticTap()
@@ -530,8 +556,32 @@ export function BibleTimelineGraphic({
     return out
   }, [groups])
 
+  useEffect(() => {
+    if (!focusEventId) {
+      lastScrolledFocusRef.current = null
+      return
+    }
+    if (lastScrolledFocusRef.current === focusEventId) return
+    const container = containerRef.current
+    if (!container) return
+    const target = container.querySelector<HTMLElement>(
+      `[data-timeline-event-id="${CSS.escape(focusEventId)}"]`,
+    )
+    if (!target) return
+
+    lastScrolledFocusRef.current = focusEventId
+    const rafId = window.requestAnimationFrame(() => {
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      target.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      })
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [focusEventId, segments.length])
+
   return (
-    <div className="relative flex flex-col pb-4">
+    <div ref={containerRef} className="relative flex flex-col pb-4">
       {segments.map((seg) => {
         if (seg.kind === 'time-break') {
           return (
@@ -592,8 +642,9 @@ export function BibleTimelineGraphic({
         return (
           <div
             key={seg.key}
+            data-timeline-event-id={node.event.id}
             className={cn(
-              'relative flex items-start py-1 pl-10 md:pl-0',
+              'relative flex scroll-mt-24 items-start py-1 pl-10 md:pl-0',
               isRightDesktop ? 'md:justify-end' : 'md:justify-start',
             )}
           >

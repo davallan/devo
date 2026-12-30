@@ -314,9 +314,9 @@ function InlineEntityDetail({
               onClosePanel?.()
             }}
           >
-            <Link to="/bible/graph/$type/$id" params={{ type: 'events', id: ev.id }}>
-              <span>Full event details</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <Link to="/bible/timeline" search={{ event: ev.id }}>
+              <span>View on Timeline</span>
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -481,12 +481,17 @@ export function ChapterContextPanel({
               >
                 <Link
                   to="/bible/timeline"
+                  search={
+                    chapterData?.events?.[0]?.id
+                      ? { event: chapterData.events[0].id }
+                      : {}
+                  }
                   onClick={() => {
                     hapticTap()
                     onClose?.()
                   }}
-                  aria-label="Open Bible Timeline"
-                  title="Bible Timeline"
+                  aria-label="Open Timeline"
+                  title="Timeline"
                 >
                   <Clock className="h-4 w-4" />
                 </Link>

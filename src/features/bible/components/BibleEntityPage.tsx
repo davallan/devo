@@ -76,6 +76,20 @@ function EntityLinkPills({
       <div className="flex flex-wrap gap-1.5">
         {items.map((item) => {
           const targetType = normalizeRefType(item.type)
+          if (targetType === 'events') {
+            return (
+              <Link
+                key={`events:${item.id}`}
+                to="/bible/timeline"
+                search={{ event: item.id }}
+                onClick={() => hapticTap()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+              >
+                <EntityTypeIcon type="events" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>{item.name ?? item.id}</span>
+              </Link>
+            )
+          }
           return (
             <Link
               key={`${targetType}:${item.id}`}
@@ -515,7 +529,7 @@ export function BibleEntityPage() {
           backLabel="Back"
           actions={
             <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-              <Link to="/bible/timeline" search={{ era: eraId }}>
+              <Link to="/bible/timeline" search={{ era: eraId, event: ev.id }}>
                 <Clock className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Timeline</span>
               </Link>

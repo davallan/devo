@@ -345,6 +345,7 @@ const bibleTimelineRoute = createRoute({
       | 'early-church'
     q?: string
     mode?: 'keyword' | 'semantic'
+    event?: string
   } => ({
     era:
       typeof search.era === 'string' && VALID_TIMELINE_ERAS.has(search.era)
@@ -360,6 +361,7 @@ const bibleTimelineRoute = createRoute({
         : undefined,
     q: typeof search.q === 'string' && search.q.trim() ? search.q : undefined,
     mode: search.mode === 'semantic' || search.mode === 'keyword' ? search.mode : undefined,
+    event: typeof search.event === 'string' && search.event.trim() ? search.event.trim() : undefined,
   }),
   component: BibleTimelinePage,
 })

@@ -106,6 +106,7 @@ export function BibleTimelinePage() {
   const semantic = useSemanticBible()
 
   const selectedEra: BiblicalEraId = search.era ?? 'all'
+  const targetEventId = search.event
   const urlQ = search.q ?? ''
   const [query, setQuery] = useState(urlQ)
   const [prevUrlQ, setPrevUrlQ] = useState(urlQ)
@@ -266,7 +267,13 @@ export function BibleTimelinePage() {
 
     return indexedEvents.filter((item) => {
       if (selectedEra !== 'all' && item.eraId !== selectedEra) return false
-      if (effectiveDensity === 'landmarks' && !item.isLandmark) return false
+      if (
+        effectiveDensity === 'landmarks' &&
+        !item.isLandmark &&
+        item.event.id !== targetEventId
+      ) {
+        return false
+      }
       if (!trimmedQueryLower) return true
       return (
         item.event.name.toLowerCase().includes(trimmedQueryLower) ||
@@ -279,6 +286,7 @@ export function BibleTimelinePage() {
     matchScores,
     selectedEra,
     effectiveDensity,
+    targetEventId,
     trimmedQueryLower,
   ])
 
@@ -499,6 +507,7 @@ export function BibleTimelinePage() {
         <BibleTimelineGraphic
           groups={groupedByEra}
           matchScores={matchScores}
+          focusEventId={targetEventId}
           onOpenEventDetails={openEventDetails}
         />
       ) : hasSemanticQuery && matchScores ? (

@@ -1128,10 +1128,9 @@ export function CommandPalette({
                           onSelect={() =>
                             runAction(() => {
                               void navigate({
-                                to: '/bible/graph/$type/$id',
-                                params: { type: 'events', id: ev.id },
+                                to: '/bible/timeline',
+                                search: { event: ev.id },
                               })
-                              window.scrollTo({ top: 0 })
                             })
                           }
                         >
@@ -1154,11 +1153,18 @@ export function CommandPalette({
                           value={`graph:${match.type}:${match.id}`}
                           onSelect={() =>
                             runAction(() => {
-                              void navigate({
-                                to: '/bible/graph/$type/$id',
-                                params: { type: match.type, id: match.id },
-                              })
-                              window.scrollTo({ top: 0 })
+                              if (match.type === 'events') {
+                                void navigate({
+                                  to: '/bible/timeline',
+                                  search: { event: match.id },
+                                })
+                              } else {
+                                void navigate({
+                                  to: '/bible/graph/$type/$id',
+                                  params: { type: match.type, id: match.id },
+                                })
+                                window.scrollTo({ top: 0 })
+                              }
                             })
                           }
                         >
@@ -1290,11 +1296,18 @@ export function CommandPalette({
                       keywords={[TIER_GRAPH_MATCH, match.name]}
                       onSelect={() =>
                         runAction(() => {
-                          void navigate({
-                            to: '/bible/graph/$type/$id',
-                            params: { type: match.type, id: match.id },
-                          })
-                          window.scrollTo({ top: 0 })
+                          if (match.type === 'events') {
+                            void navigate({
+                              to: '/bible/timeline',
+                              search: { event: match.id },
+                            })
+                          } else {
+                            void navigate({
+                              to: '/bible/graph/$type/$id',
+                              params: { type: match.type, id: match.id },
+                            })
+                            window.scrollTo({ top: 0 })
+                          }
                         })
                       }
                     >
