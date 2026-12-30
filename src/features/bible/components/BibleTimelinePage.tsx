@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { Calendar, ChevronRight, Clock, GitBranch, List, Search, Sparkles } from 'lucide-react'
+import { useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { Calendar, ChevronRight, Clock, GitBranch, List, MapPin, Sparkles } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SearchInput } from '@/components/shared/SearchInput'
@@ -11,14 +11,13 @@ import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/s
 import { BibleGraphControls } from '@/features/bible/components/BibleGraphControls'
 import {
   BibleTimelineGraphic,
-  EraConstellationRibbon,
   SemanticTimelineSkeleton,
   type TimelineEraGroup,
   type TimelineEventNode,
 } from '@/features/bible/components/BibleTimelineGraphic'
-import { SemanticBibleControls } from '@/features/bible/components/SemanticBibleControls'
+import { TimelineEraPicker } from '@/features/bible/components/TimelineEraPicker'
+import { TimelineEventDetailsModal } from '@/features/bible/components/TimelineEventDetailsModal'
 import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
-import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticTimelineSearchQuery } from '@/features/bible/hooks/useSemanticTimelineSearch'
 import {
@@ -29,36 +28,26 @@ import {
   parseEventStartYear,
 } from '@/features/bible/lib/theographicApi'
 import { hapticTap } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
 
 type TimelineViewMode = 'visual' | 'list'
 type TimelineDensityMode = 'landmarks' | 'all'
-type TimelineSearchMode = 'keyword' | 'semantic'
 
 const VIEW_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<TimelineViewMode>> = [
   { value: 'visual', label: 'Visual', icon: Sparkles },
   { value: 'list', label: 'List', icon: List },
 ]
 
-const SEARCH_MODE_OPTIONS: ReadonlyArray<SegmentedControlOption<TimelineSearchMode>> = [
-  { value: 'semantic', label: 'Meaning', icon: Sparkles },
-  { value: 'keyword', label: 'Keyword', icon: Search },
+const DENSITY_OPTIONS: ReadonlyArray<SegmentedControlOption<TimelineDensityMode>> = [
+  { value: 'landmarks', label: 'Landmarks', icon: MapPin },
+  { value: 'all', label: 'All' },
 ]
-
-const SEMANTIC_STARTER_THEMES = [
-  'Miracles of healing',
-  'Covenant promises',
-  'Faith under trial',
-  'Prophets confronting kings',
-  'Resurrection and hope',
-] as const
 
 const ERA_LABEL_BY_ID = new Map(BIBLICAL_ERAS.map((era) => [era.id, era.shortLabel]))
 
 /**
- * Chronological Bible Timeline powered by the offline Theographic events directory (450 events),
- * offering an interactive time-scaled graphical meridian timeline, optional on-device Meaning Search
- * (thematic constellation heatmap + chronological or ranked matches), and a compact list view.
+ * Chronological Bible Timeline powered by the offline Theographic events directory,
+ * with automatic on-device Meaning Search (falling back to keyword filtering when unavailable),
+ * era filter pills, a time-scaled vertical meridian timeline, and modal/drawer event details.
  */
 export function BibleTimelinePage() {
   const router = useRouter()
@@ -66,7 +55,6 @@ export function BibleTimelinePage() {
   const canGoBack = useCanGoBack()
   const search = useSearch({ from: '/bible/timeline' })
   const bibleGraph = useBibleGraph()
-  const offlineBible = useOfflineBible()
   const semantic = useSemanticBible()
 
   const selectedEra: BiblicalEraId = search.era ?? 'all'
@@ -83,13 +71,9 @@ export function BibleTimelinePage() {
 
   const [viewMode, setViewMode] = useState<TimelineViewMode>('visual')
   const [density, setDensity] = useState<TimelineDensityMode>('landmarks')
-  const [manualSearchMode, setManualSearchMode] = useState<TimelineSearchMode | null>(
-    search.mode ?? null,
-  )
-  const searchMode: TimelineSearchMode =
-    manualSearchMode ?? (semantic.isDownloaded ? 'semantic' : 'keyword')
-  const isSemanticMode = searchMode === 'semantic'
-  const canRunSemantic = isSemanticMode && semantic.isDownloaded
+  const [selectedEvent, setSelectedEvent] = useState<{ id: string; name: string } | null>(null)
+
+  const canRunSemantic = semantic.isDownloaded
 
   const handleBack = () => {
     if (canGoBack) {
@@ -99,21 +83,15 @@ export function BibleTimelinePage() {
     }
   }
 
-  const updateSearchParams = (next: {
-    era?: BiblicalEraId
-    q?: string
-    mode?: TimelineSearchMode
-  }) => {
+  const updateSearchParams = (next: { era?: BiblicalEraId; q?: string }) => {
     const era = next.era ?? selectedEra
     const q = next.q !== undefined ? next.q : query
-    const mode = next.mode ?? searchMode
     const trimmed = q.trim()
     void navigate({
       to: '/bible/timeline',
       search: {
         ...(era !== 'all' ? { era } : {}),
         ...(trimmed ? { q: trimmed } : {}),
-        ...(mode !== (semantic.isDownloaded ? 'semantic' : 'keyword') ? { mode } : {}),
       },
       replace: true,
     })
@@ -122,12 +100,6 @@ export function BibleTimelinePage() {
   const selectEra = (era: BiblicalEraId) => {
     hapticTap()
     updateSearchParams({ era })
-  }
-
-  const handleSearchModeChange = (nextMode: TimelineSearchMode) => {
-    hapticTap()
-    setManualSearchMode(nextMode)
-    updateSearchParams({ mode: nextMode })
   }
 
   const handleQueryChange = (nextQuery: string) => {
@@ -139,14 +111,14 @@ export function BibleTimelinePage() {
     }
   }
 
-  // Warm the on-device embedding engine quietly when entering Meaning mode
+  // Warm the on-device embedding engine quietly when Meaning Search is available
   useEffect(() => {
     if (canRunSemantic && !semantic.engineReady && !semantic.isBusy) {
       semantic.warmEngine()
     }
   }, [canRunSemantic, semantic])
 
-  // Keep URL query param synced gently so Back from an event page restores exact search state
+  // Keep URL query param synced gently so Back restores search state
   useEffect(() => {
     const trimmed = query.trim()
     if (trimmed === (search.q ?? '')) return
@@ -157,13 +129,12 @@ export function BibleTimelinePage() {
         search: {
           ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
           ...(trimmed ? { q: trimmed } : {}),
-          ...(manualSearchMode ? { mode: manualSearchMode } : {}),
         },
         replace: true,
       })
     }, 320)
     return () => window.clearTimeout(timer)
-  }, [query, search.q, selectedEra, manualSearchMode, navigate])
+  }, [query, search.q, selectedEra, navigate])
 
   const indexedEvents = useMemo<TimelineEventNode[]>(() => {
     const events = bibleGraph.directory?.events ?? []
@@ -176,7 +147,7 @@ export function BibleTimelinePage() {
       }))
       .sort((a, b) => a.yearSort - b.yearSort || a.event.name.localeCompare(b.event.name))
 
-    // Mark the highest-reference events per era (plus overall notable events) as Landmarks
+    // Mark the highest-reference events per era (plus opening anchor) as Landmarks
     const landmarkIds = new Set<string>()
     const byEra = new Map<Exclude<BiblicalEraId, 'all'>, typeof preliminary>()
     for (const item of preliminary) {
@@ -185,7 +156,6 @@ export function BibleTimelinePage() {
       else byEra.set(item.eraId, [item])
     }
     for (const [, bucket] of byEra) {
-      // Ensure every era contributes key anchor events so the bird's-eye graphic stays balanced
       const sortedByWeight = [...bucket].sort(
         (a, b) => b.event.numberOfReferences - a.event.numberOfReferences,
       )
@@ -193,7 +163,6 @@ export function BibleTimelinePage() {
       for (let i = 0; i < targetCount; i++) {
         landmarkIds.add(sortedByWeight[i]!.event.id)
       }
-      // Always include the opening anchor event of each era
       if (bucket[0]) landmarkIds.add(bucket[0].event.id)
     }
 
@@ -203,20 +172,19 @@ export function BibleTimelinePage() {
     }))
   }, [bibleGraph.directory?.events])
 
-  const densityOptions = useMemo<ReadonlyArray<SegmentedControlOption<TimelineDensityMode>>>(
-    () => [
-      { value: 'landmarks', label: 'Landmarks' },
-      { value: 'all', label: `All (${indexedEvents.length})` },
-    ],
-    [indexedEvents.length],
-  )
+  const eventNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const node of indexedEvents) {
+      map.set(node.event.id, node.event.name)
+    }
+    return map
+  }, [indexedEvents])
 
   const trimmedQuery = query.trim()
   const trimmedQueryLower = trimmedQuery.toLowerCase()
   const hasSemanticQuery = canRunSemantic && trimmedQuery.length >= 3
 
-  // Query across all eras so the constellation ribbon shows the full cross-history theme heatmap
-  // and clicking between eras filters instantaneously without re-running inference.
+  // Query across all eras so switching era pills after a search filters instantaneously
   const semanticSearch = useSemanticTimelineSearchQuery(
     query,
     { limit: 45 },
@@ -266,11 +234,6 @@ export function BibleTimelinePage() {
     trimmedQueryLower,
   ])
 
-  const filteredIds = useMemo(
-    () => new Set(filteredEvents.map((item) => item.event.id)),
-    [filteredEvents],
-  )
-
   const groupedByEra = useMemo<TimelineEraGroup[]>(() => {
     const map = new Map<Exclude<BiblicalEraId, 'all'>, TimelineEventNode[]>()
     for (const item of filteredEvents) {
@@ -295,21 +258,24 @@ export function BibleTimelinePage() {
     )
   }, [filteredEvents, matchScores])
 
-  const totalMatching = filteredEvents.length
-  const totalSemanticAcrossAllEras = matchScores?.size ?? 0
+  const hasMatches = filteredEvents.length > 0
+  const hasOtherEraSemanticMatches =
+    hasSemanticQuery && selectedEra !== 'all' && (matchScores?.size ?? 0) > 0
 
   const subtitle = hasSemanticQuery
     ? isSemanticLoading
-      ? 'Searching timeline by meaning…'
-      : selectedEra === 'all'
-        ? `${totalMatching.toLocaleString()} thematic ${totalMatching === 1 ? 'match' : 'matches'} across ${groupedByEra.length} ${groupedByEra.length === 1 ? 'era' : 'eras'}`
-        : `${totalMatching.toLocaleString()} of ${totalSemanticAcrossAllEras.toLocaleString()} thematic matches in ${ERA_LABEL_BY_ID.get(selectedEra) ?? 'era'}`
-    : `${totalMatching.toLocaleString()} of ${indexedEvents.length.toLocaleString()} events shown`
+      ? 'Searching Scripture by meaning…'
+      : 'Matching moments across Scripture'
+    : 'Chronological events across Scripture'
+
+  const openEventDetails = (id: string, name: string) => {
+    setSelectedEvent({ id, name })
+  }
 
   if (bibleGraph.isLoadingDirectory) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Bible Timeline" onBack={handleBack} backLabel="Back" />
+        <PageHeader title="Timeline" onBack={handleBack} backLabel="Back" />
         <LoadingSpinner label="Loading timeline…" className="py-16" />
       </div>
     )
@@ -319,7 +285,7 @@ export function BibleTimelinePage() {
     return (
       <div className="space-y-4">
         <PageHeader
-          title="Bible Timeline"
+          title="Timeline"
           subtitle="Chronological events across Scripture"
           onBack={handleBack}
           backLabel="Back"
@@ -336,7 +302,7 @@ export function BibleTimelinePage() {
   return (
     <div className="space-y-4 pb-6">
       <PageHeader
-        title="Bible Timeline"
+        title="Timeline"
         subtitle={subtitle}
         onBack={handleBack}
         backLabel="Back"
@@ -352,154 +318,44 @@ export function BibleTimelinePage() {
         }
       />
 
-      {/* Self-contained Timeline Search Bar */}
-      <Card className="bg-card/90">
-        <CardContent className="space-y-2.5 p-3 sm:p-3.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <SearchInput
-                value={query}
-                onValueChange={handleQueryChange}
-                placeholder={
-                  isSemanticMode
-                    ? 'Search by theme or story (e.g. miracles of healing, courage)…'
-                    : 'Filter by event name or year (e.g. Exodus, Pentecost, 30)…'
-                }
-                aria-label={
-                  isSemanticMode
-                    ? 'Search Bible timeline by meaning'
-                    : 'Filter Bible timeline events by keyword'
-                }
-              />
-            </div>
-            {semantic.isSupported && (
-              <div className="shrink-0">
-                <SegmentedControl
-                  layout="inline"
-                  size="sm"
-                  ariaLabel="Timeline search mode"
-                  options={SEARCH_MODE_OPTIONS}
-                  value={searchMode}
-                  onChange={handleSearchModeChange}
-                />
-              </div>
-            )}
-          </div>
+      {/* Consolidated Search Bar */}
+      <SearchInput
+        value={query}
+        onValueChange={handleQueryChange}
+        placeholder={
+          canRunSemantic
+            ? 'Search themes, stories, or events…'
+            : 'Filter events or dates (e.g. Exodus, Pentecost, 30)…'
+        }
+        aria-label={canRunSemantic ? 'Search timeline by meaning' : 'Filter timeline events'}
+      />
 
-          {/* Meaning Search setup prompt when user switches to Meaning before downloading */}
-          {isSemanticMode && !semantic.isDownloaded && (
-            <div className="border-t border-border/60 pt-3">
-              <SemanticBibleControls offlineBibleReady={offlineBible.isReady} />
-            </div>
-          )}
-
-          {/* Subtle square-cornered prompt suggestions inside the search box (distinct from era filters) */}
-          {canRunSemantic && !trimmedQuery && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">
-                Try a theme:
-              </span>
-              {SEMANTIC_STARTER_THEMES.map((theme) => (
-                <button
-                  key={theme}
-                  type="button"
-                  onClick={() => {
-                    hapticTap()
-                    handleQueryChange(theme)
-                  }}
-                  className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md bg-secondary/75 px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Sparkles className="h-3 w-3 shrink-0 text-primary/80" aria-hidden="true" />
-                  <span>{theme}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Visual mode: Story of Scripture horizontal bar handles Era selection + Landmarks/All density */}
-      {viewMode === 'visual' ? (
-        <EraConstellationRibbon
-          allEvents={indexedEvents}
-          filteredIds={filteredIds}
-          selectedEra={selectedEra}
-          onSelectEra={selectEra}
-          matchScores={matchScores}
-          footerAction={
-            !trimmedQuery ? (
-              <SegmentedControl
-                layout="inline"
-                size="sm"
-                ariaLabel="Event detail level"
-                options={densityOptions}
-                value={density}
-                onChange={setDensity}
-              />
-            ) : undefined
-          }
-        />
-      ) : (
-        /* List mode: dedicated Era filter strip + Landmarks/All density */
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Filter by era
-            </span>
-            {!trimmedQuery && (
-              <SegmentedControl
-                layout="inline"
-                size="sm"
-                ariaLabel="Event detail level"
-                options={densityOptions}
-                value={density}
-                onChange={setDensity}
-              />
-            )}
+      {/* Single-line Filter Bar: Era Picker + Landmarks / All toggle */}
+      <div className="flex items-center justify-between gap-2">
+        <TimelineEraPicker selectedEra={selectedEra} onSelectEra={selectEra} />
+        {!trimmedQuery && (
+          <div className="shrink-0">
+            <SegmentedControl
+              layout="inline"
+              size="sm"
+              ariaLabel="Event detail level"
+              options={DENSITY_OPTIONS}
+              value={density}
+              onChange={setDensity}
+            />
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              aria-pressed={selectedEra === 'all'}
-              onClick={() => selectEra('all')}
-              className={cn(
-                'inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                selectedEra === 'all'
-                  ? 'border-primary bg-primary/12 text-foreground'
-                  : 'border-border/80 bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
-            >
-              All Eras
-            </button>
-            {BIBLICAL_ERAS.map((era) => (
-              <button
-                key={era.id}
-                type="button"
-                aria-pressed={selectedEra === era.id}
-                onClick={() => selectEra(era.id)}
-                className={cn(
-                  'inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  selectedEra === era.id
-                    ? 'border-primary bg-primary/12 text-foreground'
-                    : 'border-border/80 bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-              >
-                {era.shortLabel}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Subtle status row for completed Meaning Search */}
-      {hasSemanticQuery && !isSemanticLoading && semanticSearch.data && totalMatching > 0 && (
+      {hasSemanticQuery && !isSemanticLoading && semanticSearch.data && hasMatches && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             <span>
               {viewMode === 'visual'
                 ? 'Shown chronologically across history'
-                : 'Ranked by best thematic match'}
+                : 'Ranked by best match'}
             </span>
           </span>
           <span className="tabular-nums text-[11px]">
@@ -510,7 +366,7 @@ export function BibleTimelinePage() {
       )}
 
       {/* Main Timeline Body */}
-      {isSemanticMode && !semantic.isDownloaded ? null : hasSemanticQuery && isSemanticLoading ? (
+      {hasSemanticQuery && isSemanticLoading ? (
         <SemanticTimelineSkeleton
           label={
             semantic.sync.phase === 'loading-model'
@@ -527,7 +383,7 @@ export function BibleTimelinePage() {
             <p className="text-sm text-muted-foreground">
               {semanticSearch.error instanceof Error
                 ? semanticSearch.error.message
-                : 'Could not complete timeline Meaning Search.'}
+                : 'Could not complete timeline search.'}
             </p>
             <Button
               type="button"
@@ -548,24 +404,19 @@ export function BibleTimelinePage() {
             Type at least 3 characters to search the timeline by meaning.
           </CardContent>
         </Card>
-      ) : totalMatching === 0 ? (
+      ) : !hasMatches ? (
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
             <Clock className="mx-auto h-7 w-7 text-muted-foreground/60" aria-hidden="true" />
             <p className="text-sm text-muted-foreground">
-              {hasSemanticQuery && selectedEra !== 'all' && totalSemanticAcrossAllEras > 0
-                ? `No thematic matches in ${ERA_LABEL_BY_ID.get(selectedEra) ?? 'this era'}, but ${totalSemanticAcrossAllEras} found across other eras.`
+              {hasOtherEraSemanticMatches
+                ? `No matching moments in ${ERA_LABEL_BY_ID.get(selectedEra) ?? 'this era'}, but matches were found in other eras.`
                 : 'No timeline events match your current filter.'}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-              {hasSemanticQuery && selectedEra !== 'all' && totalSemanticAcrossAllEras > 0 && (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => selectEra('all')}
-                >
-                  Show all eras ({totalSemanticAcrossAllEras})
+              {hasOtherEraSemanticMatches && (
+                <Button type="button" variant="default" size="sm" onClick={() => selectEra('all')}>
+                  Show all eras
                 </Button>
               )}
               <Button
@@ -585,22 +436,25 @@ export function BibleTimelinePage() {
           </CardContent>
         </Card>
       ) : viewMode === 'visual' ? (
-        <BibleTimelineGraphic groups={groupedByEra} matchScores={matchScores} />
+        <BibleTimelineGraphic
+          groups={groupedByEra}
+          matchScores={matchScores}
+          onOpenEventDetails={openEventDetails}
+        />
       ) : hasSemanticQuery && matchScores ? (
         <Card>
           <div className="divide-y divide-border/75">
-            {rankedSemanticEvents.map(({ event, eraId, dateLabel }) => {
+            {rankedSemanticEvents.map(({ event, eraId, dateLabel, isLandmark }) => {
               const score = matchScores.get(event.id)
               return (
-                <Link
+                <button
                   key={event.id}
-                  to="/bible/graph/$type/$id"
-                  params={{ type: 'events', id: event.id }}
+                  type="button"
                   onClick={() => {
                     hapticTap()
-                    window.scrollTo({ top: 0 })
+                    openEventDetails(event.id, event.name)
                   }}
-                  className="flex min-h-12 items-center justify-between gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -608,10 +462,17 @@ export function BibleTimelinePage() {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{event.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {ERA_LABEL_BY_ID.get(eraId)}
-                        {dateLabel ? ` · ${dateLabel}` : ''} · {event.numberOfReferences}{' '}
-                        {event.numberOfReferences === 1 ? 'ref' : 'refs'}
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>
+                          {ERA_LABEL_BY_ID.get(eraId)}
+                          {dateLabel ? ` · ${dateLabel}` : ''}
+                        </span>
+                        {isLandmark && (
+                          <MapPin
+                            className="h-3 w-3 shrink-0 text-primary/80"
+                            aria-label="Landmark"
+                          />
+                        )}
                       </p>
                     </div>
                   </div>
@@ -626,7 +487,7 @@ export function BibleTimelinePage() {
                     )}
                     <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   </div>
-                </Link>
+                </button>
               )
             })}
           </div>
@@ -635,25 +496,22 @@ export function BibleTimelinePage() {
         <div className="space-y-5">
           {groupedByEra.map(({ era, items }) => (
             <section key={era.id} className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2 px-0.5">
+              <div className="space-y-0.5 px-0.5">
                 <h2 className="font-serif text-base font-semibold text-foreground">{era.label}</h2>
-                <span className="text-xs text-muted-foreground">
-                  {era.rangeLabel} · {items.length}
-                </span>
+                <p className="text-xs text-muted-foreground">{era.rangeLabel}</p>
               </div>
 
               <Card>
                 <div className="divide-y divide-border/75">
-                  {items.map(({ event, dateLabel }) => (
-                    <Link
+                  {items.map(({ event, dateLabel, isLandmark }) => (
+                    <button
                       key={event.id}
-                      to="/bible/graph/$type/$id"
-                      params={{ type: 'events', id: event.id }}
+                      type="button"
                       onClick={() => {
                         hapticTap()
-                        window.scrollTo({ top: 0 })
+                        openEventDetails(event.id, event.name)
                       }}
-                      className="flex min-h-12 items-center justify-between gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+                      className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -663,18 +521,24 @@ export function BibleTimelinePage() {
                           <p className="truncate text-sm font-medium text-foreground">
                             {event.name}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            {dateLabel ? `${dateLabel} · ` : ''}
-                            {event.numberOfReferences}{' '}
-                            {event.numberOfReferences === 1 ? 'reference' : 'references'}
-                          </p>
+                          {(dateLabel || isLandmark) && (
+                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              {dateLabel && <span className="tabular-nums">{dateLabel}</span>}
+                              {isLandmark && (
+                                <MapPin
+                                  className="h-3 w-3 shrink-0 text-primary/80"
+                                  aria-label="Landmark"
+                                />
+                              )}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <ChevronRight
                         className="h-4 w-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                       />
-                    </Link>
+                    </button>
                   ))}
                 </div>
               </Card>
@@ -687,6 +551,18 @@ export function BibleTimelinePage() {
         <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>Dates follow Dr. Floyd Nolen Jones / Ussher chronology via Theographic.</span>
       </p>
+
+      <TimelineEventDetailsModal
+        eventId={selectedEvent?.id ?? null}
+        fallbackName={selectedEvent?.name ?? null}
+        onSelectEvent={(nextId) =>
+          setSelectedEvent({
+            id: nextId,
+            name: eventNameById.get(nextId) ?? 'Event Details',
+          })
+        }
+        onClose={() => setSelectedEvent(null)}
+      />
     </div>
   )
 }

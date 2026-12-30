@@ -22,13 +22,13 @@ import { useBibleGraph, useTheographicEntity } from '@/features/bible/hooks/useB
 import {
   type BibleGraphEntityType,
   BIBLICAL_ERAS,
-  cleanEastonParagraph,
   formatAstronomicalYear,
   formatCoordinates,
   formatEventDuration,
   formatEventStartDate,
   formatVerseRefLabel,
   getBiblicalEraForDate,
+  parseEastonParagraphs,
 } from '@/features/bible/lib/theographicApi'
 import { hapticTap } from '@/lib/haptics'
 
@@ -162,15 +162,12 @@ function ReferencesCard({ references }: { references: readonly VerseRef[] }) {
 
 function DescriptionCard({ paragraphs }: { paragraphs?: readonly string[] }) {
   const [expanded, setExpanded] = useState(false)
-  const cleaned = useMemo(
-    () => (paragraphs ?? []).map(cleanEastonParagraph).filter(Boolean),
-    [paragraphs],
-  )
+  const cleaned = useMemo(() => parseEastonParagraphs(paragraphs), [paragraphs])
   if (cleaned.length === 0) return null
 
   const totalChars = cleaned.reduce((sum, p) => sum + p.length, 0)
   const isLong = cleaned.length > 2 || totalChars > 650
-  const visible = isLong && !expanded ? cleaned.slice(0, 1) : cleaned
+  const visible = isLong && !expanded ? cleaned.slice(0, 2) : cleaned
 
   return (
     <Card>
@@ -178,9 +175,14 @@ function DescriptionCard({ paragraphs }: { paragraphs?: readonly string[] }) {
         <CardTitle className="text-base">Background</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="space-y-2.5 font-reading text-sm leading-relaxed text-foreground">
+        <div className="space-y-3 font-reading text-sm leading-relaxed text-foreground">
           {visible.map((p, idx) => (
-            <p key={idx} className={isLong && !expanded ? 'line-clamp-6' : undefined}>
+            <p
+              key={idx}
+              className={
+                isLong && !expanded && idx === visible.length - 1 ? 'line-clamp-4' : undefined
+              }
+            >
               {p}
             </p>
           ))}

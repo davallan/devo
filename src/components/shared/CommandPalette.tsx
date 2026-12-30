@@ -355,14 +355,6 @@ function TodayReadingSubItems({
   )
 }
 
-const SEARCH_MODE_STARTER_THEMES = [
-  'Peace in anxiety',
-  'Miracles of healing',
-  'Covenant promises',
-  'Forgiving others',
-  'Faith under trial',
-] as const
-
 type PaletteMode = 'commands' | 'search'
 
 const TIER_DIRECT_JUMP = '__tier_jump'
@@ -946,47 +938,30 @@ export function CommandPalette({
       <CommandList>
         {isSearchMode ? (
           <>
-            {/* Dedicated Search Mode: empty state with starter themes & quick links */}
+            {/* Dedicated Search Mode: clean empty state & quick links */}
             {!isSearching ? (
               <>
-                {semantic.isDownloaded ? (
-                  <CommandGroup heading="Try a Theme">
-                    {SEARCH_MODE_STARTER_THEMES.map((themeQuery) => (
+                {!semantic.isDownloaded && (
+                  <>
+                    <CommandGroup heading="Meaning Search">
                       <CommandItem
-                        key={themeQuery}
-                        value={themeQuery}
-                        onSelect={() => {
-                          hapticTap()
-                          setQuery(themeQuery)
-                        }}
+                        value="enable meaning search settings"
+                        onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
                       >
-                        <Sparkles
-                          className="h-4 w-4 shrink-0 text-primary"
-                          aria-hidden="true"
-                        />
-                        <span>{themeQuery}</span>
+                        <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-foreground">Enable Meaning Search</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            Download the offline model in Settings for instant thematic results
+                          </p>
+                        </div>
+                        <CommandShortcut>Settings</CommandShortcut>
                       </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ) : (
-                  <CommandGroup heading="Meaning Search">
-                    <CommandItem
-                      value="enable meaning search settings"
-                      onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
-                    >
-                      <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-foreground">Enable Meaning Search</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          Download the offline model in Settings for instant thematic results
-                        </p>
-                      </div>
-                      <CommandShortcut>Settings</CommandShortcut>
-                    </CommandItem>
-                  </CommandGroup>
+                    </CommandGroup>
+                    <CommandSeparator />
+                  </>
                 )}
 
-                <CommandSeparator />
                 <CommandGroup heading="Open Full Search">
                   <CommandItem
                     value="open full bible search"
@@ -1004,7 +979,7 @@ export function CommandPalette({
                         className="h-4 w-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                       />
-                      <span>Bible Timeline</span>
+                      <span>Timeline</span>
                     </CommandItem>
                   )}
                 </CommandGroup>

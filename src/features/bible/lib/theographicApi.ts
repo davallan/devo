@@ -443,12 +443,23 @@ export function getBiblicalEraForDate(startDate?: string): Exclude<BiblicalEraId
   return 'early-church'
 }
 
-/** Lightly sanitizes 1897 Easton's Bible Dictionary prose (strips leading `'=` markers and excess whitespace). */
-export function cleanEastonParagraph(paragraph: string): string {
-  return paragraph
-    .replace(/^\s*'=+\s*/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+/**
+ * Splits and lightly sanitizes 1897 Easton's Bible Dictionary entries.
+ * Theographic returns each entry as a single string containing `\n\n` paragraph breaks;
+ * splitting before normalizing whitespace preserves the original paragraph structure.
+ */
+export function parseEastonParagraphs(entries?: readonly string[]): string[] {
+  if (!entries || entries.length === 0) return []
+  const paragraphs: string[] = []
+  for (const entry of entries) {
+    if (!entry) continue
+    const cleanedEntry = entry.replace(/^\s*'=+\s*/, '')
+    for (const part of cleanedEntry.split(/\r?\n+/)) {
+      const normalized = part.replace(/\s+/g, ' ').trim()
+      if (normalized) paragraphs.push(normalized)
+    }
+  }
+  return paragraphs
 }
 
 /** Formats a Theographic `VerseRef` into a clean display reference such as `"Matthew 13:54–58"`. */

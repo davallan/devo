@@ -20,11 +20,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
 import {
   type BibleGraphEntityType,
-  cleanEastonParagraph,
   formatAstronomicalYear,
   formatEventDuration,
   formatEventStartDate,
   formatVerseRefLabel,
+  parseEastonParagraphs,
 } from '@/features/bible/lib/theographicApi'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -142,7 +142,7 @@ function InlineEntityDetail({
           ? `${formatAstronomicalYear(person.minYear)} – ${formatAstronomicalYear(person.maxYear)}`
           : null
 
-    const bio = person.description?.[0] ? cleanEastonParagraph(person.description[0]) : null
+    const bio = parseEastonParagraphs(person.description)[0] ?? null
 
     return (
       <div className="space-y-4">
@@ -202,7 +202,7 @@ function InlineEntityDetail({
 
   if (payload.type === 'places') {
     const place = payload.data
-    const bio = place.description?.[0] ? cleanEastonParagraph(place.description[0]) : null
+    const bio = parseEastonParagraphs(place.description)[0] ?? null
 
     return (
       <div className="space-y-4">

@@ -1190,26 +1190,3 @@ body[data-reveal-selected-footnotes="true"]
     transition: block-size 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
-
-/* Muted thin horizontal scrollbar for the desktop timeline overview bar */
-.timeline-ribbon-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 28%, transparent) transparent;
-}
-
-.timeline-ribbon-scroll::-webkit-scrollbar {
-  height: 4px;
-}
-
-.timeline-ribbon-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.timeline-ribbon-scroll::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background-color: color-mix(in srgb, var(--muted-foreground) 24%, transparent);
-}
-
-.timeline-ribbon-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
-}
