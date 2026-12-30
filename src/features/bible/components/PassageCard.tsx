@@ -188,9 +188,11 @@ export function PassageCard({
         >
           <div className="min-w-0">
             {!hideHeaderTitle && (
-              <h2 className="font-serif text-xl font-semibold">{passageData.canonical}</h2>
+              <h2 className="truncate font-serif text-xl font-semibold leading-tight tracking-tight">
+                {passageData.canonical}
+              </h2>
             )}
-            <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Berean Standard Bible</p>
           </div>
           {actionButtons}
         </div>
@@ -257,7 +259,7 @@ export function PassageCard({
                   stickyTopBar
                 ) : (
                   <>
-                    <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight">
+                    <span className="min-w-0 truncate font-serif text-base font-semibold leading-tight tracking-tight sm:text-lg">
                       {passageData.canonical}
                     </span>
                     {stickyActions}

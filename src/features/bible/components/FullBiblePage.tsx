@@ -13,6 +13,7 @@ import {
   CardFooterActions,
   type CardFooterActionItem,
 } from '@/components/shared/CardFooterActions'
+import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
@@ -698,31 +699,25 @@ export function FullBiblePage() {
 
   const renderChapterBar = (variant: 'header' | 'sticky') => {
     const isSticky = variant === 'sticky'
-    const minHeightClass = isSticky ? 'min-h-11 sm:min-h-12' : 'min-h-13 sm:min-h-14'
-    const actionWidthClass = isSticky ? 'w-11 sm:w-auto sm:px-3.5' : 'w-12 sm:w-auto sm:px-4'
-    const leftCornerClass = isSticky
-      ? cn('rounded-l-xl', !hasHeaderActions && 'rounded-r-xl')
-      : cn('sm:rounded-tl-xl', !hasHeaderActions && 'sm:rounded-tr-xl')
-    const rightCornerClass = isSticky ? 'rounded-r-xl' : 'sm:rounded-tr-xl sm:pr-5'
 
     return (
-      <div className="flex items-stretch divide-x divide-border">
-        <div
-          className={cn(
-            'flex min-w-0 flex-1 items-center',
-            minHeightClass,
-            leftCornerClass,
-            isSticky ? 'pl-1.5 pr-2 sm:pl-2 sm:pr-3' : 'pl-2 pr-2 sm:pl-5 sm:pr-4',
-          )}
-        >
-          <div className="inline-flex min-w-0 items-center">
+      <div
+        className={cn(
+          'flex items-center justify-between',
+          isSticky
+            ? 'gap-2 px-3 py-1.5 sm:gap-3 sm:px-4 sm:py-2'
+            : 'gap-3 px-4 py-3.5 sm:px-7 sm:py-4',
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center -ml-2">
             <button
               type="button"
               onClick={() => openBrowse('books')}
               aria-label={`Choose Bible book (currently ${book.name})`}
               className={cn(
-                'inline-flex min-h-9 min-w-0 cursor-pointer items-center rounded-l-lg rounded-r-md pl-2 pr-1 font-serif font-semibold leading-tight tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
-                isSticky ? 'text-base sm:text-lg' : 'text-lg sm:text-xl',
+                'inline-flex min-w-0 cursor-pointer items-center rounded-l-lg rounded-r-md pl-2 pr-1 font-serif font-semibold leading-tight tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
+                isSticky ? 'min-h-9 text-base sm:text-lg' : 'min-h-8 py-0.5 text-xl',
               )}
             >
               <span className="truncate">{book.name}</span>
@@ -737,21 +732,27 @@ export function FullBiblePage() {
                   : `${book.name} has 1 chapter; choose another book`
               }
               className={cn(
-                'inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-l-md rounded-r-lg pl-1 pr-2.5 font-serif font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
-                isSticky ? 'text-base sm:text-lg' : 'text-lg sm:text-xl',
+                'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-l-md rounded-r-lg pl-1 pr-2.5 font-serif font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-accent/60 sm:hover:text-primary',
+                isSticky ? 'min-h-9 text-base sm:text-lg' : 'min-h-8 py-0.5 text-xl',
               )}
             >
               {chapter}
             </button>
           </div>
+          {!isSticky && (
+            <p className="text-xs text-muted-foreground">Berean Standard Bible</p>
+          )}
         </div>
 
         {hasHeaderActions && (
-          <div className="flex shrink-0 items-stretch divide-x divide-border">
+          <div className={cn('flex shrink-0 items-center', isSticky ? 'gap-1 sm:gap-1.5' : 'gap-1.5')}>
             {!isPublicMode && (
               <>
-                <button
+                <Button
                   type="button"
+                  variant={isChapterBookmarked ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
                   onClick={() => {
                     hapticTap()
                     void handleToggleCurrentBookmark()
@@ -762,45 +763,28 @@ export function FullBiblePage() {
                       : `Bookmark ${book.name} ${chapter}`
                   }
                   aria-pressed={isChapterBookmarked}
-                  className={cn(
-                    'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    minHeightClass,
-                    actionWidthClass,
-                    isChapterBookmarked
-                      ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
-                      : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
-                  )}
                 >
                   <Bookmark
-                    className={cn('h-4 w-4 shrink-0', isChapterBookmarked && 'fill-current')}
+                    className={cn('h-3.5 w-3.5', isChapterBookmarked && 'fill-current text-primary')}
                   />
                   <span className="hidden sm:inline">
                     {isChapterBookmarked ? 'Saved' : 'Bookmark'}
                   </span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant={!isMobile && desktopNotesOpen ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
                   onClick={handleToggleNotes}
                   aria-label={
                     !isMobile && desktopNotesOpen ? 'Hide margin notes' : 'Open margin notes'
                   }
                   aria-pressed={!isMobile && desktopNotesOpen}
-                  className={cn(
-                    'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    minHeightClass,
-                    actionWidthClass,
-                    !showAudioAction && rightCornerClass,
-                    !isMobile && desktopNotesOpen
-                      ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
-                      : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
-                  )}
                 >
                   <Feather
-                    className={cn(
-                      'h-4 w-4 shrink-0',
-                      hasNotes && !(!isMobile && desktopNotesOpen) && 'text-primary',
-                    )}
+                    className={cn('h-3.5 w-3.5', hasNotes && 'text-primary sm:text-current')}
                   />
                   <span className="hidden sm:inline">Notes</span>
                   {hasNotes && !desktopNotesOpen && (
@@ -809,13 +793,16 @@ export function FullBiblePage() {
                       className="hidden h-1.5 w-1.5 rounded-full bg-primary sm:inline-block"
                     />
                   )}
-                </button>
+                </Button>
               </>
             )}
 
             {showAudioAction && chapterData && (
-              <button
+              <Button
                 type="button"
+                variant={isCurrentAudioOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-9 w-9 shrink-0 gap-1.5 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5"
                 onClick={() => {
                   hapticTap()
                   if (!isCurrentAudioOpen) {
@@ -827,26 +814,16 @@ export function FullBiblePage() {
                 aria-label={
                   isCurrentAudioPlaying ? 'Pause passage audio' : 'Listen to passage audio'
                 }
-                aria-pressed={isCurrentAudioOpen}
-                className={cn(
-                  'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                  minHeightClass,
-                  actionWidthClass,
-                  rightCornerClass,
-                  isCurrentAudioOpen
-                    ? 'bg-primary/[0.04] text-primary active:bg-primary/[0.14] sm:hover:bg-primary/[0.09]'
-                    : 'text-muted-foreground active:bg-accent/80 sm:hover:bg-accent/55 sm:hover:text-foreground',
-                )}
               >
                 {isCurrentAudioPlaying ? (
-                  <Pause className="h-4 w-4 shrink-0" />
+                  <Pause className="h-3.5 w-3.5" />
                 ) : (
-                  <Headphones className="h-4 w-4 shrink-0" />
+                  <Headphones className="h-3.5 w-3.5" />
                 )}
                 <span className="hidden sm:inline">
                   {isCurrentAudioPlaying ? 'Pause' : 'Listen'}
                 </span>
-              </button>
+              </Button>
             )}
           </div>
         )}
