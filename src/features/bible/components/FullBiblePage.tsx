@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Bookmark,
   Feather,
+  GitBranch,
   Headphones,
   Pause,
 } from 'lucide-react'
@@ -14,15 +15,20 @@ import {
   type CardFooterActionItem,
 } from '@/components/shared/CardFooterActions'
 import { Button } from '@/components/ui/button'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { useAuth } from '@/contexts/auth-context'
 import { usePassageAudio } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { useToast } from '@/contexts/toast-context'
+import { ChapterContextPanel } from '@/features/bible/components/ChapterContextPanel'
 import {
   MarginNotesPanel,
   type MarginNotesEditorHandle,
 } from '@/features/bible/components/MarginNotesPanel'
-import { MobileMarginNotesDrawer } from '@/features/bible/components/MobileMarginNotesDrawer'
+import {
+  MobileMarginNotesDrawer,
+  type StudyPanelTab,
+} from '@/features/bible/components/MobileMarginNotesDrawer'
 import { PassageCard } from '@/features/bible/components/PassageCard'
 import { ReadingWatermark } from '@/features/bible/components/ReadingWatermark'
 import {
@@ -42,6 +48,7 @@ import {
   prefetchAdjacentChapters,
   useBibleChapterQuery,
 } from '@/features/bible/hooks/useBibleChapter'
+import { useBibleGraph, useTheographicChapter } from '@/features/bible/hooks/useBibleGraph'
 import { useRecordBibleVisit } from '@/features/bible/hooks/useBibleHistory'
 import { useBookmarks } from '@/features/bible/hooks/useBookmarks'
 import { useHighlights } from '@/features/bible/hooks/useHighlights'
@@ -53,6 +60,7 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import { getEntitiesForVerses } from '@/features/bible/lib/theographicApi'
 import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useIdleWakeLock } from '@/hooks/useWakeLock'
@@ -63,6 +71,11 @@ import { markWelcomeSeen } from '@/lib/welcomeVisit'
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
 const VISIT_RECORD_DELAY_MS = 10_000
+
+const DESKTOP_STUDY_TABS: ReadonlyArray<SegmentedControlOption<StudyPanelTab>> = [
+  { value: 'notes', label: 'Notes', icon: Feather },
+  { value: 'context', label: 'Context', icon: GitBranch },
+]
 
 function useIsMobileDrawer(): boolean {
   const [matches, setMatches] = useState(() =>
@@ -125,6 +138,15 @@ export function FullBiblePage() {
   } = useMarginNotes(marginPassageKey)
 
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
+  const bibleGraph = useBibleGraph()
+  const bibleGraphActive = !isPublicMode && bibleGraph.isActive
+  const [studyPanelTab, setStudyPanelTab] = useState<StudyPanelTab>('notes')
+  const effectiveStudyTab: StudyPanelTab = bibleGraphActive ? studyPanelTab : 'notes'
+
+  const {
+    data: chapterGraphData = null,
+    isPending: loadingChapterGraph,
+  } = useTheographicChapter(book.bookId, chapter, bibleGraphActive)
 
   const {
     tags: highlightTags,
@@ -434,8 +456,10 @@ export function FullBiblePage() {
       marginEditorHandleRef.current?.setExternalBody(nextBody)
       if (isMobile) {
         setMobileOpenedBySwipe(false)
+        setStudyPanelTab('notes')
         setMobileNotesOpen(true)
       } else {
+        setStudyPanelTab('notes')
         setDesktopNotesOpen(true)
         try {
           window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
@@ -677,6 +701,14 @@ export function FullBiblePage() {
     })
   }
 
+  const selectedVerseEntities = useMemo(() => {
+    if (!bibleGraphActive || !selectedVerse || !chapterGraphData) return undefined
+    const verses = selectedVerse.items
+      .filter((item) => item.bookId === book.bookId && item.chapter === chapter)
+      .map((item) => item.verse)
+    return getEntitiesForVerses(chapterGraphData, verses)
+  }, [bibleGraphActive, selectedVerse, chapterGraphData, book.bookId, chapter])
+
   const hasNotes = noteBody.trim().length > 0
   const isChapterBookmarked = !isPublicMode && isBookmarked(book.bookId, chapter)
   const hasAudio = Boolean(
@@ -905,18 +937,43 @@ export function FullBiblePage() {
                 : 'pointer-events-none md:ml-0 md:w-0 md:translate-x-4 md:opacity-0',
             )}
           >
-            <div className="h-full md:w-[320px] lg:w-[360px]">
+            <div className="flex h-full flex-col gap-2 md:w-[320px] lg:w-[360px]">
               {hasMountedDesktopNotes && (
-                <MarginNotesPanel
-                  passageKey={marginPassageKey}
-                  passageTitle={`${book.name} ${chapter}`}
-                  noteBody={noteBody}
-                  loading={loadingMarginNote}
-                  syncError={marginNoteSyncError}
-                  onSave={saveMarginNote}
-                  onClose={handleToggleNotes}
-                  editorHandleRef={marginEditorHandleRef}
-                />
+                <>
+                  {bibleGraphActive && (
+                    <SegmentedControl
+                      size="sm"
+                      ariaLabel="Study panel view"
+                      options={DESKTOP_STUDY_TABS}
+                      value={effectiveStudyTab}
+                      onChange={setStudyPanelTab}
+                    />
+                  )}
+                  {effectiveStudyTab === 'context' ? (
+                    <ChapterContextPanel
+                      bookId={book.bookId}
+                      chapter={chapter}
+                      passageTitle={`${book.name} ${chapter}`}
+                      chapterData={chapterGraphData}
+                      loading={loadingChapterGraph}
+                      onSelectVerse={(v) => {
+                        selectVerseRange(book.name, chapter, v, v)
+                      }}
+                      onClose={handleToggleNotes}
+                    />
+                  ) : (
+                    <MarginNotesPanel
+                      passageKey={marginPassageKey}
+                      passageTitle={`${book.name} ${chapter}`}
+                      noteBody={noteBody}
+                      loading={loadingMarginNote}
+                      syncError={marginNoteSyncError}
+                      onSave={saveMarginNote}
+                      onClose={handleToggleNotes}
+                      editorHandleRef={marginEditorHandleRef}
+                    />
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -931,12 +988,22 @@ export function FullBiblePage() {
           openedBySwipe={mobileOpenedBySwipe}
           peekTranslateX={peekTranslateX}
           isPeeking={isPeeking}
+          bookId={book.bookId}
+          chapter={chapter}
           passageKey={marginPassageKey}
           passageTitle={`${book.name} ${chapter}`}
           noteBody={noteBody}
           loading={loadingMarginNote}
           syncError={marginNoteSyncError}
           onSave={saveMarginNote}
+          bibleGraphActive={bibleGraphActive}
+          activeTab={effectiveStudyTab}
+          onTabChange={setStudyPanelTab}
+          chapterGraphData={chapterGraphData}
+          loadingChapterGraph={loadingChapterGraph}
+          onSelectVerse={(v) => {
+            selectVerseRange(book.name, chapter, v, v)
+          }}
           onClose={() => setMobileNotesOpen(false)}
         />
       )}
@@ -952,6 +1019,20 @@ export function FullBiblePage() {
         returnTarget={contextReturnTarget}
         highlightControl={highlightControl}
         bookmarkControl={bookmarkControl}
+        verseEntities={selectedVerseEntities}
+        onSelectEntity={
+          bibleGraphActive
+            ? (entity) => {
+                clearSelection()
+                clearReferenceParams()
+                void navigate({
+                  to: '/bible/graph/$type/$id',
+                  params: { type: entity.type, id: entity.id },
+                })
+                window.scrollTo({ top: 0 })
+              }
+            : undefined
+        }
         onCopy={() => void copySelectedVerse()}
         onShare={() => void shareSelectedVerse()}
         onCreateImage={

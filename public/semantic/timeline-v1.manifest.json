@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "translationId": "timeline",
+  "modelId": "Xenova/bge-small-en-v1.5",
+  "dtype": "q8",
+  "pooling": "cls",
+  "queryPrefix": "Represent this sentence for searching relevant passages: ",
+  "dimensions": 384,
+  "chunkCount": 450,
+  "vectorsFile": "timeline-v1.vec.bin",
+  "scalesFile": "timeline-v1.scales.bin",
+  "metaFile": "timeline-v1.meta.json",
+  "vectorsByteLength": 172800,
+  "scalesByteLength": 1800,
+  "metaByteLength": 90158,
+  "generatedAt": "2026-12-30T20:21:23.207Z"
+}

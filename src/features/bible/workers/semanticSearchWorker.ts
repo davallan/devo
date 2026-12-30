@@ -18,6 +18,8 @@ import {
   type OfflineSemanticIndexSummary,
   putSemanticIndexRecord,
   SEMANTIC_INDEX_VERSION,
+  TIMELINE_SEMANTIC_INDEX_KEY,
+  TIMELINE_SEMANTIC_INDEX_VERSION,
   type SemanticIndexManifest,
 } from '@/features/bible/lib/offlineBibleDb'
 
@@ -35,6 +37,12 @@ export interface SemanticWorkerHit {
   score: number
 }
 
+export interface SemanticTimelineWorkerHit {
+  eventId: string
+  eraId: string
+  score: number
+}
+
 export type SemanticWorkerRequest =
   | { type: 'download'; translationId?: string; rebuild?: boolean; enableReranker?: boolean }
   | { type: 'init'; translationId?: string; enableReranker?: boolean }
@@ -46,6 +54,15 @@ export type SemanticWorkerRequest =
       query: string
       testament?: Testament
       bookId?: string
+      limit?: number
+      minSimilarity?: number
+      rerank?: boolean
+    }
+  | {
+      type: 'search-timeline'
+      requestId: number
+      query: string
+      eraId?: string
       limit?: number
       minSimilarity?: number
       rerank?: boolean
@@ -85,6 +102,14 @@ export type SemanticWorkerResponse =
       hits: SemanticWorkerHit[]
     }
   | {
+      type: 'timeline-search-result'
+      requestId: number
+      elapsedMs: number
+      backend: SemanticComputeBackend
+      reranked: boolean
+      hits: SemanticTimelineWorkerHit[]
+    }
+  | {
       type: 'search-error'
       requestId: number
       message: string
@@ -111,7 +136,11 @@ env.allowLocalModels = false
 env.useBrowserCache = true
 
 const MANIFEST_URL = `/semantic/bsb-v${SEMANTIC_INDEX_VERSION}.manifest.json`
+const TIMELINE_MANIFEST_URL = `/semantic/timeline-v${TIMELINE_SEMANTIC_INDEX_VERSION}.manifest.json`
 const DEFAULT_MIN_SIMILARITY = 0.42
+const DEFAULT_TIMELINE_MIN_SIMILARITY = 0.54
+const DEFAULT_TIMELINE_LIMIT = 40
+const TIMELINE_RERANKER_TOP_K = 24
 const DEFAULT_LIMIT = 25
 const HYBRID_LEXICAL_WEIGHT = 0.08
 const RERANKER_MODEL_ID = 'Xenova/ms-marco-MiniLM-L-6-v2'
@@ -187,6 +216,19 @@ let activeRecordMeta: {
 let activeBackend: SemanticComputeBackend = 'wasm'
 let initPromise: Promise<void> | null = null
 let latestSearchRequestId = 0
+let latestTimelineSearchRequestId = 0
+
+interface TimelineEventMeta {
+  id: string
+  eraId: string
+  summary: string
+}
+
+let timelineVectors: Int8Array | null = null
+let timelineScales: Float32Array | null = null
+let timelineMeta: TimelineEventMeta[] = []
+let timelineDimensions = 384
+let timelineLoadPromise: Promise<void> | null = null
 
 function needsSpaceBetween(prev: string, next: string): boolean {
   if (!prev || !next) return false
@@ -1107,6 +1149,244 @@ async function runSearch(msg: Extract<SemanticWorkerRequest, { type: 'search' }>
   })
 }
 
+function hydrateTimelineRecord(record: OfflineSemanticIndexRecord): void {
+  const vectors = new Int8Array(record.vectors)
+  const scales = record.scales ? new Float32Array(record.scales) : null
+  const decoded = new TextDecoder().decode(record.meta)
+  const parsed = JSON.parse(decoded) as TimelineEventMeta[]
+
+  timelineVectors = vectors
+  timelineScales = scales
+  timelineMeta = Array.isArray(parsed) ? parsed : []
+  timelineDimensions = record.dimensions
+}
+
+/**
+ * Loads the compact (~258 KB) enriched timeline event vector pack from IndexedDB,
+ * fetching it once from `/semantic/timeline-v1.*` and caching it locally for offline use.
+ */
+async function ensureTimelineIndexLoaded(): Promise<void> {
+  if (timelineVectors && timelineMeta.length > 0) return
+  if (!timelineLoadPromise) {
+    timelineLoadPromise = (async () => {
+      const existing = await getSemanticIndexRecord(TIMELINE_SEMANTIC_INDEX_KEY)
+      if (existing && existing.version >= TIMELINE_SEMANTIC_INDEX_VERSION) {
+        hydrateTimelineRecord(existing)
+        return
+      }
+
+      const manifestRes = await fetch(TIMELINE_MANIFEST_URL)
+      if (!manifestRes.ok) {
+        throw new Error(
+          'Could not load timeline meaning search data. Connect once to cache it offline.',
+        )
+      }
+      const manifest = (await manifestRes.json()) as SemanticIndexManifest
+
+      const [vecRes, scalesRes, metaRes] = await Promise.all([
+        fetch(`/semantic/${manifest.vectorsFile}`),
+        manifest.scalesFile ? fetch(`/semantic/${manifest.scalesFile}`) : Promise.resolve(null),
+        fetch(`/semantic/${manifest.metaFile}`),
+      ])
+
+      if (!vecRes.ok || !metaRes.ok || (scalesRes && !scalesRes.ok)) {
+        throw new Error('Could not download timeline meaning search vectors.')
+      }
+
+      const [vectors, scales, meta] = await Promise.all([
+        vecRes.arrayBuffer(),
+        scalesRes ? scalesRes.arrayBuffer() : Promise.resolve(undefined),
+        metaRes.arrayBuffer(),
+      ])
+
+      const record: OfflineSemanticIndexRecord = {
+        key: TIMELINE_SEMANTIC_INDEX_KEY,
+        translationId: manifest.translationId,
+        version: manifest.version,
+        modelId: manifest.modelId,
+        dtype: manifest.dtype,
+        pooling: manifest.pooling,
+        queryPrefix: manifest.queryPrefix,
+        dimensions: manifest.dimensions,
+        chunkCount: manifest.chunkCount,
+        vectors,
+        scales,
+        meta,
+        byteLength: vectors.byteLength + (scales?.byteLength ?? 0) + meta.byteLength,
+        downloadedAt: Date.now(),
+      }
+
+      await putSemanticIndexRecord(record)
+      hydrateTimelineRecord(record)
+    })().finally(() => {
+      timelineLoadPromise = null
+    })
+  }
+  await timelineLoadPromise
+}
+
+async function runTimelineSearch(
+  msg: Extract<SemanticWorkerRequest, { type: 'search-timeline' }>,
+): Promise<void> {
+  const started = performance.now()
+  await Promise.all([
+    ensureInitialized(DEFAULT_OFFLINE_TRANSLATION, Boolean(msg.rerank)),
+    ensureTimelineIndexLoaded(),
+  ])
+
+  if (!extractor || !activeRecordMeta || !timelineVectors || timelineMeta.length === 0) {
+    throw new Error('Could not start timeline Meaning Search. Please try again.')
+  }
+
+  const trimmedQuery = msg.query.trim()
+  const queryVector = await getOrEmbedQuery(trimmedQuery, activeRecordMeta, extractor)
+
+  const dims = timelineDimensions
+  const count = timelineMeta.length
+  const vectors = timelineVectors
+  const scales = timelineScales
+  const lexicalTerms = extractLexicalTerms(trimmedQuery)
+  const specificTerms = lexicalTerms.filter((t) => !GENERIC_BIBLE_TERMS.has(t))
+  const effectiveTerms = specificTerms.length > 0 ? specificTerms : lexicalTerms
+
+  const scored: Array<{ meta: TimelineEventMeta; vecScore: number; baseScore: number }> = []
+  for (let i = 0; i < count; i++) {
+    const meta = timelineMeta[i]
+    if (!meta) continue
+    if (msg.eraId && meta.eraId !== msg.eraId) continue
+
+    const offset = i * dims
+    let dot = 0
+    for (let d = 0; d < dims; d++) {
+      dot += vectors[offset + d] * queryVector[d]
+    }
+    const vecScore = scales ? dot * scales[i] : dot / 127
+
+    let lexicalBoost = 0
+    if (effectiveTerms.length > 0) {
+      const matched = countMatchedTerms(meta.summary, effectiveTerms)
+      if (matched > 0) {
+        const ratio = matched / effectiveTerms.length
+        lexicalBoost = HYBRID_LEXICAL_WEIGHT * ratio
+      }
+    }
+
+    scored.push({
+      meta,
+      vecScore,
+      baseScore: Math.min(1, vecScore + lexicalBoost),
+    })
+  }
+
+  scored.sort((a, b) => b.baseScore - a.baseScore)
+
+  const minSimilarity = msg.minSimilarity ?? DEFAULT_TIMELINE_MIN_SIMILARITY
+  const topBaseScore = scored[0]?.baseScore ?? 0
+  const dynamicCutoff =
+    topBaseScore >= 0.66 ? Math.max(minSimilarity, topBaseScore - 0.14) : minSimilarity
+  const limit = msg.limit ?? DEFAULT_TIMELINE_LIMIT
+
+  const filtered = scored
+    .filter((entry) => entry.baseScore >= dynamicCutoff)
+    .slice(0, Math.max(limit, TIMELINE_RERANKER_TOP_K))
+
+  const canRerank =
+    Boolean(msg.rerank) &&
+    Boolean(rerankTokenizer && rerankModel) &&
+    filtered.length > 1
+
+  if (!canRerank || !rerankTokenizer || !rerankModel) {
+    workerScope.postMessage({
+      type: 'timeline-search-result',
+      requestId: msg.requestId,
+      elapsedMs: Math.round(performance.now() - started),
+      backend: activeBackend,
+      reranked: false,
+      hits: filtered.slice(0, limit).map((entry) => ({
+        eventId: entry.meta.id,
+        eraId: entry.meta.eraId,
+        score: Math.min(1, Math.max(0, entry.baseScore)),
+      })),
+    })
+    return
+  }
+
+  const toRerank = filtered.slice(0, TIMELINE_RERANKER_TOP_K)
+  const tail = filtered.slice(TIMELINE_RERANKER_TOP_K)
+  const indexed = toRerank
+    .map((item, idx) => ({ idx, item, pairText: item.meta.summary }))
+    .sort((a, b) => a.pairText.length - b.pairText.length)
+
+  const mid = Math.ceil(indexed.length / 2)
+  const batches = [indexed.slice(0, mid), indexed.slice(mid)].filter((b) => b.length > 0)
+  const logitsByIdx = new Float32Array(toRerank.length)
+
+  for (const batch of batches) {
+    if (msg.requestId !== latestTimelineSearchRequestId) {
+      workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
+      return
+    }
+    const inputs = rerankTokenizer(new Array<string>(batch.length).fill(trimmedQuery), {
+      text_pair: batch.map((b) => b.pairText),
+      padding: true,
+      truncation: true,
+      max_length: RERANKER_MAX_LENGTH,
+    })
+    const rerankOutput = (await rerankModel(inputs)) as { logits: { data: Float32Array } }
+    const batchLogits = rerankOutput.logits.data
+    for (let i = 0; i < batch.length; i++) {
+      logitsByIdx[batch[i].idx] = batchLogits[i]
+    }
+  }
+
+  if (msg.requestId !== latestTimelineSearchRequestId) {
+    workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
+    return
+  }
+
+  const baseMin = toRerank[toRerank.length - 1].baseScore
+  const baseMax = toRerank[0].baseScore
+  const floor = tail.length > 0 ? Math.max(baseMin, tail[0].baseScore) : baseMin
+  const ceiling = Math.min(0.99, Math.max(baseMax, floor + 0.05))
+
+  const raw = toRerank.map((item, idx) => {
+    const prob = 1 / (1 + Math.exp(-logitsByIdx[idx] / RERANKER_TEMP))
+    return {
+      meta: item.meta,
+      rankKey: RERANKER_BLEND * prob + (1 - RERANKER_BLEND) * item.baseScore,
+    }
+  })
+
+  let rkMin = Infinity
+  let rkMax = -Infinity
+  for (const entry of raw) {
+    if (entry.rankKey < rkMin) rkMin = entry.rankKey
+    if (entry.rankKey > rkMax) rkMax = entry.rankKey
+  }
+  const rkSpan = Math.max(1e-6, rkMax - rkMin)
+
+  const rescored = raw
+    .map((entry) => ({
+      meta: entry.meta,
+      rankKey: entry.rankKey,
+      baseScore: floor + ((entry.rankKey - rkMin) / rkSpan) * (ceiling - floor),
+    }))
+    .sort((a, b) => b.rankKey - a.rankKey)
+
+  workerScope.postMessage({
+    type: 'timeline-search-result',
+    requestId: msg.requestId,
+    elapsedMs: Math.round(performance.now() - started),
+    backend: activeBackend,
+    reranked: true,
+    hits: [...rescored, ...tail].slice(0, limit).map((entry) => ({
+      eventId: entry.meta.id,
+      eraId: entry.meta.eraId,
+      score: Math.min(1, Math.max(0, entry.baseScore)),
+    })),
+  })
+}
+
 workerScope.addEventListener('message', (event) => {
   const msg = event.data
 
@@ -1172,6 +1452,21 @@ workerScope.addEventListener('message', (event) => {
         type: 'search-error',
         requestId: msg.requestId,
         message: err instanceof Error ? err.message : 'Could not complete Meaning Search. Please try again.',
+      })
+    })
+    return
+  }
+
+  if (msg.type === 'search-timeline') {
+    latestTimelineSearchRequestId = msg.requestId
+    void runTimelineSearch(msg).catch((err) => {
+      workerScope.postMessage({
+        type: 'search-error',
+        requestId: msg.requestId,
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not complete timeline Meaning Search. Please try again.',
       })
     })
   }

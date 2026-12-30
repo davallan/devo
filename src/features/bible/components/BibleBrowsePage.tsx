@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Bookmark, Feather, Highlighter, History, Search } from 'lucide-react'
+import { ArrowRight, Bookmark, Clock, Feather, Highlighter, History, Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import {
   BIBLE_BOOKS,
   type BibleBook,
@@ -34,6 +35,8 @@ export function BibleBrowsePage() {
   const navigate = useNavigate()
   const { isPublicMode } = useAuth()
   const { biblePosition } = usePreferences()
+  const bibleGraph = useBibleGraph()
+  const bibleGraphActive = !isPublicMode && bibleGraph.isActive
 
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
   const currentChapter = clampChapter(currentBook, biblePosition.chapter)
@@ -165,7 +168,12 @@ export function BibleBrowsePage() {
       />
 
       {!isPublicMode && !trimmedQuery && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div
+          className={cn(
+            'grid grid-cols-2 gap-2',
+            bibleGraphActive ? 'sm:grid-cols-5' : 'sm:grid-cols-4',
+          )}
+        >
           <Link
             to="/bible/bookmarks"
             onClick={() => hapticTap()}
@@ -198,6 +206,16 @@ export function BibleBrowsePage() {
             <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">History</span>
           </Link>
+          {bibleGraphActive && (
+            <Link
+              to="/bible/timeline"
+              onClick={() => hapticTap()}
+              className="col-span-2 flex min-h-10 items-center justify-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1 sm:justify-center sm:gap-1.5 sm:px-2"
+            >
+              <Clock className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">Timeline</span>
+            </Link>
+          )}
         </div>
       )}
 

@@ -58,6 +58,14 @@ const VerseImageStudioPage = lazyRouteComponent(
   () => import('@/features/bible/components/VerseImageStudioPage'),
   'VerseImageStudioPage',
 )
+const BibleTimelinePage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleTimelinePage'),
+  'BibleTimelinePage',
+)
+const BibleEntityPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleEntityPage'),
+  'BibleEntityPage',
+)
 const ReflectJournalPage = lazyRouteComponent(
   () => import('@/features/reflect/components/ReflectJournalPage'),
   'ReflectJournalPage',
@@ -309,6 +317,59 @@ const bibleVerseImageRoute = createRoute({
   component: VerseImageStudioPage,
 })
 
+const VALID_TIMELINE_ERAS = new Set([
+  'patriarchs',
+  'exodus',
+  'judges',
+  'united-kingdom',
+  'divided-kingdom',
+  'exile-return',
+  'life-of-jesus',
+  'early-church',
+])
+
+const bibleTimelineRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'timeline',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    era?:
+      | 'patriarchs'
+      | 'exodus'
+      | 'judges'
+      | 'united-kingdom'
+      | 'divided-kingdom'
+      | 'exile-return'
+      | 'life-of-jesus'
+      | 'early-church'
+    q?: string
+    mode?: 'keyword' | 'semantic'
+  } => ({
+    era:
+      typeof search.era === 'string' && VALID_TIMELINE_ERAS.has(search.era)
+        ? (search.era as
+            | 'patriarchs'
+            | 'exodus'
+            | 'judges'
+            | 'united-kingdom'
+            | 'divided-kingdom'
+            | 'exile-return'
+            | 'life-of-jesus'
+            | 'early-church')
+        : undefined,
+    q: typeof search.q === 'string' && search.q.trim() ? search.q : undefined,
+    mode: search.mode === 'semantic' || search.mode === 'keyword' ? search.mode : undefined,
+  }),
+  component: BibleTimelinePage,
+})
+
+const bibleGraphEntityRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'graph/$type/$id',
+  component: BibleEntityPage,
+})
+
 const validateReflectSearch = (search: Record<string, unknown>): { date?: string } => ({
   date: isValidDateKey(search.date) ? search.date : undefined,
 })
@@ -478,6 +539,8 @@ const routeTree = rootRoute.addChildren([
     bibleNotesRoute,
     bibleSearchRoute,
     bibleVerseImageRoute,
+    bibleTimelineRoute,
+    bibleGraphEntityRoute,
   ]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute, reflectArchiveRoute]),
   prayRoute.addChildren([prayIndexRoute, prayNewRoute, prayEditRoute, lordsPrayerRoute]),

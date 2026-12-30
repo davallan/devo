@@ -9,6 +9,7 @@ import {
 } from '@/features/bible/lib/offlineBibleDb'
 import type {
   SemanticComputeBackend,
+  SemanticTimelineWorkerHit,
   SemanticWorkerHit,
   SemanticWorkerRequest,
   SemanticWorkerResponse,
@@ -115,12 +116,32 @@ export interface SemanticBibleSearchResponse {
   results: SemanticBibleMatch[]
 }
 
+export interface SemanticTimelineSearchFilters {
+  eraId?: string
+  limit?: number
+}
+
+export interface SemanticTimelineSearchResponse {
+  query: string
+  elapsedMs: number
+  backend: SemanticComputeBackend
+  reranked: boolean
+  hits: SemanticTimelineWorkerHit[]
+}
+
 interface WorkerSearchPayload {
   elapsedMs: number
   backend: SemanticComputeBackend
   reranked: boolean
   isRefining: boolean
   hits: SemanticWorkerHit[]
+}
+
+interface WorkerTimelineSearchPayload {
+  elapsedMs: number
+  backend: SemanticComputeBackend
+  reranked: boolean
+  hits: SemanticTimelineWorkerHit[]
 }
 
 let state: SemanticSyncState = INITIAL_STATE
@@ -131,6 +152,13 @@ const pendingSearches = new Map<
   number,
   {
     resolve: (result: WorkerSearchPayload) => void
+    reject: (err: Error) => void
+  }
+>()
+const pendingTimelineSearches = new Map<
+  number,
+  {
+    resolve: (result: WorkerTimelineSearchPayload) => void
     reject: (err: Error) => void
   }
 >()
@@ -147,6 +175,10 @@ function rejectAllPending(message: string): void {
     pending.reject(new Error(message))
   }
   pendingSearches.clear()
+  for (const [, pending] of pendingTimelineSearches) {
+    pending.reject(new Error(message))
+  }
+  pendingTimelineSearches.clear()
 }
 
 function terminateWorker(): void {
@@ -193,6 +225,7 @@ function ensureWorker(): Worker {
         msg.summary,
       )
       void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
+      void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
       return
     }
 
@@ -208,6 +241,7 @@ function ensureWorker(): Worker {
         rerankerError: null,
       })
       void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
+      void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
       return
     }
 
@@ -238,11 +272,31 @@ function ensureWorker(): Worker {
       return
     }
 
+    if (msg.type === 'timeline-search-result') {
+      const payload: WorkerTimelineSearchPayload = {
+        elapsedMs: msg.elapsedMs,
+        backend: msg.backend,
+        reranked: msg.reranked,
+        hits: msg.hits,
+      }
+      const pending = pendingTimelineSearches.get(msg.requestId)
+      if (pending) {
+        pendingTimelineSearches.delete(msg.requestId)
+        pending.resolve(payload)
+      }
+      return
+    }
+
     if (msg.type === 'search-cancelled') {
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
         pendingSearches.delete(msg.requestId)
         pending.reject(new DOMException('Search superseded', 'AbortError'))
+      }
+      const pendingTimeline = pendingTimelineSearches.get(msg.requestId)
+      if (pendingTimeline) {
+        pendingTimelineSearches.delete(msg.requestId)
+        pendingTimeline.reject(new DOMException('Search superseded', 'AbortError'))
       }
       return
     }
@@ -252,6 +306,11 @@ function ensureWorker(): Worker {
       if (pending) {
         pendingSearches.delete(msg.requestId)
         pending.reject(new Error(msg.message))
+      }
+      const pendingTimeline = pendingTimelineSearches.get(msg.requestId)
+      if (pendingTimeline) {
+        pendingTimelineSearches.delete(msg.requestId)
+        pendingTimeline.reject(new Error(msg.message))
       }
       return
     }
@@ -413,6 +472,7 @@ export function disableSemanticReranker(): void {
     rerankerError: null,
   })
   void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
+  void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
 }
 
 /** Cancels an active semantic download. */
@@ -444,6 +504,7 @@ export async function removeSemanticIndexData(): Promise<void> {
       null,
     )
     void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
+    void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
   } catch {
     setState({
       ...createInitialState(false),
@@ -546,4 +607,57 @@ export async function searchSemanticBible(
   })
 
   return await hydrateWorkerSearchPayload(query, workerResult)
+}
+
+/**
+ * Executes a client-side semantic vector search over the enriched 450-event Bible Timeline index,
+ * reusing the already-loaded ONNX embedding model and optional cross-encoder reranker.
+ */
+export async function searchSemanticTimeline(
+  rawQuery: string,
+  filters: SemanticTimelineSearchFilters = {},
+): Promise<SemanticTimelineSearchResponse> {
+  const query = rawQuery.trim()
+  if (!query) {
+    return {
+      query: '',
+      elapsedMs: 0,
+      backend: state.backend ?? 'wasm',
+      reranked: false,
+      hits: [],
+    }
+  }
+
+  if (!state.engineReady && state.operation === 'idle') {
+    setState({
+      operation: 'warming',
+      phase: 'loading-model',
+      progress: null,
+      error: null,
+    })
+  }
+
+  const instance = ensureWorker()
+  const requestId = nextRequestId++
+
+  const workerResult = await new Promise<WorkerTimelineSearchPayload>((resolve, reject) => {
+    pendingTimelineSearches.set(requestId, { resolve, reject })
+    const request: SemanticWorkerRequest = {
+      type: 'search-timeline',
+      requestId,
+      query,
+      eraId: filters.eraId,
+      limit: filters.limit ?? 40,
+      rerank: state.rerankerEnabled,
+    }
+    instance.postMessage(request)
+  })
+
+  return {
+    query,
+    elapsedMs: workerResult.elapsedMs,
+    backend: workerResult.backend,
+    reranked: workerResult.reranked,
+    hits: workerResult.hits,
+  }
 }

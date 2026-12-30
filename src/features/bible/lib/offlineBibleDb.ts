@@ -1,6 +1,10 @@
 import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb'
 import type {
   ApiDatasetCategorizedVerse,
+  ApiDatasetEventSummary,
+  ApiDatasetPeopleGroupSummary,
+  ApiDatasetPersonSummary,
+  ApiDatasetPlaceSummary,
   ApiDatasetVersesHoliday,
   ApiTranslationBookChapter,
 } from 'free-use-bible-api'
@@ -8,11 +12,15 @@ import type { Testament } from '@/features/bible/data/bibleBooks'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
-export const OFFLINE_BIBLE_DB_VERSION = 3
+export const OFFLINE_BIBLE_DB_VERSION = 4
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
 export const SEMANTIC_INDEX_VERSION = 3
+export const TIMELINE_SEMANTIC_INDEX_KEY = 'timeline-v1'
+export const TIMELINE_SEMANTIC_INDEX_VERSION = 1
 export const VERSE_OF_THE_DAY_DATASET_KEY = 'verse-of-the-day'
 export const VERSE_OF_THE_DAY_DATASET_VERSION = 1
+export const BIBLE_GRAPH_DIRECTORY_KEY = 'theographic-directory'
+export const BIBLE_GRAPH_DATASET_VERSION = 1
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
@@ -127,6 +135,23 @@ export interface OfflineVerseOfTheDayDataset {
   downloadedAt: number
 }
 
+export interface OfflineBibleGraphDirectory {
+  key: string
+  version: number
+  people: ApiDatasetPersonSummary[]
+  places: ApiDatasetPlaceSummary[]
+  events: ApiDatasetEventSummary[]
+  groups: ApiDatasetPeopleGroupSummary[]
+  byteLength: number
+  downloadedAt: number
+}
+
+export interface OfflineBibleGraphCacheEntry {
+  key: string
+  payload: unknown
+  updatedAt: number
+}
+
 export interface DevoBibleDB extends DBSchema {
   meta: {
     key: string
@@ -155,6 +180,14 @@ export interface DevoBibleDB extends DBSchema {
   votd: {
     key: string
     value: OfflineVerseOfTheDayDataset
+  }
+  theographic: {
+    key: string
+    value: OfflineBibleGraphDirectory
+  }
+  theographicCache: {
+    key: string
+    value: OfflineBibleGraphCacheEntry
   }
 }
 
@@ -224,6 +257,12 @@ export function getOfflineBibleDb(): Promise<IDBPDatabase<DevoBibleDB> | null> {
         }
         if (!db.objectStoreNames.contains('votd')) {
           db.createObjectStore('votd', { keyPath: 'key' })
+        }
+        if (!db.objectStoreNames.contains('theographic')) {
+          db.createObjectStore('theographic', { keyPath: 'key' })
+        }
+        if (!db.objectStoreNames.contains('theographicCache')) {
+          db.createObjectStore('theographicCache', { keyPath: 'key' })
         }
       },
       blocking(_currentVersion, _blockedVersion, event) {
@@ -360,7 +399,7 @@ export async function clearOfflineBibleData(
   if (!db) return
 
   const tx = db.transaction(
-    ['meta', 'chapters', 'verses', 'lexicon', 'semantic', 'votd'],
+    ['meta', 'chapters', 'verses', 'lexicon', 'semantic', 'votd', 'theographic', 'theographicCache'],
     'readwrite',
   )
   await Promise.all([
@@ -369,6 +408,8 @@ export async function clearOfflineBibleData(
     tx.objectStore('lexicon').clear(),
     tx.objectStore('semantic').clear(),
     tx.objectStore('votd').clear(),
+    tx.objectStore('theographic').clear(),
+    tx.objectStore('theographicCache').clear(),
     tx.objectStore('meta').put(createIdleOfflineMeta(translationId)),
   ])
   await tx.done
@@ -436,7 +477,10 @@ export async function clearSemanticIndexData(
   const db = await getOfflineBibleDb()
   if (db) {
     try {
-      await db.delete('semantic', translationId)
+      await Promise.all([
+        db.delete('semantic', translationId),
+        db.delete('semantic', TIMELINE_SEMANTIC_INDEX_KEY),
+      ])
     } catch {
       // Ignore storage errors
     }
@@ -474,6 +518,67 @@ export async function clearVerseOfTheDayDataset(): Promise<void> {
   if (!db) return
   try {
     await db.delete('votd', VERSE_OF_THE_DAY_DATASET_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Reads the locally stored Bible Graph (Theographic) directory index from IndexedDB. */
+export async function getBibleGraphDirectory(): Promise<OfflineBibleGraphDirectory | null> {
+  const db = await getOfflineBibleDb()
+  if (!db) return null
+  try {
+    const record = await db.get('theographic', BIBLE_GRAPH_DIRECTORY_KEY)
+    if (!record || !Array.isArray(record.people)) return null
+    return record
+  } catch {
+    return null
+  }
+}
+
+/** Persists the downloaded Bible Graph directory index in IndexedDB. */
+export async function putBibleGraphDirectory(
+  record: OfflineBibleGraphDirectory,
+): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  await db.put('theographic', record)
+}
+
+/** Reads a cached Bible Graph chapter or entity record from IndexedDB. */
+export async function getBibleGraphCacheEntry<T>(key: string): Promise<T | null> {
+  const db = await getOfflineBibleDb()
+  if (!db) return null
+  try {
+    const record = await db.get('theographicCache', key)
+    return record ? (record.payload as T) : null
+  } catch {
+    return null
+  }
+}
+
+/** Writes a Bible Graph chapter or entity record into IndexedDB cache. */
+export async function putBibleGraphCacheEntry(key: string, payload: unknown): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  try {
+    await db.put('theographicCache', { key, payload, updatedAt: Date.now() })
+  } catch {
+    // Ignore quota / private-mode write errors
+  }
+}
+
+/** Deletes all Bible Graph directory and cached entity/chapter entries from IndexedDB. */
+export async function clearBibleGraphData(): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  try {
+    const tx = db.transaction(['theographic', 'theographicCache'], 'readwrite')
+    await Promise.all([
+      tx.objectStore('theographic').clear(),
+      tx.objectStore('theographicCache').clear(),
+    ])
+    await tx.done
   } catch {
     // Ignore storage errors
   }
