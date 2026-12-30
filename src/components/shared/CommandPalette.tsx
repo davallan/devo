@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { defaultFilter } from 'cmdk'
 import {
   Archive,
+  ArrowLeft,
   ArrowRight,
   Asterisk,
   AudioWaveform,
@@ -65,12 +67,19 @@ import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
 import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
-import { searchBibleGraphDirectory } from '@/features/bible/lib/theographicApi'
+import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
+import { useSemanticPaletteSearchQuery } from '@/features/bible/hooks/useSemanticPaletteSearch'
+import {
+  formatEventStartDate,
+  searchBibleGraphDirectory,
+} from '@/features/bible/lib/theographicApi'
+import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { useDisableMobileBackNav } from '@/hooks/useDisableMobileBackNav'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
+import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
 
 interface CommandPaletteAudioWidgetProps {
@@ -346,6 +355,44 @@ function TodayReadingSubItems({
   )
 }
 
+const SEARCH_MODE_STARTER_THEMES = [
+  'Peace in anxiety',
+  'Miracles of healing',
+  'Covenant promises',
+  'Forgiving others',
+  'Faith under trial',
+] as const
+
+type PaletteMode = 'commands' | 'search'
+
+const TIER_DIRECT_JUMP = '__tier_jump'
+const TIER_GRAPH_MATCH = '__tier_graph'
+const TIER_FALLBACK_SEARCH = '__tier_search'
+
+/**
+ * Tiered cmdk filter for Command Mode so matching palette commands and links always
+ * outrank secondary Bible Graph matches and fallback search shortcuts when typing.
+ */
+function paletteCommandFilter(value: string, search: string, keywords?: string[]): number {
+  const normalizedSearch = search.trim().replace(/\s+/g, ' ')
+  if (!normalizedSearch) return 1
+
+  if (keywords?.includes(TIER_FALLBACK_SEARCH)) {
+    return value.includes('meaning') ? 0.15 : 0.1
+  }
+  if (keywords?.includes(TIER_DIRECT_JUMP)) {
+    return 0.42
+  }
+  if (keywords?.includes(TIER_GRAPH_MATCH)) {
+    const cleanKeywords = keywords.filter((k) => k !== TIER_GRAPH_MATCH)
+    const base = defaultFilter(value, normalizedSearch, cleanKeywords)
+    return 0.3 + base * 0.1
+  }
+
+  const base = defaultFilter(value, normalizedSearch, keywords)
+  return base > 0 ? 0.5 + base * 0.5 : 0
+}
+
 interface CommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -365,24 +412,93 @@ export function CommandPalette({
   const { theme, setTheme, readingSettings, updateReadingSettings } = usePreferences()
   const audio = usePassageAudio()
   const bibleGraph = useBibleGraph()
+  const semantic = useSemanticBible()
+  const updateStatus = useAppUpdateStatus()
+  const isCheckingUpdate = updateStatus === 'checking' || updateStatus === 'update-ready'
   const bibleGraphActive = !isPublicMode && bibleGraph.isActive
   const isMobile = useIsMobile()
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = useState('')
+  const [mode, setMode] = useState<PaletteMode>('commands')
+  const isSearchMode = mode === 'search'
 
   const dateSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
   const normalizedQuery = query.trim().replace(/\s+/g, ' ')
   const isSearching = normalizedQuery.length > 0
   const isBibleMode = pathname === '/bible' || pathname.startsWith('/bible/')
 
+  // Warm the ONNX embedding worker only when the user explicitly enters Search Mode
+  useEffect(() => {
+    if (open && isSearchMode && semantic.isDownloaded && !semantic.engineReady && !semantic.isBusy) {
+      semantic.warmEngine()
+    }
+  }, [open, isSearchMode, semantic])
+
   const graphMatches = useMemo(() => {
     if (!bibleGraphActive || normalizedQuery.length < 2) return []
-    return searchBibleGraphDirectory(bibleGraph.directory, normalizedQuery, 5)
-  }, [bibleGraphActive, bibleGraph.directory, normalizedQuery])
+    return searchBibleGraphDirectory(bibleGraph.directory, normalizedQuery, isSearchMode ? 6 : 5)
+  }, [bibleGraphActive, bibleGraph.directory, normalizedQuery, isSearchMode])
+
+  const eventById = useMemo(() => {
+    const map = new Map<string, { name: string; dateLabel: string | null }>()
+    for (const ev of bibleGraph.directory?.events ?? []) {
+      map.set(ev.id, { name: ev.name, dateLabel: formatEventStartDate(ev.startDate) })
+    }
+    return map
+  }, [bibleGraph.directory?.events])
 
   const parsedRef = useMemo(
     () => parseBibleReferenceQuery(normalizedQuery, { allowBookOnly: true }),
     [normalizedQuery],
   )
+  const isExplicitChapterRef = Boolean(parsedRef && /\d/.test(normalizedQuery))
+
+  // Semantic search only runs inside dedicated Search Mode — zero ONNX/WASM cost in Command Mode
+  const paletteSemantic = useSemanticPaletteSearchQuery(normalizedQuery, {
+    enabled: open && isSearchMode && semantic.isDownloaded && !isExplicitChapterRef,
+    includeTimeline: bibleGraphActive,
+    bibleLimit: 4,
+    timelineLimit: 4,
+  })
+
+  const semanticBibleResults =
+    isSearchMode && paletteSemantic.isActive && !paletteSemantic.isPendingSearch
+      ? (paletteSemantic.data?.bibleResults ?? [])
+      : []
+
+  const semanticTimelineResults = useMemo(() => {
+    if (
+      !isSearchMode ||
+      !paletteSemantic.isActive ||
+      paletteSemantic.isPendingSearch ||
+      !paletteSemantic.data
+    ) {
+      return []
+    }
+    const existingEventIds = new Set(
+      graphMatches.filter((m) => m.type === 'events').map((m) => m.id),
+    )
+    const out: Array<{ id: string; name: string; dateLabel: string | null; score: number }> = []
+    for (const hit of paletteSemantic.data.timelineHits) {
+      if (existingEventIds.has(hit.eventId)) continue
+      const meta = eventById.get(hit.eventId)
+      if (!meta) continue
+      out.push({
+        id: hit.eventId,
+        name: meta.name,
+        dateLabel: meta.dateLabel,
+        score: hit.score,
+      })
+    }
+    return out
+  }, [
+    isSearchMode,
+    paletteSemantic.isActive,
+    paletteSemantic.isPendingSearch,
+    paletteSemantic.data,
+    graphMatches,
+    eventById,
+  ])
   const parsedRefLabel = parsedRef
     ? `${parsedRef.book.name} ${parsedRef.chapter}${
         parsedRef.verse !== undefined
@@ -397,7 +513,18 @@ export function CommandPalette({
 
   const closePalette = () => {
     setQuery('')
+    setMode('commands')
     onOpenChange(false)
+  }
+
+  const switchMode = (nextMode: PaletteMode, focusInput = false) => {
+    hapticTap()
+    setMode(nextMode)
+    if (focusInput) {
+      window.requestAnimationFrame(() => {
+        inputRef.current?.focus()
+      })
+    }
   }
 
   const runAction = (action: () => void) => {
@@ -414,6 +541,7 @@ export function CommandPalette({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setQuery('')
+      setMode('commands')
     }
     onOpenChange(nextOpen)
   }
@@ -421,7 +549,7 @@ export function CommandPalette({
   const nextThemeLabel =
     theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'
 
-  const showAudioWidget = audio.isOpen && Boolean(audio.activeTrack) && !isSearching
+  const showAudioWidget = !isSearchMode && audio.isOpen && Boolean(audio.activeTrack) && !isSearching
   const childItemClassName = !isSearching
     ? 'min-h-[38px] py-2 text-foreground/90 sm:min-h-0 sm:py-1.5'
     : undefined
@@ -717,6 +845,31 @@ export function CommandPalette({
                 <span>Use System Theme</span>
               </CommandItem>
             )}
+            <CommandItem
+              value="Check for Updates refresh app version reload pwa"
+              className={childItemClassName}
+              onSelect={() =>
+                runAction(() => {
+                  if (!isCheckingUpdate) {
+                    void checkForAppUpdate()
+                  }
+                })
+              }
+            >
+              <RefreshCw
+                className={cn(
+                  'h-3.5 w-3.5 shrink-0 text-muted-foreground',
+                  isCheckingUpdate && 'animate-spin text-primary',
+                )}
+                aria-hidden="true"
+              />
+              <span>Check for Updates</span>
+              {isCheckingUpdate && (
+                <CommandShortcut>
+                  {updateStatus === 'update-ready' ? 'Updating…' : 'Checking…'}
+                </CommandShortcut>
+              )}
+            </CommandItem>
           </CommandSubGroup>
         </>
       )}
@@ -727,147 +880,509 @@ export function CommandPalette({
     <CommandDialog
       open={open}
       onOpenChange={handleOpenChange}
-      commandProps={{ loop: true }}
+      commandProps={{
+        loop: true,
+        shouldFilter: !isSearchMode,
+        filter: paletteCommandFilter,
+      }}
     >
       <CommandInput
+        ref={inputRef}
         value={query}
         onValueChange={setQuery}
         onClear={() => setQuery('')}
-        placeholder="Jump to a verse, page, or action…"
-        aria-label="Command palette search"
+        onKeyDown={(e) => {
+          if (e.key === 'Tab') {
+            e.preventDefault()
+            switchMode(isSearchMode ? 'commands' : 'search')
+          } else if (e.key === 'Backspace' && isSearchMode && query.length === 0) {
+            e.preventDefault()
+            switchMode('commands')
+          }
+        }}
+        leading={
+          isSearchMode ? (
+            <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          ) : undefined
+        }
+        trailing={
+          isSearchMode ? (
+            <button
+              type="button"
+              onClick={() => switchMode('commands')}
+              aria-label="Back to commands"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Commands</span>
+              <kbd className="hidden rounded border border-primary/25 bg-background/70 px-1 py-px font-sans text-[10px] font-medium text-primary/80 sm:inline-block">
+                Tab
+              </kbd>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => switchMode('search', true)}
+              aria-label="Switch to semantic search mode"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-muted/55 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Search</span>
+              <kbd className="hidden rounded border border-border/70 bg-background/75 px-1 py-px font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+                Tab
+              </kbd>
+            </button>
+          )
+        }
+        placeholder={
+          isSearchMode
+            ? bibleGraphActive
+              ? 'Search Scripture, timeline & people…'
+              : 'Search Scripture by meaning or reference…'
+            : 'Jump to a verse, page, or action…'
+        }
+        aria-label={isSearchMode ? 'Semantic Scripture and timeline search' : 'Command palette search'}
       />
       <CommandList>
-        {showAudioWidget && (
-          <CommandPaletteAudioWidget
-            onEnterAmbient={() => runAction(() => audio.enterAmbient())}
-          />
-        )}
-
-        <CommandEmpty>No matching commands found.</CommandEmpty>
-
-        {(parsedRef || normalizedQuery.length >= 2) && (
+        {isSearchMode ? (
           <>
-            <CommandGroup heading="Scripture">
-              {parsedRef && parsedRefLabel && (
-                <CommandItem
-                  value={normalizedQuery}
-                  keywords={['jump', parsedRefLabel, 'bible']}
-                  onSelect={() =>
-                    runAction(() => {
-                      void navigate({
-                        to: '/bible',
-                        search: {
-                          book: parsedRef.book.bookId,
-                          chapter: parsedRef.chapter,
-                          verse: parsedRef.verse,
-                          endVerse: parsedRef.endVerse,
-                        },
-                      })
-                      window.scrollTo({ top: 0 })
-                    })
-                  }
-                >
-                  <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate font-medium">Jump to {parsedRefLabel}</span>
-                  <CommandShortcut>Bible</CommandShortcut>
-                </CommandItem>
-              )}
+            {/* Dedicated Search Mode: empty state with starter themes & quick links */}
+            {!isSearching ? (
+              <>
+                {semantic.isDownloaded ? (
+                  <CommandGroup heading="Try a Theme">
+                    {SEARCH_MODE_STARTER_THEMES.map((themeQuery) => (
+                      <CommandItem
+                        key={themeQuery}
+                        value={themeQuery}
+                        onSelect={() => {
+                          hapticTap()
+                          setQuery(themeQuery)
+                        }}
+                      >
+                        <Sparkles
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>{themeQuery}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ) : (
+                  <CommandGroup heading="Meaning Search">
+                    <CommandItem
+                      value="enable meaning search settings"
+                      onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
+                    >
+                      <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-foreground">Enable Meaning Search</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          Download the offline model in Settings for instant thematic results
+                        </p>
+                      </div>
+                      <CommandShortcut>Settings</CommandShortcut>
+                    </CommandItem>
+                  </CommandGroup>
+                )}
 
-              {normalizedQuery.length >= 2 && (
-                <>
+                <CommandSeparator />
+                <CommandGroup heading="Open Full Search">
                   <CommandItem
-                    value={`${normalizedQuery} meaning`}
-                    keywords={['search', 'bible', 'semantic']}
-                    onSelect={() =>
-                      runAction(() => {
-                        void navigate({
-                          to: '/bible/search',
-                          search: { q: normalizedQuery, mode: 'semantic' },
-                        })
-                      })
-                    }
-                  >
-                    <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="truncate">Search “{normalizedQuery}”</span>
-                    <CommandShortcut>Meaning</CommandShortcut>
-                  </CommandItem>
-                  <CommandItem
-                    value={`${normalizedQuery} keyword`}
-                    keywords={['search', 'bible']}
-                    onSelect={() =>
-                      runAction(() => {
-                        void navigate({
-                          to: '/bible/search',
-                          search: { q: normalizedQuery, mode: 'keyword' },
-                        })
-                      })
-                    }
+                    value="open full bible search"
+                    onSelect={() => runAction(() => void navigate({ to: '/bible/search' }))}
                   >
                     <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">Search “{normalizedQuery}”</span>
-                    <CommandShortcut>Keyword</CommandShortcut>
+                    <span>Bible Search</span>
                   </CommandItem>
-                </>
-              )}
-            </CommandGroup>
-            <CommandSeparator />
-          </>
-        )}
-
-        {graphMatches.length > 0 && (
-          <>
-            <CommandGroup heading="Bible Graph">
-              {graphMatches.map((match) => (
-                <CommandItem
-                  key={`${match.type}:${match.id}`}
-                  value={`${normalizedQuery} ${match.name} ${match.subtitle ?? ''}`}
-                  onSelect={() =>
-                    runAction(() => {
-                      void navigate({
-                        to: '/bible/graph/$type/$id',
-                        params: { type: match.type, id: match.id },
-                      })
-                      window.scrollTo({ top: 0 })
-                    })
-                  }
-                >
-                  {match.type === 'people' ? (
-                    <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  ) : match.type === 'places' ? (
-                    <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  ) : match.type === 'events' ? (
-                    <Calendar className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  ) : (
-                    <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  {bibleGraphActive && (
+                    <CommandItem
+                      value="open bible timeline"
+                      onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
+                    >
+                      <Clock
+                        className="h-4 w-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>Bible Timeline</span>
+                    </CommandItem>
                   )}
-                  <span className="truncate font-medium">{match.name}</span>
-                  {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            <CommandSeparator />
-          </>
-        )}
-
-        {isBibleMode ? (
-          <>
-            {bibleAndStudyGroup}
-            {dailyPracticeGroup && (
+                </CommandGroup>
+              </>
+            ) : (
               <>
-                <CommandSeparator />
-                {dailyPracticeGroup}
+                {parsedRef && parsedRefLabel && (
+                  <>
+                    <CommandGroup heading="Direct Jump">
+                      <CommandItem
+                        value={`jump ${parsedRefLabel}`}
+                        onSelect={() =>
+                          runAction(() => {
+                            void navigate({
+                              to: '/bible',
+                              search: {
+                                book: parsedRef.book.bookId,
+                                chapter: parsedRef.chapter,
+                                verse: parsedRef.verse,
+                                endVerse: parsedRef.endVerse,
+                              },
+                            })
+                            window.scrollTo({ top: 0 })
+                          })
+                        }
+                      >
+                        <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span className="truncate font-medium">Jump to {parsedRefLabel}</span>
+                        <CommandShortcut>Bible</CommandShortcut>
+                      </CommandItem>
+                    </CommandGroup>
+                    <CommandSeparator />
+                  </>
+                )}
+
+                {paletteSemantic.isPendingSearch && (
+                  <>
+                    <div
+                      role="status"
+                      aria-label="Searching Scripture by meaning"
+                      className="space-y-2 px-2.5 py-2"
+                    >
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {bibleGraphActive
+                            ? 'Searching Scripture & timeline by meaning…'
+                            : 'Searching Scripture by meaning…'}
+                        </span>
+                      </div>
+                      <div aria-hidden="true" className="space-y-1.5">
+                        <div className="animate-pulse space-y-1 rounded-lg bg-muted/40 px-2.5 py-2">
+                          <div className="h-3.5 w-28 rounded bg-muted" />
+                          <div className="h-3 w-5/6 rounded bg-muted/75" />
+                        </div>
+                        <div className="animate-pulse space-y-1 rounded-lg bg-muted/40 px-2.5 py-2">
+                          <div className="h-3.5 w-24 rounded bg-muted" />
+                          <div className="h-3 w-3/4 rounded bg-muted/75" />
+                        </div>
+                      </div>
+                    </div>
+                    <CommandSeparator />
+                  </>
+                )}
+
+                {semanticBibleResults.length > 0 && (
+                  <>
+                    <CommandGroup heading="Scripture · Meaning">
+                      {semanticBibleResults.map((match) => (
+                        <CommandItem
+                          key={`semantic-bible:${match.id}`}
+                          value={`semantic-bible:${match.id}`}
+                          className="items-start py-2"
+                          onSelect={() =>
+                            runAction(() => {
+                              void navigate({
+                                to: '/bible',
+                                search: {
+                                  book: match.bookId,
+                                  chapter: match.chapter,
+                                  verse: match.startVerse,
+                                  ...(match.endVerse > match.startVerse
+                                    ? { endVerse: match.endVerse }
+                                    : {}),
+                                },
+                              })
+                              window.scrollTo({ top: 0 })
+                            })
+                          }
+                        >
+                          <BookOpen
+                            className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-medium text-foreground">
+                                {match.ref}
+                              </span>
+                              <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                                {Math.round(match.score * 100)}%
+                              </span>
+                            </div>
+                            <p className="line-clamp-1 text-xs text-muted-foreground">
+                              {match.text}
+                            </p>
+                          </div>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                    <CommandSeparator />
+                  </>
+                )}
+
+                {semanticTimelineResults.length > 0 && (
+                  <>
+                    <CommandGroup heading="Timeline · Meaning">
+                      {semanticTimelineResults.map((ev) => (
+                        <CommandItem
+                          key={`semantic-timeline:${ev.id}`}
+                          value={`semantic-timeline:${ev.id}`}
+                          onSelect={() =>
+                            runAction(() => {
+                              void navigate({
+                                to: '/bible/graph/$type/$id',
+                                params: { type: 'events', id: ev.id },
+                              })
+                              window.scrollTo({ top: 0 })
+                            })
+                          }
+                        >
+                          <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          <span className="truncate font-medium">{ev.name}</span>
+                          {ev.dateLabel && <CommandShortcut>{ev.dateLabel}</CommandShortcut>}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                    <CommandSeparator />
+                  </>
+                )}
+
+                {graphMatches.length > 0 && (
+                  <>
+                    <CommandGroup heading="Bible Graph">
+                      {graphMatches.map((match) => (
+                        <CommandItem
+                          key={`${match.type}:${match.id}`}
+                          value={`graph:${match.type}:${match.id}`}
+                          onSelect={() =>
+                            runAction(() => {
+                              void navigate({
+                                to: '/bible/graph/$type/$id',
+                                params: { type: match.type, id: match.id },
+                              })
+                              window.scrollTo({ top: 0 })
+                            })
+                          }
+                        >
+                          {match.type === 'people' ? (
+                            <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          ) : match.type === 'places' ? (
+                            <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          ) : match.type === 'events' ? (
+                            <Calendar
+                              className="h-4 w-4 shrink-0 text-primary"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          )}
+                          <span className="truncate font-medium">{match.name}</span>
+                          {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                    <CommandSeparator />
+                  </>
+                )}
+
+                {normalizedQuery.length >= 2 && (
+                  <CommandGroup heading="Full Search">
+                    <CommandItem
+                      value="full-meaning-search"
+                      onSelect={() =>
+                        runAction(() => {
+                          void navigate({
+                            to: '/bible/search',
+                            search: { q: normalizedQuery, mode: 'semantic' },
+                          })
+                        })
+                      }
+                    >
+                      <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">Search Bible for “{normalizedQuery}”</span>
+                      <CommandShortcut>Meaning</CommandShortcut>
+                    </CommandItem>
+                    <CommandItem
+                      value="full-keyword-search"
+                      onSelect={() =>
+                        runAction(() => {
+                          void navigate({
+                            to: '/bible/search',
+                            search: { q: normalizedQuery, mode: 'keyword' },
+                          })
+                        })
+                      }
+                    >
+                      <Search
+                        className="h-4 w-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">Search Bible for “{normalizedQuery}”</span>
+                      <CommandShortcut>Keyword</CommandShortcut>
+                    </CommandItem>
+                    {bibleGraphActive && (
+                      <CommandItem
+                        value="full-timeline-search"
+                        onSelect={() =>
+                          runAction(() => {
+                            void navigate({
+                              to: '/bible/timeline',
+                              search: {
+                                q: normalizedQuery,
+                                mode: semantic.isDownloaded ? 'semantic' : 'keyword',
+                              },
+                            })
+                            window.scrollTo({ top: 0 })
+                          })
+                        }
+                      >
+                        <Clock
+                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">Explore “{normalizedQuery}” on Timeline</span>
+                        <CommandShortcut>Timeline</CommandShortcut>
+                      </CommandItem>
+                    )}
+                  </CommandGroup>
+                )}
               </>
             )}
-            <CommandSeparator />
-            {preferencesGroup}
           </>
         ) : (
           <>
-            {dailyPracticeGroup}
-            {dailyPracticeGroup && <CommandSeparator />}
-            {bibleAndStudyGroup}
-            <CommandSeparator />
-            {preferencesGroup}
+            {showAudioWidget && (
+              <CommandPaletteAudioWidget
+                onEnterAmbient={() => runAction(() => audio.enterAmbient())}
+              />
+            )}
+
+            <CommandEmpty>No matching commands found.</CommandEmpty>
+
+            {isBibleMode ? (
+              <>
+                {bibleAndStudyGroup}
+                {dailyPracticeGroup && (
+                  <>
+                    <CommandSeparator />
+                    {dailyPracticeGroup}
+                  </>
+                )}
+                <CommandSeparator />
+                {preferencesGroup}
+              </>
+            ) : (
+              <>
+                {dailyPracticeGroup}
+                {dailyPracticeGroup && <CommandSeparator />}
+                {bibleAndStudyGroup}
+                <CommandSeparator />
+                {preferencesGroup}
+              </>
+            )}
+
+            {graphMatches.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Bible Graph">
+                  {graphMatches.map((match) => (
+                    <CommandItem
+                      key={`${match.type}:${match.id}`}
+                      value={`${normalizedQuery} ${match.name} ${match.subtitle ?? ''}`}
+                      keywords={[TIER_GRAPH_MATCH, match.name]}
+                      onSelect={() =>
+                        runAction(() => {
+                          void navigate({
+                            to: '/bible/graph/$type/$id',
+                            params: { type: match.type, id: match.id },
+                          })
+                          window.scrollTo({ top: 0 })
+                        })
+                      }
+                    >
+                      {match.type === 'people' ? (
+                        <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      ) : match.type === 'places' ? (
+                        <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      ) : match.type === 'events' ? (
+                        <Calendar className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      ) : (
+                        <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      )}
+                      <span className="truncate font-medium">{match.name}</span>
+                      {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {(parsedRef || normalizedQuery.length >= 2) && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Scripture">
+                  {parsedRef && parsedRefLabel && (
+                    <CommandItem
+                      value={normalizedQuery}
+                      keywords={[TIER_DIRECT_JUMP, 'jump', parsedRefLabel, 'bible']}
+                      onSelect={() =>
+                        runAction(() => {
+                          void navigate({
+                            to: '/bible',
+                            search: {
+                              book: parsedRef.book.bookId,
+                              chapter: parsedRef.chapter,
+                              verse: parsedRef.verse,
+                              endVerse: parsedRef.endVerse,
+                            },
+                          })
+                          window.scrollTo({ top: 0 })
+                        })
+                      }
+                    >
+                      <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate font-medium">Jump to {parsedRefLabel}</span>
+                      <CommandShortcut>Bible</CommandShortcut>
+                    </CommandItem>
+                  )}
+
+                  {normalizedQuery.length >= 2 && (
+                    <>
+                      <CommandItem
+                        value={`${normalizedQuery} search mode meaning`}
+                        keywords={[TIER_FALLBACK_SEARCH, 'search', 'bible', 'semantic', 'timeline']}
+                        onSelect={() => switchMode('search', true)}
+                      >
+                        <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span className="truncate">Search “{normalizedQuery}” in Search Mode</span>
+                        <CommandShortcut>Tab</CommandShortcut>
+                      </CommandItem>
+                      <CommandItem
+                        value={`${normalizedQuery} keyword`}
+                        keywords={[TIER_FALLBACK_SEARCH, 'search', 'bible']}
+                        onSelect={() =>
+                          runAction(() => {
+                            void navigate({
+                              to: '/bible/search',
+                              search: { q: normalizedQuery, mode: 'keyword' },
+                            })
+                          })
+                        }
+                      >
+                        <Search
+                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">Search “{normalizedQuery}”</span>
+                        <CommandShortcut>Keyword</CommandShortcut>
+                      </CommandItem>
+                    </>
+                  )}
+                </CommandGroup>
+              </>
+            )}
           </>
         )}
       </CommandList>

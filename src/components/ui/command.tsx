@@ -98,12 +98,14 @@ function CommandDialog({
 interface CommandInputProps
   extends Omit<React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>, 'asChild'> {
   onClear?: () => void
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
 }
 
 const CommandInput = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Input>,
   CommandInputProps
->(({ className, value, onValueChange, onClear, autoFocus, ...props }, ref) => {
+>(({ className, value, onValueChange, onClear, leading, trailing, autoFocus, ...props }, ref) => {
   const isMobile = useIsMobile()
 
   return (
@@ -111,7 +113,9 @@ const CommandInput = React.forwardRef<
       className="flex items-center gap-2 border-b border-border/70 px-4 py-1 sm:px-3.5 sm:py-0"
       cmdk-input-wrapper=""
     >
-      <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {leading ?? (
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
       <CommandPrimitive.Input ref={ref} asChild value={value} onValueChange={onValueChange}>
         <input
           type="search"
@@ -128,7 +132,7 @@ const CommandInput = React.forwardRef<
           data-1p-ignore="true"
           data-bwignore="true"
           className={cn(
-            'flex h-12 w-full bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
+            'flex h-12 min-w-0 flex-1 bg-transparent py-3 text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
             className,
           )}
           {...props}
@@ -144,6 +148,7 @@ const CommandInput = React.forwardRef<
           <X className="h-3.5 w-3.5" />
         </button>
       )}
+      {trailing}
       <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
         ESC
       </kbd>

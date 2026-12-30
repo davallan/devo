@@ -129,6 +129,20 @@ export interface SemanticTimelineSearchResponse {
   hits: SemanticTimelineWorkerHit[]
 }
 
+export interface SemanticPaletteSearchOptions {
+  includeTimeline: boolean
+  bibleLimit?: number
+  timelineLimit?: number
+}
+
+export interface SemanticPaletteSearchResponse {
+  query: string
+  elapsedMs: number
+  backend: SemanticComputeBackend
+  bibleResults: SemanticBibleMatch[]
+  timelineHits: SemanticTimelineWorkerHit[]
+}
+
 interface WorkerSearchPayload {
   elapsedMs: number
   backend: SemanticComputeBackend
@@ -142,6 +156,13 @@ interface WorkerTimelineSearchPayload {
   backend: SemanticComputeBackend
   reranked: boolean
   hits: SemanticTimelineWorkerHit[]
+}
+
+interface WorkerPaletteSearchPayload {
+  elapsedMs: number
+  backend: SemanticComputeBackend
+  bibleHits: SemanticWorkerHit[]
+  timelineHits: SemanticTimelineWorkerHit[]
 }
 
 let state: SemanticSyncState = INITIAL_STATE
@@ -162,6 +183,13 @@ const pendingTimelineSearches = new Map<
     reject: (err: Error) => void
   }
 >()
+const pendingPaletteSearches = new Map<
+  number,
+  {
+    resolve: (result: WorkerPaletteSearchPayload) => void
+    reject: (err: Error) => void
+  }
+>()
 
 function setState(patch: Partial<SemanticSyncState>): void {
   state = { ...state, ...patch }
@@ -179,6 +207,10 @@ function rejectAllPending(message: string): void {
     pending.reject(new Error(message))
   }
   pendingTimelineSearches.clear()
+  for (const [, pending] of pendingPaletteSearches) {
+    pending.reject(new Error(message))
+  }
+  pendingPaletteSearches.clear()
 }
 
 function terminateWorker(): void {
@@ -226,6 +258,7 @@ function ensureWorker(): Worker {
       )
       void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
       void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
+      void queryClient.invalidateQueries({ queryKey: ['palette-semantic-search'] })
       return
     }
 
@@ -242,6 +275,7 @@ function ensureWorker(): Worker {
       })
       void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
       void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
+      void queryClient.invalidateQueries({ queryKey: ['palette-semantic-search'] })
       return
     }
 
@@ -287,6 +321,21 @@ function ensureWorker(): Worker {
       return
     }
 
+    if (msg.type === 'palette-search-result') {
+      const payload: WorkerPaletteSearchPayload = {
+        elapsedMs: msg.elapsedMs,
+        backend: msg.backend,
+        bibleHits: msg.bibleHits,
+        timelineHits: msg.timelineHits,
+      }
+      const pending = pendingPaletteSearches.get(msg.requestId)
+      if (pending) {
+        pendingPaletteSearches.delete(msg.requestId)
+        pending.resolve(payload)
+      }
+      return
+    }
+
     if (msg.type === 'search-cancelled') {
       const pending = pendingSearches.get(msg.requestId)
       if (pending) {
@@ -297,6 +346,11 @@ function ensureWorker(): Worker {
       if (pendingTimeline) {
         pendingTimelineSearches.delete(msg.requestId)
         pendingTimeline.reject(new DOMException('Search superseded', 'AbortError'))
+      }
+      const pendingPalette = pendingPaletteSearches.get(msg.requestId)
+      if (pendingPalette) {
+        pendingPaletteSearches.delete(msg.requestId)
+        pendingPalette.reject(new DOMException('Search superseded', 'AbortError'))
       }
       return
     }
@@ -311,6 +365,11 @@ function ensureWorker(): Worker {
       if (pendingTimeline) {
         pendingTimelineSearches.delete(msg.requestId)
         pendingTimeline.reject(new Error(msg.message))
+      }
+      const pendingPalette = pendingPaletteSearches.get(msg.requestId)
+      if (pendingPalette) {
+        pendingPaletteSearches.delete(msg.requestId)
+        pendingPalette.reject(new Error(msg.message))
       }
       return
     }
@@ -505,6 +564,7 @@ export async function removeSemanticIndexData(): Promise<void> {
     )
     void queryClient.invalidateQueries({ queryKey: ['bible-semantic-search'] })
     void queryClient.invalidateQueries({ queryKey: ['bible-timeline-semantic-search'] })
+    void queryClient.invalidateQueries({ queryKey: ['palette-semantic-search'] })
   } catch {
     setState({
       ...createInitialState(false),
@@ -659,5 +719,67 @@ export async function searchSemanticTimeline(
     backend: workerResult.backend,
     reranked: workerResult.reranked,
     hits: workerResult.hits,
+  }
+}
+
+/**
+ * Fast, single-embedding semantic search for the Command Palette:
+ * returns top Bible passages (hydrated from IndexedDB) and top Timeline events
+ * in one worker pass without running the heavy cross-encoder reranker.
+ */
+export async function searchSemanticPalette(
+  rawQuery: string,
+  options: SemanticPaletteSearchOptions,
+): Promise<SemanticPaletteSearchResponse> {
+  const query = rawQuery.trim()
+  if (!query) {
+    return {
+      query: '',
+      elapsedMs: 0,
+      backend: state.backend ?? 'wasm',
+      bibleResults: [],
+      timelineHits: [],
+    }
+  }
+
+  if (!state.engineReady && state.operation === 'idle') {
+    setState({
+      operation: 'warming',
+      phase: 'loading-model',
+      progress: null,
+      error: null,
+    })
+  }
+
+  const instance = ensureWorker()
+  const requestId = nextRequestId++
+
+  const workerResult = await new Promise<WorkerPaletteSearchPayload>((resolve, reject) => {
+    pendingPaletteSearches.set(requestId, { resolve, reject })
+    const request: SemanticWorkerRequest = {
+      type: 'search-palette',
+      requestId,
+      query,
+      includeTimeline: options.includeTimeline,
+      bibleLimit: options.bibleLimit ?? 3,
+      timelineLimit: options.timelineLimit ?? 3,
+    }
+    instance.postMessage(request)
+  })
+
+  const hydrated = await hydrateWorkerSearchPayload(query, {
+    elapsedMs: workerResult.elapsedMs,
+    backend: workerResult.backend,
+    reranked: false,
+    isRefining: false,
+    hits: workerResult.bibleHits,
+  })
+
+  return {
+    query,
+    elapsedMs: workerResult.elapsedMs,
+    backend: workerResult.backend,
+    bibleResults: hydrated.results,
+    timelineHits: workerResult.timelineHits,
   }
 }

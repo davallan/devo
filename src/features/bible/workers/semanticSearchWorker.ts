@@ -67,6 +67,14 @@ export type SemanticWorkerRequest =
       minSimilarity?: number
       rerank?: boolean
     }
+  | {
+      type: 'search-palette'
+      requestId: number
+      query: string
+      includeTimeline: boolean
+      bibleLimit?: number
+      timelineLimit?: number
+    }
   | { type: 'cancel' }
 
 export type SemanticWorkerResponse =
@@ -108,6 +116,14 @@ export type SemanticWorkerResponse =
       backend: SemanticComputeBackend
       reranked: boolean
       hits: SemanticTimelineWorkerHit[]
+    }
+  | {
+      type: 'palette-search-result'
+      requestId: number
+      elapsedMs: number
+      backend: SemanticComputeBackend
+      bibleHits: SemanticWorkerHit[]
+      timelineHits: SemanticTimelineWorkerHit[]
     }
   | {
       type: 'search-error'
@@ -217,6 +233,7 @@ let activeBackend: SemanticComputeBackend = 'wasm'
 let initPromise: Promise<void> | null = null
 let latestSearchRequestId = 0
 let latestTimelineSearchRequestId = 0
+let latestPaletteSearchRequestId = 0
 
 interface TimelineEventMeta {
   id: string
@@ -1387,6 +1404,142 @@ async function runTimelineSearch(
   })
 }
 
+/**
+ * Fast, single-embedding semantic lookup tailored for the Command Palette:
+ * embeds the query once and scans both BSB passage vectors and (optionally)
+ * Timeline event vectors without running the heavy cross-encoder reranker.
+ */
+async function runPaletteSearch(
+  msg: Extract<SemanticWorkerRequest, { type: 'search-palette' }>,
+): Promise<void> {
+  const started = performance.now()
+  await Promise.all([
+    ensureInitialized(DEFAULT_OFFLINE_TRANSLATION, false),
+    msg.includeTimeline ? ensureTimelineIndexLoaded().catch(() => {}) : Promise.resolve(),
+  ])
+
+  if (msg.requestId !== latestPaletteSearchRequestId) {
+    workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
+    return
+  }
+
+  if (!activeVectors || !extractor || !activeRecordMeta) {
+    throw new Error('Meaning Search is not ready yet.')
+  }
+
+  const trimmedQuery = msg.query.trim()
+  const queryVector = await getOrEmbedQuery(trimmedQuery, activeRecordMeta, extractor)
+
+  if (msg.requestId !== latestPaletteSearchRequestId) {
+    workerScope.postMessage({ type: 'search-cancelled', requestId: msg.requestId })
+    return
+  }
+
+  const bibleLimit = msg.bibleLimit ?? 3
+  const timelineLimit = msg.timelineLimit ?? 3
+  const lexicalTerms = extractLexicalTerms(trimmedQuery)
+  const specificTerms = lexicalTerms.filter((t) => !GENERIC_BIBLE_TERMS.has(t))
+  const effectiveTerms = specificTerms.length > 0 ? specificTerms : lexicalTerms
+
+  // 1. Fast bi-encoder + light lexical boost scan over BSB passages
+  const vecHits = scanVectors(queryVector, {
+    minSimilarity: 0.46,
+    limit: Math.max(bibleLimit * 6, 18),
+  })
+
+  const bibleScored = vecHits.map((hit) => {
+    let boost = 0
+    if (effectiveTerms.length > 0) {
+      const matched = countMatchedTerms(`${hit.doc.heading} ${hit.doc.text}`, effectiveTerms)
+      if (matched > 0) {
+        boost = HYBRID_LEXICAL_WEIGHT * (matched / effectiveTerms.length)
+      }
+    }
+    return { doc: hit.doc, score: Math.min(1, hit.score + boost) }
+  })
+  bibleScored.sort((a, b) => b.score - a.score)
+
+  const bibleHits: SemanticWorkerHit[] = []
+  const seenChapters = new Map<string, Array<{ start: number; end: number }>>()
+  for (const entry of bibleScored) {
+    if (bibleHits.length >= bibleLimit) break
+    const doc = entry.doc
+    const book = BIBLE_BOOKS[doc.bookOrder - 1]
+    if (!book) continue
+    const chKey = `${doc.bookId}:${doc.chapter}`
+    const ranges = seenChapters.get(chKey)
+    if (ranges && ranges.some((r) => doc.startVerse <= r.end && doc.endVerse >= r.start)) {
+      continue
+    }
+    if (ranges) ranges.push({ start: doc.startVerse, end: doc.endVerse })
+    else seenChapters.set(chKey, [{ start: doc.startVerse, end: doc.endVerse }])
+
+    bibleHits.push({
+      bookOrder: doc.bookOrder,
+      bookId: doc.bookId,
+      bookName: book.name,
+      testament: doc.testament,
+      chapter: doc.chapter,
+      startVerse: doc.startVerse,
+      endVerse: doc.endVerse,
+      ...(doc.heading ? { heading: doc.heading } : {}),
+      score: Math.min(1, Math.max(0, entry.score)),
+    })
+  }
+
+  // 2. Fast single-pass scan over the 450 enriched timeline events (when enabled & loaded)
+  const timelineHits: SemanticTimelineWorkerHit[] = []
+  if (msg.includeTimeline && timelineVectors && timelineMeta.length > 0) {
+    const dims = timelineDimensions
+    const count = timelineMeta.length
+    const vectors = timelineVectors
+    const scales = timelineScales
+    const scoredTimeline: Array<{ meta: TimelineEventMeta; score: number }> = []
+
+    for (let i = 0; i < count; i++) {
+      const meta = timelineMeta[i]
+      if (!meta) continue
+      const offset = i * dims
+      let dot = 0
+      for (let d = 0; d < dims; d++) {
+        dot += vectors[offset + d] * queryVector[d]
+      }
+      const vecScore = scales ? dot * scales[i] : dot / 127
+      let boost = 0
+      if (effectiveTerms.length > 0) {
+        const matched = countMatchedTerms(meta.summary, effectiveTerms)
+        if (matched > 0) {
+          boost = HYBRID_LEXICAL_WEIGHT * (matched / effectiveTerms.length)
+        }
+      }
+      scoredTimeline.push({ meta, score: Math.min(1, vecScore + boost) })
+    }
+
+    scoredTimeline.sort((a, b) => b.score - a.score)
+    const topTimeline = scoredTimeline[0]?.score ?? 0
+    const cutoff = topTimeline >= 0.68 ? Math.max(0.56, topTimeline - 0.12) : 0.56
+
+    for (const entry of scoredTimeline) {
+      if (timelineHits.length >= timelineLimit) break
+      if (entry.score < cutoff) break
+      timelineHits.push({
+        eventId: entry.meta.id,
+        eraId: entry.meta.eraId,
+        score: Math.min(1, Math.max(0, entry.score)),
+      })
+    }
+  }
+
+  workerScope.postMessage({
+    type: 'palette-search-result',
+    requestId: msg.requestId,
+    elapsedMs: Math.round(performance.now() - started),
+    backend: activeBackend,
+    bibleHits,
+    timelineHits,
+  })
+}
+
 workerScope.addEventListener('message', (event) => {
   const msg = event.data
 
@@ -1467,6 +1620,21 @@ workerScope.addEventListener('message', (event) => {
           err instanceof Error
             ? err.message
             : 'Could not complete timeline Meaning Search. Please try again.',
+      })
+    })
+    return
+  }
+
+  if (msg.type === 'search-palette') {
+    latestPaletteSearchRequestId = msg.requestId
+    void runPaletteSearch(msg).catch((err) => {
+      workerScope.postMessage({
+        type: 'search-error',
+        requestId: msg.requestId,
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not complete quick Meaning Search.',
       })
     })
   }
