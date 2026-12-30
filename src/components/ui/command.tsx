@@ -53,7 +53,7 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       <DialogPortal>
-        <DialogOverlay className="command-overlay bg-transparent backdrop-blur-none sm:bg-black/50 sm:backdrop-blur-xs" />
+        <DialogOverlay className="command-overlay bg-transparent backdrop-blur-none sm:bg-black/50 sm:backdrop-blur-sm dark:sm:bg-black/65" />
         <DialogPrimitive.Content
           ref={contentRef}
           tabIndex={-1}
@@ -64,7 +64,7 @@ function CommandDialog({
             }
           }}
           className={cn(
-            'command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-transparent pt-safe text-foreground focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover/95 sm:pt-0 sm:shadow-2xl sm:backdrop-blur-md dark:sm:border-foreground/15',
+            'command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-transparent pt-safe text-foreground focus:outline-none sm:inset-auto sm:left-1/2 sm:top-[14vh] sm:h-auto sm:max-h-[min(32rem,calc(100dvh-1.5rem))] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:border-border/80 sm:bg-popover sm:pt-0 sm:shadow-2xl dark:sm:border-foreground/15',
           )}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>

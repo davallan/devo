@@ -106,7 +106,7 @@ export function VerseOfTheDayOverlay({
             event.preventDefault()
             contentRef.current?.focus({ preventScroll: true })
           }}
-          className="command-dialog-surface fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-y-auto bg-transparent pt-safe pb-safe text-foreground focus:outline-none"
+          className="command-dialog-surface command-dialog-fullscreen fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-y-auto bg-transparent pt-safe pb-safe text-foreground focus:outline-none"
         >
           <DialogTitle className="sr-only">
             {verse ? `Verse of the Day: ${verse.reference}` : 'Verse of the Day'}

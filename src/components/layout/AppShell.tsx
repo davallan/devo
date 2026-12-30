@@ -173,12 +173,12 @@ export function AppShell() {
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <div
         className={cn(
-          'flex min-h-dvh flex-1 flex-col transition-opacity duration-150 motion-reduce:transition-none',
+          'flex min-h-dvh flex-1 flex-col transition-opacity ease-out motion-reduce:transition-none motion-reduce:delay-0',
           verseOfTheDayOpen
-            ? 'pointer-events-none opacity-0'
+            ? 'pointer-events-none opacity-0 duration-100 delay-0'
             : commandPaletteOpen
-              ? 'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100'
-              : 'opacity-100',
+              ? 'pointer-events-none opacity-0 duration-100 delay-0 sm:pointer-events-auto sm:opacity-100'
+              : 'opacity-100 duration-150 delay-100',
         )}
       >
         <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
