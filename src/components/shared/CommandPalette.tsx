@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Archive,
@@ -58,8 +58,8 @@ import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
+import { useDisableMobileBackNav } from '@/hooks/useDisableMobileBackNav'
 import { useIsMobile } from '@/hooks/useIsMobile'
-import { useMobileBackDismiss } from '@/hooks/useMobileBackDismiss'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
@@ -373,17 +373,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       }`
     : null
 
-  const closePalette = useCallback(() => {
+  useDisableMobileBackNav(open && isMobile)
+
+  const closePalette = () => {
     setQuery('')
     onOpenChange(false)
-  }, [onOpenChange])
-
-  const handleMobileBackDismiss = useCallback(() => {
-    hapticTap()
-    closePalette()
-  }, [closePalette])
-
-  useMobileBackDismiss(open && isMobile, handleMobileBackDismiss)
+  }
 
   const runAction = (action: () => void) => {
     hapticTap()
