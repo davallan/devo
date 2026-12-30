@@ -1,12 +1,18 @@
 import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from 'idb'
-import type { ApiTranslationBookChapter } from 'free-use-bible-api'
+import type {
+  ApiDatasetCategorizedVerse,
+  ApiDatasetVersesHoliday,
+  ApiTranslationBookChapter,
+} from 'free-use-bible-api'
 import type { Testament } from '@/features/bible/data/bibleBooks'
 import type { ChapterRef } from '@/features/bible/data/readingPlan'
 
 export const OFFLINE_BIBLE_DB_NAME = 'devo-bible'
-export const OFFLINE_BIBLE_DB_VERSION = 2
+export const OFFLINE_BIBLE_DB_VERSION = 3
 export const OFFLINE_BIBLE_SCHEMA_VERSION = 2
 export const SEMANTIC_INDEX_VERSION = 3
+export const VERSE_OF_THE_DAY_DATASET_KEY = 'verse-of-the-day'
+export const VERSE_OF_THE_DAY_DATASET_VERSION = 1
 export const DEFAULT_OFFLINE_TRANSLATION = 'BSB'
 export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
@@ -111,6 +117,16 @@ export interface OfflineSemanticIndexSummary {
   downloadedAt: number
 }
 
+export interface OfflineVerseOfTheDayDataset {
+  key: string
+  version: number
+  verses: ApiDatasetCategorizedVerse[]
+  holidays: ApiDatasetVersesHoliday[]
+  verseCount: number
+  byteLength: number
+  downloadedAt: number
+}
+
 export interface DevoBibleDB extends DBSchema {
   meta: {
     key: string
@@ -135,6 +151,10 @@ export interface DevoBibleDB extends DBSchema {
   semantic: {
     key: string
     value: OfflineSemanticIndexRecord
+  }
+  votd: {
+    key: string
+    value: OfflineVerseOfTheDayDataset
   }
 }
 
@@ -201,6 +221,9 @@ export function getOfflineBibleDb(): Promise<IDBPDatabase<DevoBibleDB> | null> {
         }
         if (!db.objectStoreNames.contains('semantic')) {
           db.createObjectStore('semantic', { keyPath: 'key' })
+        }
+        if (!db.objectStoreNames.contains('votd')) {
+          db.createObjectStore('votd', { keyPath: 'key' })
         }
       },
       blocking(_currentVersion, _blockedVersion, event) {
@@ -336,12 +359,16 @@ export async function clearOfflineBibleData(
   const db = await getOfflineBibleDb()
   if (!db) return
 
-  const tx = db.transaction(['meta', 'chapters', 'verses', 'lexicon', 'semantic'], 'readwrite')
+  const tx = db.transaction(
+    ['meta', 'chapters', 'verses', 'lexicon', 'semantic', 'votd'],
+    'readwrite',
+  )
   await Promise.all([
     tx.objectStore('chapters').clear(),
     tx.objectStore('verses').clear(),
     tx.objectStore('lexicon').clear(),
     tx.objectStore('semantic').clear(),
+    tx.objectStore('votd').clear(),
     tx.objectStore('meta').put(createIdleOfflineMeta(translationId)),
   ])
   await tx.done
@@ -415,6 +442,41 @@ export async function clearSemanticIndexData(
     }
   }
   await clearTransformersBrowserCache()
+}
+
+/** Reads the locally stored Verse of the Day dataset from IndexedDB. */
+export async function getVerseOfTheDayDataset(): Promise<OfflineVerseOfTheDayDataset | null> {
+  const db = await getOfflineBibleDb()
+  if (!db) return null
+  try {
+    const record = await db.get('votd', VERSE_OF_THE_DAY_DATASET_KEY)
+    if (!record || !Array.isArray(record.verses) || record.verses.length === 0) {
+      return null
+    }
+    return record
+  } catch {
+    return null
+  }
+}
+
+/** Persists the downloaded Verse of the Day dataset in IndexedDB. */
+export async function putVerseOfTheDayDataset(
+  record: OfflineVerseOfTheDayDataset,
+): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  await db.put('votd', record)
+}
+
+/** Deletes the locally stored Verse of the Day dataset from IndexedDB. */
+export async function clearVerseOfTheDayDataset(): Promise<void> {
+  const db = await getOfflineBibleDb()
+  if (!db) return
+  try {
+    await db.delete('votd', VERSE_OF_THE_DAY_DATASET_KEY)
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 /**

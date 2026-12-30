@@ -33,6 +33,7 @@ import {
   Sparkles,
   Square,
   Sun,
+  Sunrise,
   Type,
   X,
 } from 'lucide-react'
@@ -341,9 +342,14 @@ function TodayReadingSubItems({
 interface CommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onOpenVerseOfTheDay?: () => void
 }
 
-export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
+export function CommandPalette({
+  open,
+  onOpenChange,
+  onOpenVerseOfTheDay,
+}: CommandPaletteProps) {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { isPublicMode } = useAuth()
@@ -408,6 +414,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   const dailyPracticeGroup = !isPublicMode && (
     <CommandGroup heading="Daily Practice">
+      {onOpenVerseOfTheDay && (
+        <CommandItem
+          value="Verse of the Day daily verse votd scripture"
+          onSelect={() => runAction(onOpenVerseOfTheDay)}
+        >
+          <Sunrise className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="font-medium">Verse of the Day</span>
+        </CommandItem>
+      )}
       <CommandItem
         value="Today's Reading daily devo read plan"
         onSelect={() =>

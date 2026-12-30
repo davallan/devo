@@ -14,6 +14,10 @@ import {
   removeSemanticIndexData,
   SEMANTIC_BIBLE_META_QUERY_KEY,
 } from '@/features/bible/lib/semanticSearchSync'
+import {
+  setVerseOfTheDayEnabled,
+  VERSE_OF_THE_DAY_DATASET_QUERY_KEY,
+} from '@/features/bible/lib/verseOfTheDay'
 import { queryClient } from '@/lib/queryClient'
 
 export const OFFLINE_BIBLE_META_QUERY_KEY = ['offline-bible-meta', DEFAULT_OFFLINE_TRANSLATION] as const
@@ -224,9 +228,11 @@ export async function removeOfflineBibleDatabase(): Promise<void> {
   try {
     await removeSemanticIndexData()
     await deleteOfflineBibleDatabase()
+    setVerseOfTheDayEnabled(false)
     setState(INITIAL_SYNC_STATE)
     queryClient.setQueryData(OFFLINE_BIBLE_CHAPTER_COUNT_QUERY_KEY, 0)
     queryClient.setQueryData(SEMANTIC_BIBLE_META_QUERY_KEY, null)
+    queryClient.setQueryData(VERSE_OF_THE_DAY_DATASET_QUERY_KEY, null)
     invalidateOfflineQueries(createIdleOfflineMeta(DEFAULT_OFFLINE_TRANSLATION), true)
   } catch {
     setState({

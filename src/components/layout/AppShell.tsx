@@ -9,6 +9,12 @@ import { useAuth } from '@/contexts/auth-context'
 import { usePreferences } from '@/contexts/preferences-context'
 import { Toaster } from '@/contexts/ToastContext'
 import { AmbientAudioOverlay } from '@/features/bible/components/AmbientAudioOverlay'
+import { useVerseOfTheDay } from '@/features/bible/hooks/useVerseOfTheDay'
+import {
+  hasShownVerseOfTheDayForDate,
+  markVerseOfTheDayShown,
+  VERSE_OF_THE_DAY_OPEN_EVENT,
+} from '@/features/bible/lib/verseOfTheDay'
 import { isStandaloneFormRoute, saveFormReturnHref } from '@/lib/formReturn'
 import { hapticTap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
@@ -16,6 +22,12 @@ import { cn } from '@/lib/utils'
 const LazyCommandPalette = lazy(() =>
   import('@/components/shared/CommandPalette').then((mod) => ({
     default: mod.CommandPalette,
+  })),
+)
+
+const LazyVerseOfTheDayOverlay = lazy(() =>
+  import('@/features/bible/components/VerseOfTheDayOverlay').then((mod) => ({
+    default: mod.VerseOfTheDayOverlay,
   })),
 )
 
@@ -27,13 +39,30 @@ export function AppShell() {
   const { onboardingCompleted, preferencesLoaded } = usePreferences()
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [hasOpenedPalette, setHasOpenedPalette] = useState(false)
+  const [verseOfTheDayOpen, setVerseOfTheDayOpen] = useState(false)
+  const [hasOpenedVotd, setHasOpenedVotd] = useState(false)
   const isFormRoute = isStandaloneFormRoute(pathname)
   const isOnboardingRoute = pathname === '/onboarding' || pathname.startsWith('/onboarding/')
   const isWelcomeRoute = pathname === '/welcome' || pathname === '/welcome/'
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
+  const isLegalRoute =
+    pathname === '/copyright' || pathname === '/privacy' || pathname === '/terms'
   const commandPaletteActive = !isPublicMode && !isOnboardingRoute
+  const verseOfTheDay = useVerseOfTheDay({
+    resolveToday: verseOfTheDayOpen || hasOpenedVotd,
+  })
+  const canAutoShowVerseOfTheDay =
+    !isPublicMode &&
+    preferencesLoaded &&
+    onboardingCompleted &&
+    !isOnboardingRoute &&
+    !isWelcomeRoute &&
+    !isSettingsRoute &&
+    !isFormRoute &&
+    !isLegalRoute &&
+    verseOfTheDay.isActive
   const hideFloatingNav =
     isFormRoute ||
     isOnboardingRoute ||
@@ -67,6 +96,7 @@ export function AppShell() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        setVerseOfTheDayOpen(false)
         setHasOpenedPalette(true)
         setCommandPaletteOpen((prev) => !prev)
       }
@@ -74,6 +104,34 @@ export function AppShell() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [commandPaletteActive])
+
+  useEffect(() => {
+    if (!canAutoShowVerseOfTheDay || commandPaletteOpen || verseOfTheDayOpen) return
+    if (hasShownVerseOfTheDayForDate(verseOfTheDay.todayKey)) return
+    const timer = window.setTimeout(() => {
+      if (hasShownVerseOfTheDayForDate(verseOfTheDay.todayKey)) return
+      markVerseOfTheDayShown(verseOfTheDay.todayKey)
+      setHasOpenedVotd(true)
+      setVerseOfTheDayOpen(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [
+    canAutoShowVerseOfTheDay,
+    commandPaletteOpen,
+    verseOfTheDayOpen,
+    verseOfTheDay.todayKey,
+  ])
+
+  useEffect(() => {
+    const handleExternalOpen = () => {
+      if (!verseOfTheDay.isActive) return
+      setCommandPaletteOpen(false)
+      setHasOpenedVotd(true)
+      setVerseOfTheDayOpen(true)
+    }
+    window.addEventListener(VERSE_OF_THE_DAY_OPEN_EVENT, handleExternalOpen)
+    return () => window.removeEventListener(VERSE_OF_THE_DAY_OPEN_EVENT, handleExternalOpen)
+  }, [verseOfTheDay.isActive])
 
   useEffect(() => {
     if (!commandPaletteActive || hasOpenedPalette) return
@@ -94,8 +152,17 @@ export function AppShell() {
   const handleOpenCommandPalette = () => {
     if (!commandPaletteActive) return
     hapticTap()
+    setVerseOfTheDayOpen(false)
     setHasOpenedPalette(true)
     setCommandPaletteOpen(true)
+  }
+
+  const handleOpenVerseOfTheDay = () => {
+    if (!verseOfTheDay.isActive) return
+    markVerseOfTheDayShown(verseOfTheDay.todayKey)
+    setCommandPaletteOpen(false)
+    setHasOpenedVotd(true)
+    setVerseOfTheDayOpen(true)
   }
 
   if (!preferencesLoaded || needsOnboardingRedirect) {
@@ -107,9 +174,11 @@ export function AppShell() {
       <div
         className={cn(
           'flex min-h-dvh flex-1 flex-col transition-opacity duration-150 motion-reduce:transition-none',
-          commandPaletteOpen
-            ? 'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100'
-            : 'opacity-100',
+          verseOfTheDayOpen
+            ? 'pointer-events-none opacity-0'
+            : commandPaletteOpen
+              ? 'pointer-events-none opacity-0 sm:pointer-events-auto sm:opacity-100'
+              : 'opacity-100',
         )}
       >
         <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
@@ -161,6 +230,18 @@ export function AppShell() {
           <LazyCommandPalette
             open={commandPaletteOpen}
             onOpenChange={setCommandPaletteOpen}
+            onOpenVerseOfTheDay={verseOfTheDay.isActive ? handleOpenVerseOfTheDay : undefined}
+          />
+        </Suspense>
+      )}
+      {hasOpenedVotd && (
+        <Suspense fallback={null}>
+          <LazyVerseOfTheDayOverlay
+            open={verseOfTheDayOpen}
+            onOpenChange={setVerseOfTheDayOpen}
+            verse={verseOfTheDay.todayVerse}
+            loading={verseOfTheDay.isLoadingVerse}
+            error={verseOfTheDay.verseError}
           />
         </Suspense>
       )}
