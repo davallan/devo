@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ArrowRight, Clock, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react'
+import {
+  ArrowRight,
+  Calendar,
+  Clock,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  Search,
+  Sparkles,
+  User,
+  Users,
+} from 'lucide-react'
 import { ListRowsSkeleton } from '@/components/shared/ContentSkeleton'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -20,11 +31,13 @@ import {
   parseBibleReferenceQuery,
   type Testament,
 } from '@/features/bible/data/bibleBooks'
+import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import { useBibleSearchQuery } from '@/features/bible/hooks/useBibleSearch'
 import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticBibleSearchQuery } from '@/features/bible/hooks/useSemanticBibleSearch'
 import { splitHighlightSegments } from '@/features/bible/lib/bibleSearchEngine'
+import { searchBibleGraphDirectory } from '@/features/bible/lib/theographicApi'
 import {
   clearRecentBibleSearches,
   loadRecentBibleSearches,
@@ -110,6 +123,8 @@ export function BibleSearchPage() {
   const { biblePosition } = usePreferences()
   const { isReady, isLoadingMeta } = useOfflineBible()
   const semantic = useSemanticBible()
+  const bibleGraph = useBibleGraph()
+  const bibleGraphActive = !isPublicMode && bibleGraph.isActive
 
   const searchMode: SearchMode = search.mode === 'semantic' ? 'semantic' : 'keyword'
   const currentBook = getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
@@ -286,6 +301,11 @@ export function BibleSearchPage() {
   }
 
   const trimmedQuery = queryInput.trim()
+
+  const graphMatches = useMemo(() => {
+    if (!bibleGraphActive || trimmedQuery.length < 2) return []
+    return searchBibleGraphDirectory(bibleGraph.directory, trimmedQuery, 6)
+  }, [bibleGraphActive, bibleGraph.directory, trimmedQuery])
   const response = searchQuery.data
   const results = response?.results ?? []
   const semanticResponse = semanticSearchQuery.data
@@ -445,6 +465,44 @@ export function BibleSearchPage() {
             <span>Jump to {referenceLabel}</span>
             <ArrowRight className="h-4 w-4 shrink-0" />
           </button>
+        )}
+
+        {graphMatches.length > 0 && (
+          <Card>
+            <CardContent className="space-y-2 p-3 sm:p-4">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                People, Places &amp; Events
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {graphMatches.map((match) => (
+                  <Link
+                    key={`${match.type}:${match.id}`}
+                    to="/bible/graph/$type/$id"
+                    params={{ type: match.type, id: match.id }}
+                    onClick={() => {
+                      hapticTap()
+                      window.scrollTo({ top: 0 })
+                    }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+                  >
+                    {match.type === 'people' ? (
+                      <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    ) : match.type === 'places' ? (
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    ) : match.type === 'events' ? (
+                      <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    ) : (
+                      <Users className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    )}
+                    <span>{match.name}</span>
+                    {match.subtitle && (
+                      <span className="text-[11px] text-muted-foreground">· {match.subtitle}</span>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {isReady && searchMode === 'semantic' && isSemanticDownloaded && semantic.needsUpdate && (

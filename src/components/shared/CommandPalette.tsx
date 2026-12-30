@@ -8,10 +8,12 @@ import {
   Bookmark,
   BookMarked,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Circle,
+  Clock,
   Feather,
   Hash,
   HeartHandshake,
@@ -19,6 +21,7 @@ import {
   History,
   Library,
   Loader2,
+  MapPin,
   Monitor,
   Moon,
   NotebookPen,
@@ -35,6 +38,8 @@ import {
   Sun,
   Sunrise,
   Type,
+  User,
+  Users,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -58,7 +63,9 @@ import { usePreferences } from '@/contexts/preferences-context'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
+import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
+import { searchBibleGraphDirectory } from '@/features/bible/lib/theographicApi'
 import { useDisableMobileBackNav } from '@/hooks/useDisableMobileBackNav'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
@@ -357,6 +364,8 @@ export function CommandPalette({
   const todayKey = useTodayDateKey()
   const { theme, setTheme, readingSettings, updateReadingSettings } = usePreferences()
   const audio = usePassageAudio()
+  const bibleGraph = useBibleGraph()
+  const bibleGraphActive = !isPublicMode && bibleGraph.isActive
   const isMobile = useIsMobile()
   const [query, setQuery] = useState('')
 
@@ -364,6 +373,11 @@ export function CommandPalette({
   const normalizedQuery = query.trim().replace(/\s+/g, ' ')
   const isSearching = normalizedQuery.length > 0
   const isBibleMode = pathname === '/bible' || pathname.startsWith('/bible/')
+
+  const graphMatches = useMemo(() => {
+    if (!bibleGraphActive || normalizedQuery.length < 2) return []
+    return searchBibleGraphDirectory(bibleGraph.directory, normalizedQuery, 5)
+  }, [bibleGraphActive, bibleGraph.directory, normalizedQuery])
 
   const parsedRef = useMemo(
     () => parseBibleReferenceQuery(normalizedQuery, { allowBookOnly: true }),
@@ -571,6 +585,16 @@ export function CommandPalette({
               <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>Reading History</span>
             </CommandItem>
+            {bibleGraphActive && (
+              <CommandItem
+                value="Bible Timeline chronology events graph history"
+                className={childItemClassName}
+                onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>Bible Timeline</span>
+              </CommandItem>
+            )}
           </>
         )}
       </CommandSubGroup>
@@ -785,6 +809,41 @@ export function CommandPalette({
                   </CommandItem>
                 </>
               )}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        )}
+
+        {graphMatches.length > 0 && (
+          <>
+            <CommandGroup heading="Bible Graph">
+              {graphMatches.map((match) => (
+                <CommandItem
+                  key={`${match.type}:${match.id}`}
+                  value={`${normalizedQuery} ${match.name} ${match.subtitle ?? ''}`}
+                  onSelect={() =>
+                    runAction(() => {
+                      void navigate({
+                        to: '/bible/graph/$type/$id',
+                        params: { type: match.type, id: match.id },
+                      })
+                      window.scrollTo({ top: 0 })
+                    })
+                  }
+                >
+                  {match.type === 'people' ? (
+                    <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  ) : match.type === 'places' ? (
+                    <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  ) : match.type === 'events' ? (
+                    <Calendar className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  ) : (
+                    <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  )}
+                  <span className="truncate font-medium">{match.name}</span>
+                  {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
+                </CommandItem>
+              ))}
             </CommandGroup>
             <CommandSeparator />
           </>

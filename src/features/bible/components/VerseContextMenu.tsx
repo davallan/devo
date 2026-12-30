@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   Bookmark,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -14,11 +15,13 @@ import {
   Highlighter,
   Image as ImageIcon,
   Loader2,
+  MapPin,
   NotebookPen,
   Plus,
   Search,
   Share2,
   Tag,
+  User,
   X,
 } from 'lucide-react'
 import {
@@ -35,6 +38,7 @@ import type {
   HighlightTag,
   SelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import type { VerseGraphEntityChip } from '@/features/bible/lib/theographicApi'
 import type { ExtractedVerse } from '@/features/bible/lib/verseSelection'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { hapticSuccess, hapticTap } from '@/lib/haptics'
@@ -74,6 +78,8 @@ interface VerseContextMenuProps {
   returnTarget?: VerseContextReturnTarget | null
   highlightControl?: VerseHighlightControl | null
   bookmarkControl?: VerseBookmarkControl | null
+  verseEntities?: readonly VerseGraphEntityChip[]
+  onSelectEntity?: (entity: VerseGraphEntityChip) => void
   onCopy?: () => void
   onShare?: () => void
   onCreateImage?: () => void
@@ -94,6 +100,8 @@ export function VerseContextMenu({
   returnTarget = null,
   highlightControl = null,
   bookmarkControl = null,
+  verseEntities,
+  onSelectEntity,
   onCopy,
   onShare,
   onCreateImage,
@@ -205,8 +213,10 @@ export function VerseContextMenu({
   // When highlightControl is absent (e.g. Devotional quotes), show the primary action buttons directly
   // in compact mode; only show expand toggle when there is meaningful secondary content to reveal.
   const showCompactActionRow = !highlightControl && primaryActionsCount > 0
+  const hasVerseEntities = Boolean(verseEntities && verseEntities.length > 0 && onSelectEntity)
   const hasExpandableContent =
     verseFootnotes.length > 0 ||
+    hasVerseEntities ||
     (highlightControl !== null && expandedActionsCount > 0) ||
     (!highlightControl && Boolean(onShare || onCreateImage))
 
@@ -884,6 +894,36 @@ export function VerseContextMenu({
   const expandedBody = hasExpandableContent ? (
     <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain border-t border-border/60 pt-3 pr-0.5 touch-pan-y">
       {expandedActionGrid}
+
+      {hasVerseEntities && verseEntities && onSelectEntity && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            In This Verse ({verseEntities.length})
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {verseEntities.map((entity) => (
+              <button
+                key={`${entity.type}:${entity.id}`}
+                type="button"
+                onClick={() => {
+                  hapticTap()
+                  onSelectEntity(entity)
+                }}
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {entity.type === 'people' ? (
+                  <User className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                ) : entity.type === 'places' ? (
+                  <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                ) : (
+                  <Calendar className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                <span className="truncate">{entity.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {verseFootnotes.length > 0 && (
         <div

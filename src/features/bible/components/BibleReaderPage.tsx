@@ -27,6 +27,7 @@ import {
   getCustomPlanStatus,
   getDailyReading,
 } from '@/features/bible/data/readingPlan'
+import { useBibleGraph, useTheographicChapter } from '@/features/bible/hooks/useBibleGraph'
 import { useBookmarks } from '@/features/bible/hooks/useBookmarks'
 import {
   bsbPassageQueryKey,
@@ -43,6 +44,7 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import { getEntitiesForVerses } from '@/features/bible/lib/theographicApi'
 import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
 import { useReflections } from '@/features/reflect/hooks/useReflections'
@@ -180,6 +182,8 @@ export function BibleReaderPage() {
   ])
 
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
+  const bibleGraph = useBibleGraph()
+  const bibleGraphActive = !isPublicMode && bibleGraph.isActive
 
   const bookmarkedPassageIds = useMemo(() => {
     if (isPublicMode) return undefined
@@ -356,6 +360,26 @@ export function BibleReaderPage() {
       },
     }
   }, [isPublicMode, selectedVerse, isBookmarked, toggleBookmark, showToast])
+
+  const selectedFirstVerse = selectedVerse?.items[0]
+  const { data: selectedChapterGraph = null } = useTheographicChapter(
+    selectedFirstVerse?.bookId ?? '',
+    selectedFirstVerse?.chapter ?? 0,
+    bibleGraphActive && Boolean(selectedFirstVerse?.bookId && selectedFirstVerse?.chapter),
+  )
+
+  const selectedVerseEntities = useMemo(() => {
+    if (!bibleGraphActive || !selectedVerse || !selectedChapterGraph || !selectedFirstVerse) {
+      return undefined
+    }
+    const verses = selectedVerse.items
+      .filter(
+        (item) =>
+          item.bookId === selectedFirstVerse.bookId && item.chapter === selectedFirstVerse.chapter,
+      )
+      .map((item) => item.verse)
+    return getEntitiesForVerses(selectedChapterGraph, verses)
+  }, [bibleGraphActive, selectedVerse, selectedChapterGraph, selectedFirstVerse])
 
   const setDateSearch = (nextDateKey: string | undefined) => {
     const resolved = nextDateKey ?? todayKey
@@ -611,6 +635,19 @@ export function BibleReaderPage() {
         errorMessage={saveError}
         highlightControl={highlightControl}
         bookmarkControl={bookmarkControl}
+        verseEntities={selectedVerseEntities}
+        onSelectEntity={
+          bibleGraphActive
+            ? (entity) => {
+                clearSelection()
+                void navigate({
+                  to: '/bible/graph/$type/$id',
+                  params: { type: entity.type, id: entity.id },
+                })
+                window.scrollTo({ top: 0 })
+              }
+            : undefined
+        }
         onCopy={() => void copySelectedVerse()}
         onShare={() => void shareSelectedVerse()}
         onCreateImage={

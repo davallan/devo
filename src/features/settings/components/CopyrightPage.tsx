@@ -74,6 +74,42 @@ export function CopyrightPage() {
           </p>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base">Theographic Bible Metadata &amp; Easton’s Dictionary</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+          <p>
+            Optional Bible Graph Data (people, places, family relationships, events, and timeline)
+            is powered by <span className="font-medium text-foreground">Theographic Bible Metadata</span>{' '}
+            by Robert Rouse (Viz.Bible), licensed under Creative Commons Attribution-ShareAlike 4.0
+            International (CC BY-SA 4.0), served via the Free Use Bible API. Historical descriptions
+            include entries from Easton’s Bible Dictionary (public domain), and event dates follow
+            Dr. Floyd Nolen Jones’s chronology.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <a
+              href="https://github.com/robertrouse/theographic-bible-metadata"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              Theographic on GitHub
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              CC BY-SA 4.0
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
