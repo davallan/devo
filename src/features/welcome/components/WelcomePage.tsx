@@ -8,7 +8,9 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Feather,
+  GitBranch,
   Headphones,
   HeartHandshake,
   Highlighter,
@@ -36,7 +38,14 @@ const SHOWCASE_OPTIONS: ReadonlyArray<SegmentedControlOption<ShowcaseTab>> = [
   { value: 'pray', label: 'Pray', icon: HeartHandshake },
 ]
 
-const ACCOUNT_FEATURES = [
+interface AccountFeature {
+  icon: typeof Highlighter
+  title: string
+  description: string
+  badge?: string
+}
+
+const ACCOUNT_FEATURES: readonly AccountFeature[] = [
   {
     icon: Highlighter,
     title: 'Highlights, Tags & Bookmarks',
@@ -69,11 +78,25 @@ const ACCOUNT_FEATURES = [
   },
   {
     icon: ImageIcon,
-    title: 'Verse Images & Cloud Sync',
+    title: 'Verse of the Day & Verse Images',
     description:
-      'Create shareable Scripture images styled in Devo’s reading themes, with your notes, progress, and prayers synced seamlessly.',
+      'Open each day with an offline Verse of the Day overlay and create shareable Scripture images styled in Devo’s reading themes.',
   },
-] as const
+  {
+    icon: Clock,
+    title: 'Interactive Bible Timeline',
+    description:
+      'Trace 450 biblical events on a time-scaled visual timeline across 8 eras, with on-device meaning search to map themes across Scripture.',
+    badge: 'Beta',
+  },
+  {
+    icon: GitBranch,
+    title: 'Bible Graph: People & Places',
+    description:
+      'Explore connected people, family trees, places, and historical events right beside every chapter—available as an optional add-on.',
+    badge: 'Beta',
+  },
+]
 
 const RHYTHM_PILLARS = [
   {
@@ -478,7 +501,7 @@ export function WelcomePage() {
         </div>
 
         <ul role="list" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {ACCOUNT_FEATURES.map(({ icon: Icon, title, description }) => (
+          {ACCOUNT_FEATURES.map(({ icon: Icon, title, description, badge }) => (
             <li key={title}>
               <Card className="h-full bg-card/85">
                 <CardContent className="flex h-full items-start gap-3.5 p-4">
@@ -486,9 +509,19 @@ export function WelcomePage() {
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 space-y-1">
-                    <h3 className="font-serif text-base font-semibold leading-snug text-foreground">
-                      {title}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="font-serif text-base font-semibold leading-snug text-foreground">
+                        {title}
+                      </h3>
+                      {badge && (
+                        <Badge
+                          variant="outline"
+                          className="border-primary/35 bg-primary/5 px-1.5 py-0 text-[10px] font-medium text-primary"
+                        >
+                          {badge}
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
                   </div>
                 </CardContent>

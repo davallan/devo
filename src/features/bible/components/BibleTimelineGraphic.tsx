@@ -118,7 +118,7 @@ export function EraConstellationRibbon({
     const scoreSpan = Math.max(0.05, maxScore - minScore)
 
     const interEraNormalGap = 0
-    const interEraBreakGap = 36
+    const interEraBreakGap = 44
     let cursorX = 0
 
     const interEraConnectors: Array<{
@@ -179,15 +179,15 @@ export function EraConstellationRibbon({
       }
 
       const totalCum = Math.max(1, cum)
-      // Era band width scales smoothly with compressed active time while giving every label clean breathing room
-      const minLabelWidth = Math.ceil(era.shortLabel.length * 6.4 + 16)
+      // Era band width scales smoothly with compressed active time while giving labels & clusters generous room
+      const minLabelWidth = Math.ceil(era.shortLabel.length * 7.8 + 28)
       const width = Math.round(
-        Math.max(76, minLabelWidth, 46 + Math.sqrt(Math.max(12, totalCum)) * 4),
+        Math.max(112, minLabelWidth, 72 + Math.sqrt(Math.max(12, totalCum)) * 5.6),
       )
       const x0 = cursorX
       cursorX += width
 
-      const innerPad = 12
+      const innerPad = 16
       const innerSpan = Math.max(1, width - innerPad * 2)
 
       // Compute broken horizontal meridian segments inside this era (splitting cleanly at internal breaks)
@@ -341,7 +341,7 @@ export function EraConstellationRibbon({
         <div className="relative -mx-3 sm:mx-0">
           <div
             ref={scrollContainerRef}
-            className="overflow-x-auto overscroll-x-contain touch-pan-x border-y border-border/60 sm:border-x"
+            className="timeline-ribbon-scroll overflow-x-auto overscroll-x-contain touch-pan-x border-y border-border/60 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden sm:border-x"
           >
             <div style={{ minWidth: `${layout.totalWidth}px` }} className="w-full">
               <svg
@@ -585,11 +585,11 @@ export function EraConstellationRibbon({
               </svg>
             </div>
           </div>
-          {/* Left edge fade + scroll button when scrolled right */}
+          {/* Left edge fade + accentuated scroll button when scrolled right */}
           <div
             aria-hidden={!scrollEdges.canLeft}
             className={cn(
-              'pointer-events-none absolute inset-y-px left-0 flex items-center bg-linear-to-r from-card via-card/80 to-transparent pl-1.5 pr-4 transition-opacity duration-200 motion-reduce:transition-none',
+              'pointer-events-none absolute inset-y-px left-0 flex items-center bg-linear-to-r from-card via-card/90 to-transparent pl-2 pr-6 transition-opacity duration-200 motion-reduce:transition-none',
               scrollEdges.canLeft ? 'opacity-100' : 'opacity-0',
             )}
           >
@@ -599,19 +599,19 @@ export function EraConstellationRibbon({
               aria-label="Scroll timeline left"
               onClick={() => scrollTimelineBy(-1)}
               className={cn(
-                'flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-xs backdrop-blur-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-primary/45 bg-card text-primary shadow-sm ring-1 ring-primary/15 transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 scrollEdges.canLeft ? 'pointer-events-auto' : 'pointer-events-none',
               )}
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.25} aria-hidden="true" />
             </button>
           </div>
 
-          {/* Right edge fade + scroll button when more eras extend right */}
+          {/* Right edge fade + accentuated scroll button when more eras extend right */}
           <div
             aria-hidden={!scrollEdges.canRight}
             className={cn(
-              'pointer-events-none absolute inset-y-px right-0 flex items-center bg-linear-to-l from-card via-card/80 to-transparent pl-4 pr-1.5 transition-opacity duration-200 motion-reduce:transition-none',
+              'pointer-events-none absolute inset-y-px right-0 flex items-center bg-linear-to-l from-card via-card/90 to-transparent pl-6 pr-2 transition-opacity duration-200 motion-reduce:transition-none',
               scrollEdges.canRight ? 'opacity-100' : 'opacity-0',
             )}
           >
@@ -621,11 +621,11 @@ export function EraConstellationRibbon({
               aria-label="Scroll timeline right"
               onClick={() => scrollTimelineBy(1)}
               className={cn(
-                'flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-card/95 text-foreground shadow-xs backdrop-blur-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-primary/45 bg-card text-primary shadow-sm ring-1 ring-primary/15 transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 scrollEdges.canRight ? 'pointer-events-auto' : 'pointer-events-none',
               )}
             >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.25} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -1013,13 +1013,17 @@ export function SemanticTimelineSkeleton({ label }: { label: string }) {
               />
               <span className="absolute left-4 top-[28px] z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-border bg-card md:left-1/2" />
               <div className="w-full md:w-[46%]">
-                <div className="animate-pulse space-y-2.5 rounded-xl border border-border/80 bg-card/90 p-3.5 sm:p-4">
-                  <div className="flex items-center gap-2">
-                    <div className="h-4 w-14 rounded-full bg-muted" />
-                    <div className="h-4 w-16 rounded-full bg-muted/70" />
-                  </div>
+                <div
+                  className={cn(
+                    'flex animate-pulse flex-col space-y-2 px-3 py-2.5 sm:px-3.5',
+                    !isRightDesktop && 'md:items-end',
+                  )}
+                >
                   <div className="h-4 w-4/5 rounded bg-muted" />
-                  <div className="h-3 w-20 rounded bg-muted/70" />
+                  <div className="flex items-center gap-2">
+                    <div className="h-3 w-14 rounded bg-muted/75" />
+                    <div className="h-3 w-12 rounded bg-muted/60" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1160,20 +1164,17 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
             <div
               key={seg.key}
               className={cn(
-                'relative flex items-center gap-3 pb-3 md:justify-center',
-                seg.hasLineAbove ? 'pt-3' : 'pt-1',
+                'relative flex items-center gap-3 pb-6 md:justify-center',
+                seg.hasLineAbove ? 'pt-4' : 'pt-1',
               )}
             >
-              {/* Local spine segment entering/leaving the era milestone banner */}
-              {seg.hasLineAbove && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-0 h-1/2 w-[1.5px] -translate-x-1/2 bg-primary/45 md:left-1/2"
-                />
-              )}
+              {/* Local spine segment seamlessly connecting into/out of the era milestone banner */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 left-4 h-1/2 w-[1.5px] -translate-x-1/2 bg-primary/45 md:left-1/2"
+                className={cn(
+                  'pointer-events-none absolute bottom-0 left-4 w-[1.5px] -translate-x-1/2 bg-primary/45 md:left-1/2',
+                  seg.hasLineAbove ? 'top-0' : 'top-6',
+                )}
               />
 
               <span
@@ -1182,7 +1183,7 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
               >
                 <Calendar className="h-3.5 w-3.5" />
               </span>
-              <div className="relative z-10 inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-full border border-primary/35 bg-card px-4 py-1.5 shadow-xs">
+              <div className="relative z-10 inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-2xl border border-primary/35 bg-card px-5 py-2.5 shadow-xs sm:rounded-full sm:px-6">
                 <h2 className="font-serif text-sm font-semibold text-foreground sm:text-base">
                   {seg.era.label}
                 </h2>
@@ -1201,17 +1202,12 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
         const isExpanded = expandedEventIds.has(node.event.id)
         const hasOpened = openedEventIds.has(node.event.id)
         const matchScore = matchScores?.get(node.event.id)
-        // Visual magnitude bars (1–5) derived logarithmically from Scripture references
-        const magnitudeBars = Math.min(
-          5,
-          Math.max(1, Math.round(Math.log2(node.event.numberOfReferences + 1))),
-        )
 
         return (
           <div
             key={seg.key}
             className={cn(
-              'relative flex items-start py-1.5 pl-10 md:pl-0',
+              'relative flex items-start py-1 pl-10 md:pl-0',
               isRightDesktop ? 'md:justify-end' : 'md:justify-start',
             )}
           >
@@ -1220,15 +1216,15 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
               aria-hidden="true"
               className={cn(
                 'pointer-events-none absolute left-4 top-0 w-[1.5px] -translate-x-1/2 bg-primary/45 md:left-1/2',
-                isLast ? 'h-[28px]' : 'bottom-0',
+                isLast ? 'h-[24px]' : 'bottom-0',
               )}
             />
 
-            {/* Horizontal connector stem linking meridian spine to card */}
+            {/* Horizontal connector stem linking meridian spine to entry */}
             <span
               aria-hidden="true"
               className={cn(
-                'pointer-events-none absolute top-[28px] z-0 h-px -translate-y-1/2 bg-border',
+                'pointer-events-none absolute top-[24px] z-0 h-px -translate-y-1/2 bg-primary/25',
                 'left-4 w-6',
                 isRightDesktop ? 'md:left-1/2 md:w-[4%]' : 'md:left-auto md:right-1/2 md:w-[4%]',
               )}
@@ -1238,7 +1234,7 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
             <span
               aria-hidden="true"
               className={cn(
-                'absolute left-4 top-[28px] z-10 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:left-1/2',
+                'absolute left-4 top-[24px] z-10 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:left-1/2',
                 node.isLandmark
                   ? 'h-3.5 w-3.5 border-2 border-primary bg-card ring-4 ring-primary/15'
                   : 'h-2.5 w-2.5 border-2 border-primary/70 bg-card',
@@ -1246,86 +1242,83 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
               )}
             />
 
-            {/* Event Card */}
+            {/* Timeline Entry — clean unboxed typography until expanded into a card */}
             <div className="w-full md:w-[46%]">
               <div
                 className={cn(
-                  'rounded-xl border bg-card/95 shadow-2xs transition-[border-color,box-shadow] duration-200 ease-out',
-                  node.isLandmark
-                    ? 'border-primary/30 bg-[color-mix(in_srgb,var(--primary)_3%,var(--card))]'
-                    : 'border-border/85',
-                  isExpanded && 'border-primary/50 shadow-sm',
+                  'rounded-xl border transition-[background-color,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                  isExpanded
+                    ? 'border-primary/40 bg-card/95 shadow-sm backdrop-blur-xs'
+                    : 'border-transparent bg-transparent hover:bg-card/55',
                 )}
               >
                 <button
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => toggleEvent(node.event.id)}
-                  className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3.5 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4"
+                  className={cn(
+                    'block w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5',
+                    !isRightDesktop && 'md:text-right',
+                  )}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {node.dateLabel && (
-                        <Badge
-                          variant={node.isLandmark ? 'default' : 'secondary'}
-                          className="px-1.5 py-0 text-[10px] tabular-nums"
-                        >
-                          {node.dateLabel}
-                        </Badge>
+                  <div className="min-w-0 space-y-1">
+                    <div
+                      className={cn(
+                        'flex items-start transition-[gap] duration-200 motion-reduce:transition-none',
+                        isExpanded ? 'gap-1.5' : 'gap-0',
+                        !isRightDesktop && 'md:flex-row-reverse',
                       )}
+                    >
+                      <p className="font-serif text-[15px] font-semibold leading-snug text-foreground sm:text-[17px]">
+                        {node.event.name}
+                      </p>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          'mt-[3px] h-4 shrink-0 text-primary transition-[opacity,transform,width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:mt-[4px]',
+                          isExpanded ? 'w-4 rotate-180 opacity-100' : 'w-0 opacity-0',
+                        )}
+                      />
+                    </div>
+                    <div
+                      className={cn(
+                        'flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground',
+                        !isRightDesktop && 'md:justify-end',
+                      )}
+                    >
+                      {node.dateLabel && (
+                        <span className="font-medium tabular-nums text-foreground/75">
+                          {node.dateLabel}
+                        </span>
+                      )}
+                      {node.dateLabel && (
+                        <span aria-hidden="true" className="text-border">
+                          ·
+                        </span>
+                      )}
+                      <span className="tabular-nums">
+                        {node.event.numberOfReferences}{' '}
+                        {node.event.numberOfReferences === 1 ? 'ref' : 'refs'}
+                      </span>
                       {matchScore !== undefined ? (
                         <Badge
                           variant="outline"
-                          className="border-primary/35 bg-primary/8 px-1.5 py-0 text-[10px] font-medium tabular-nums text-primary"
+                          className="border-primary/30 bg-primary/5 px-1.5 py-0 text-[10px] font-medium tabular-nums text-primary/90"
                         >
                           {Math.round(matchScore * 100)}% match
                         </Badge>
                       ) : (
                         node.isLandmark && (
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                            Landmark
-                          </span>
+                          <>
+                            <span aria-hidden="true" className="text-border">
+                              ·
+                            </span>
+                            <span className="text-[11px] text-muted-foreground/85">Landmark</span>
+                          </>
                         )
                       )}
                     </div>
-                    <p className="font-serif text-sm font-semibold leading-snug text-foreground sm:text-base">
-                      {node.event.name}
-                    </p>
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex items-end gap-0.5"
-                        title={`${node.event.numberOfReferences} Scripture references`}
-                      >
-                        {Array.from({ length: 5 }, (_, barIdx) => (
-                          <span
-                            key={barIdx}
-                            className={cn(
-                              'w-1 rounded-full',
-                              barIdx < magnitudeBars ? 'bg-primary/75' : 'bg-border/75',
-                            )}
-                            style={{ height: `${5 + barIdx * 2}px` }}
-                          />
-                        ))}
-                      </span>
-                      <span className="text-[11px] tabular-nums text-muted-foreground">
-                        {node.event.numberOfReferences}{' '}
-                        {node.event.numberOfReferences === 1 ? 'ref' : 'refs'}
-                      </span>
-                    </div>
                   </div>
-
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground"
-                  >
-                    <ChevronDown
-                      className={cn(
-                        'h-4 w-4 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                        isExpanded && 'rotate-180 text-primary',
-                      )}
-                    />
-                  </span>
                 </button>
 
                 <div
@@ -1341,7 +1334,7 @@ export function BibleTimelineGraphic({ groups, matchScores }: BibleTimelineGraph
                   <div className="min-h-0 overflow-hidden">
                     <div
                       className={cn(
-                        'px-3.5 pb-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-4 sm:pb-4',
+                        'px-3 pb-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-3.5 sm:pb-3.5',
                         isExpanded ? 'translate-y-0' : '-translate-y-1.5',
                       )}
                     >
