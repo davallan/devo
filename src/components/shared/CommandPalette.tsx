@@ -17,6 +17,7 @@ import {
   Clock,
   Command as CommandIcon,
   Feather,
+  GitBranch,
   Hash,
   HeartHandshake,
   Highlighter,
@@ -707,14 +708,27 @@ export function CommandPalette({
               <span>Reading History</span>
             </CommandItem>
             {bibleGraphActive && (
-              <CommandItem
-                value="Bible Timeline chronology events graph history"
-                className={childItemClassName}
-                onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
-              >
-                <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span>Bible Timeline</span>
-              </CommandItem>
+              <>
+                <CommandItem
+                  value="Bible Timeline chronology events graph history"
+                  className={childItemClassName}
+                  onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span>Bible Timeline</span>
+                </CommandItem>
+                <CommandItem
+                  value="Bible Graph map network connections nodes people places events"
+                  className={childItemClassName}
+                  onSelect={() => runAction(() => void navigate({ to: '/bible/graph' }))}
+                >
+                  <GitBranch
+                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span>Bible Graph</span>
+                </CommandItem>
+              </>
             )}
           </>
         )}

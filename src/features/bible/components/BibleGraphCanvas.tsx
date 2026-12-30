@@ -1,0 +1,911 @@
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from 'react'
+import { forceCollide, forceX, forceY } from 'd3-force'
+import ForceGraph from 'force-graph'
+import {
+  type ConnectionPathResult,
+  getEdgeEndpointId,
+  getUndirectedPairKey,
+  type GraphLayoutMode,
+  type GraphNodeType,
+  type ProjectedBibleGraph,
+  TIMELINE_ERA_BANDS,
+  type VisibleGraphEdge,
+  type VisibleGraphNode,
+} from '@/features/bible/lib/bibleGraphMap'
+import {
+  getSavedGraphNodePositions,
+  type GraphViewport,
+} from '@/features/bible/lib/graphMapMemory'
+
+export interface BibleGraphCanvasHandle {
+  zoomIn: () => void
+  zoomOut: () => void
+  zoomToFit: () => void
+  fitNodes: (nodeIds: readonly string[]) => void
+  focusNode: (nodeId: string) => void
+  getViewport: () => GraphViewport | null
+}
+
+interface BibleGraphCanvasProps {
+  graph: ProjectedBibleGraph
+  layoutMode: GraphLayoutMode
+  selectedNodeId: string | null
+  highlightedPath?: ConnectionPathResult | null
+  initialViewport?: GraphViewport | null
+  onSelectNode: (nodeId: string | null) => void
+  onHoverNode?: (nodeId: string | null) => void
+  onViewportChange?: (viewport: GraphViewport) => void
+  className?: string
+}
+
+interface CanvasThemePalette {
+  isDark: boolean
+  surface: string
+  foreground: string
+  mutedForeground: string
+  border: string
+  primary: string
+  nodeColors: Record<GraphNodeType, string>
+  familyEdgeColor: string
+  bioEdgeColor: string
+  seqEdgeColor: string
+  arcEdgeColor: string
+  groupEdgeColor: string
+  locEdgeColor: string
+  pathEdgeColor: string
+  activeEdgeColor: string
+  defaultEdgeColor: string
+  whisperEdgeColor: string
+  dimEdgeColor: string
+  backdropGridColor: string
+  backdropBandTint: string
+  backdropLabelColor: string
+  labelPillBg: string
+  labelPillBorder: string
+}
+
+const GRAPH_NODE_COLORS_LIGHT: Record<GraphNodeType, string> = {
+  person: '#B45309',
+  event: '#4F46E5',
+  location: '#0F766E',
+  group: '#BE185D',
+}
+
+const GRAPH_NODE_COLORS_DARK: Record<GraphNodeType, string> = {
+  person: '#F59E0B',
+  event: '#818CF8',
+  location: '#2DD4BF',
+  group: '#F472B6',
+}
+
+function readCanvasPalette(): CanvasThemePalette {
+  if (typeof window === 'undefined') {
+    return {
+      isDark: false,
+      surface: '#FFFFFF',
+      foreground: '#1C1917',
+      mutedForeground: '#78716C',
+      border: '#E7E0D6',
+      primary: '#7C5338',
+      nodeColors: GRAPH_NODE_COLORS_LIGHT,
+      familyEdgeColor: 'rgba(180, 83, 9, 0.56)',
+      bioEdgeColor: 'rgba(15, 118, 110, 0.55)',
+      seqEdgeColor: 'rgba(79, 70, 229, 0.42)',
+      arcEdgeColor: 'rgba(99, 102, 241, 0.34)',
+      groupEdgeColor: 'rgba(190, 24, 93, 0.36)',
+      locEdgeColor: 'rgba(15, 118, 110, 0.44)',
+      pathEdgeColor: '#7C5338',
+      activeEdgeColor: 'rgba(28, 25, 23, 0.58)',
+      defaultEdgeColor: 'rgba(120, 113, 108, 0.2)',
+      whisperEdgeColor: 'rgba(79, 70, 229, 0.1)',
+      dimEdgeColor: 'rgba(120, 113, 108, 0.04)',
+      backdropGridColor: 'rgba(120, 113, 108, 0.11)',
+      backdropBandTint: 'rgba(120, 113, 108, 0.045)',
+      backdropLabelColor: 'rgba(120, 113, 108, 0.52)',
+      labelPillBg: 'rgba(255, 255, 255, 0.92)',
+      labelPillBorder: 'rgba(28, 25, 23, 0.14)',
+    }
+  }
+
+  const root = document.documentElement
+  const isDark =
+    root.classList.contains('dark') || root.getAttribute('data-color-theme') === 'midnight'
+  const styles = getComputedStyle(root)
+  const getVar = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback
+
+  const surface = getVar('--card', isDark ? '#1C1A17' : '#FFFFFF')
+  const foreground = getVar('--foreground', isDark ? '#F5F2EC' : '#1C1917')
+  const mutedForeground = getVar('--muted-foreground', isDark ? '#A8A29E' : '#78716C')
+  const border = getVar('--border', isDark ? '#2E2A24' : '#E7E0D6')
+  const primary = getVar('--primary', isDark ? '#D4A373' : '#7C5338')
+
+  return {
+    isDark,
+    surface,
+    foreground,
+    mutedForeground,
+    border,
+    primary,
+    nodeColors: isDark ? GRAPH_NODE_COLORS_DARK : GRAPH_NODE_COLORS_LIGHT,
+    familyEdgeColor: isDark ? 'rgba(245, 158, 11, 0.58)' : 'rgba(180, 83, 9, 0.54)',
+    bioEdgeColor: isDark ? 'rgba(45, 212, 191, 0.55)' : 'rgba(15, 118, 110, 0.52)',
+    seqEdgeColor: isDark ? 'rgba(129, 140, 248, 0.44)' : 'rgba(79, 70, 229, 0.38)',
+    arcEdgeColor: isDark ? 'rgba(165, 180, 252, 0.34)' : 'rgba(99, 102, 241, 0.3)',
+    groupEdgeColor: isDark ? 'rgba(244, 114, 182, 0.38)' : 'rgba(190, 24, 93, 0.34)',
+    locEdgeColor: isDark ? 'rgba(45, 212, 191, 0.42)' : 'rgba(15, 118, 110, 0.42)',
+    pathEdgeColor: primary,
+    activeEdgeColor: isDark ? 'rgba(245, 242, 236, 0.68)' : 'rgba(28, 25, 23, 0.56)',
+    defaultEdgeColor: isDark ? 'rgba(168, 162, 158, 0.19)' : 'rgba(120, 113, 108, 0.2)',
+    whisperEdgeColor: isDark ? 'rgba(129, 140, 248, 0.1)' : 'rgba(79, 70, 229, 0.09)',
+    dimEdgeColor: isDark ? 'rgba(168, 162, 158, 0.04)' : 'rgba(120, 113, 108, 0.045)',
+    backdropGridColor: isDark ? 'rgba(168, 162, 158, 0.1)' : 'rgba(120, 113, 108, 0.11)',
+    backdropBandTint: isDark ? 'rgba(245, 242, 236, 0.025)' : 'rgba(28, 25, 23, 0.028)',
+    backdropLabelColor: isDark ? 'rgba(168, 162, 158, 0.52)' : 'rgba(120, 113, 108, 0.56)',
+    labelPillBg: isDark ? 'rgba(24, 22, 19, 0.92)' : 'rgba(255, 255, 255, 0.93)',
+    labelPillBorder: isDark ? 'rgba(245, 242, 236, 0.18)' : 'rgba(28, 25, 23, 0.14)',
+  }
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.lineTo(x + w - radius, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius)
+  ctx.lineTo(x + w, y + h - radius)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h)
+  ctx.lineTo(x + radius, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius)
+  ctx.lineTo(x, y + radius)
+  ctx.quadraticCurveTo(x, y, x + radius, y)
+  ctx.closePath()
+}
+
+function drawNodeShape(
+  ctx: CanvasRenderingContext2D,
+  type: GraphNodeType,
+  x: number,
+  y: number,
+  r: number,
+) {
+  if (type === 'person') {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2, false)
+  } else if (type === 'event') {
+    const d = r * 1.18
+    ctx.beginPath()
+    ctx.moveTo(x, y - d)
+    ctx.lineTo(x + d, y)
+    ctx.lineTo(x, y + d)
+    ctx.lineTo(x - d, y)
+    ctx.closePath()
+  } else if (type === 'location') {
+    const hr = r * 1.12
+    ctx.beginPath()
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i - Math.PI / 6
+      const px = x + hr * Math.cos(angle)
+      const py = y + hr * Math.sin(angle)
+      if (i === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+    ctx.closePath()
+  } else {
+    // Rounded square for Biblical Groups
+    const s = r * 1.85
+    drawRoundedRect(ctx, x - s / 2, y - s / 2, s, s, r * 0.45)
+  }
+}
+
+function drawTimelineBackdrop(
+  ctx: CanvasRenderingContext2D,
+  globalScale: number,
+  palette: CanvasThemePalette,
+) {
+  ctx.save()
+  const bandTop = -360
+  const bandBottom = 360
+
+  for (let i = 0; i < TIMELINE_ERA_BANDS.length; i++) {
+    const band = TIMELINE_ERA_BANDS[i]!
+    const w = band.xEnd - band.xStart
+
+    if (i % 2 === 1) {
+      ctx.fillStyle = palette.backdropBandTint
+      ctx.fillRect(band.xStart, bandTop, w, bandBottom - bandTop)
+    }
+
+    // Vertical divider
+    ctx.strokeStyle = palette.backdropGridColor
+    ctx.lineWidth = Math.max(0.5, 0.9 / Math.max(0.4, globalScale))
+    ctx.beginPath()
+    ctx.moveTo(band.xStart, bandTop)
+    ctx.lineTo(band.xStart, bandBottom)
+    ctx.stroke()
+
+    // Era header watermark at top & bottom of column
+    const titleSize = Math.max(8, Math.min(18, 13 / Math.sqrt(Math.max(0.45, globalScale))))
+    const subSize = titleSize * 0.72
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+
+    ctx.font = `600 ${titleSize}px "Iowan Old Style", Georgia, serif`
+    ctx.fillStyle = palette.backdropLabelColor
+    ctx.fillText(band.shortLabel, band.xCenter, bandTop + 18)
+
+    ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+    ctx.fillText(band.rangeLabel, band.xCenter, bandTop + 18 + titleSize * 1.35)
+  }
+
+  ctx.restore()
+}
+
+export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCanvasProps>(
+  function BibleGraphCanvas(
+    {
+      graph,
+      layoutMode,
+      selectedNodeId,
+      highlightedPath,
+      initialViewport,
+      onSelectNode,
+      onHoverNode,
+      onViewportChange,
+      className,
+    },
+    ref,
+  ) {
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const fgRef = useRef<ForceGraph<VisibleGraphNode, VisibleGraphEdge> | null>(null)
+    const paletteRef = useRef<CanvasThemePalette>(readCanvasPalette())
+    const hoveredNodeIdRef = useRef<string | null>(null)
+    const selectedNodeIdRef = useRef<string | null>(selectedNodeId)
+    const highlightedPathRef = useRef<ConnectionPathResult | null>(highlightedPath ?? null)
+    const layoutModeRef = useRef<GraphLayoutMode>(layoutMode)
+    const prevLayoutModeRef = useRef<GraphLayoutMode>(layoutMode)
+    const graphRef = useRef<ProjectedBibleGraph>(graph)
+    const onSelectRef = useRef(onSelectNode)
+    const onHoverRef = useRef(onHoverNode)
+    const onViewportChangeRef = useRef(onViewportChange)
+    const initialViewportRef = useRef<GraphViewport | null>(initialViewport ?? null)
+    const pendingFitRef = useRef<boolean>(!initialViewport)
+    const topNeighborsOfFocusRef = useRef<Set<string>>(new Set())
+    const redrawTickRef = useRef<boolean>(false)
+
+    const requestRedraw = (fg: ForceGraph<VisibleGraphNode, VisibleGraphEdge> | null) => {
+      if (!fg) return
+      redrawTickRef.current = !redrawTickRef.current
+      // Nudges Kapsule's `notifyRedraw` with zero visual side effects (arrows are disabled)
+      fg.linkDirectionalArrowColor(redrawTickRef.current ? '#000' : '#001')
+    }
+
+    const syncActiveParticles = (
+      fg: ForceGraph<VisibleGraphNode, VisibleGraphEdge>,
+      activeId: string | null,
+      path: ConnectionPathResult | null,
+    ) => {
+      // Fresh accessor forces Kapsule to run `updDataPhotons` immediately
+      fg.linkDirectionalParticles((link) => {
+        const s = getEdgeEndpointId(link.source)
+        const t = getEdgeEndpointId(link.target)
+        if (path) {
+          return path.edgePairKeys.has(getUndirectedPairKey(s, t)) ? 3 : 0
+        }
+        if (!activeId) return 0
+        return s === activeId || t === activeId ? 2 : 0
+      })
+      requestRedraw(fg)
+    }
+
+    useEffect(() => {
+      selectedNodeIdRef.current = selectedNodeId
+      highlightedPathRef.current = highlightedPath ?? null
+      layoutModeRef.current = layoutMode
+      graphRef.current = graph
+      onSelectRef.current = onSelectNode
+      onHoverRef.current = onHoverNode
+      onViewportChangeRef.current = onViewportChange
+      if (fgRef.current) {
+        syncActiveParticles(fgRef.current, selectedNodeId, highlightedPath ?? null)
+      }
+    }, [
+      selectedNodeId,
+      highlightedPath,
+      layoutMode,
+      graph,
+      onSelectNode,
+      onHoverNode,
+      onViewportChange,
+    ])
+
+    // Recompute top-neighbor label set whenever selection or graph changes
+    useEffect(() => {
+      const next = new Set<string>()
+      if (selectedNodeId) {
+        const neighbors = graph.adjacency.get(selectedNodeId)
+        if (neighbors) {
+          const sorted = Array.from(neighbors)
+            .map((id) => graph.nodeById.get(id))
+            .filter((n): n is VisibleGraphNode => Boolean(n))
+            .sort((a, b) => b.degree - a.degree || b.refs - a.refs)
+          for (const n of sorted.slice(0, 18)) {
+            next.add(n.id)
+          }
+        }
+      }
+      topNeighborsOfFocusRef.current = next
+    }, [graph, selectedNodeId])
+
+    const flyToNode = (nodeId: string) => {
+      const fg = fgRef.current
+      if (!fg) return
+      pendingFitRef.current = false
+      const data = fg.graphData()
+      const target = data.nodes.find((n) => n.id === nodeId)
+      if (!target || typeof target.x !== 'number' || typeof target.y !== 'number') return
+      const currentZoom = fg.zoom()
+      fg.centerAt(target.x, target.y, 480)
+      if (currentZoom < 2.1) {
+        fg.zoom(2.35, 480)
+      }
+    }
+
+    const readCurrentViewport = (): GraphViewport | null => {
+      const fg = fgRef.current
+      if (!fg) return null
+      const center = fg.centerAt()
+      const zoom = fg.zoom()
+      if (
+        !center ||
+        !Number.isFinite(center.x) ||
+        !Number.isFinite(center.y) ||
+        !Number.isFinite(zoom) ||
+        zoom <= 0
+      ) {
+        return null
+      }
+      return {
+        x: Number(center.x.toFixed(2)),
+        y: Number(center.y.toFixed(2)),
+        zoom: Number(zoom.toFixed(4)),
+      }
+    }
+
+    useImperativeHandle(ref, () => ({
+      zoomIn: () => {
+        const fg = fgRef.current
+        if (!fg) return
+        pendingFitRef.current = false
+        fg.zoom(Math.min(12, fg.zoom() * 1.45), 240)
+      },
+      zoomOut: () => {
+        const fg = fgRef.current
+        if (!fg) return
+        pendingFitRef.current = false
+        fg.zoom(Math.max(0.18, fg.zoom() / 1.45), 240)
+      },
+      zoomToFit: () => {
+        const fg = fgRef.current
+        if (!fg) return
+        pendingFitRef.current = false
+        fg.zoomToFit(450, 48)
+      },
+      fitNodes: (nodeIds: readonly string[]) => {
+        const fg = fgRef.current
+        if (!fg || nodeIds.length === 0) return
+        pendingFitRef.current = false
+        const idSet = new Set(nodeIds)
+        fg.zoomToFit(520, 72, (n) => idSet.has(n.id))
+      },
+      focusNode: (nodeId: string) => {
+        flyToNode(nodeId)
+      },
+      getViewport: () => readCurrentViewport(),
+    }))
+
+    // Initialize ForceGraph instance once
+    useEffect(() => {
+      const container = containerRef.current
+      if (!container) return
+
+      paletteRef.current = readCanvasPalette()
+      const fg = new ForceGraph<VisibleGraphNode, VisibleGraphEdge>(container)
+      fgRef.current = fg
+
+      const getActiveFocusId = () => selectedNodeIdRef.current ?? hoveredNodeIdRef.current
+
+      const isNeighborOf = (focusId: string, nodeId: string) =>
+        focusId === nodeId || Boolean(graphRef.current.adjacency.get(focusId)?.has(nodeId))
+
+      const isLinkConnectedTo = (focusId: string, link: VisibleGraphEdge) => {
+        const s = getEdgeEndpointId(link.source)
+        const t = getEdgeEndpointId(link.target)
+        return s === focusId || t === focusId
+      }
+
+      const isLinkInPath = (path: ConnectionPathResult, link: VisibleGraphEdge) => {
+        const s = getEdgeEndpointId(link.source)
+        const t = getEdgeEndpointId(link.target)
+        return path.edgePairKeys.has(getUndirectedPairKey(s, t))
+      }
+
+      const isEventsOnlyOverview = () => {
+        const c = graphRef.current.countsByType
+        return c.event > 0 && c.person === 0 && c.location === 0 && c.group === 0
+      }
+
+      fg.backgroundColor('rgba(0,0,0,0)')
+        .nodeId('id')
+        .autoPauseRedraw(true)
+        .minZoom(0.18)
+        .maxZoom(12)
+        .d3AlphaDecay(0.032)
+        .d3VelocityDecay(0.34)
+        .warmupTicks(80)
+        .cooldownTicks(140)
+        .nodeLabel('')
+        .onRenderFramePre((ctx, globalScale) => {
+          if (layoutModeRef.current === 'timeline') {
+            drawTimelineBackdrop(ctx, globalScale, paletteRef.current)
+          }
+        })
+        .linkWidth((link) => {
+          const path = highlightedPathRef.current
+          if (path) {
+            return isLinkInPath(path, link) ? 2.8 : 0.35
+          }
+          const focusId = getActiveFocusId()
+          const base =
+            link.kind === 'fam'
+              ? 1.35
+              : link.kind === 'bio'
+                ? 1.25
+                : link.kind === 'seq' || link.kind === 'arc'
+                  ? layoutModeRef.current === 'timeline' || isEventsOnlyOverview()
+                    ? 1.15
+                    : 0.65
+                  : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
+          if (!focusId) return base
+          return isLinkConnectedTo(focusId, link) ? Math.max(1.55, base * 1.45) : 0.4
+        })
+        .linkColor((link) => {
+          const palette = paletteRef.current
+          const path = highlightedPathRef.current
+          if (path) {
+            return isLinkInPath(path, link) ? palette.pathEdgeColor : palette.dimEdgeColor
+          }
+          const focusId = getActiveFocusId()
+          const isHighlighted = focusId ? isLinkConnectedTo(focusId, link) : false
+
+          if (focusId && !isHighlighted) {
+            return palette.dimEdgeColor
+          }
+
+          if (link.kind === 'fam') return palette.familyEdgeColor
+          if (link.kind === 'bio') return palette.bioEdgeColor
+          if (link.kind === 'loc') return palette.locEdgeColor
+          if (link.kind === 'gm' || link.kind === 'eg') {
+            return isHighlighted ? palette.groupEdgeColor : palette.groupEdgeColor
+          }
+          if (link.kind === 'seq') {
+            if (isHighlighted || layoutModeRef.current === 'timeline' || isEventsOnlyOverview()) {
+              return palette.seqEdgeColor
+            }
+            return palette.whisperEdgeColor
+          }
+          if (link.kind === 'arc') {
+            if (isHighlighted || layoutModeRef.current === 'timeline' || isEventsOnlyOverview()) {
+              return palette.arcEdgeColor
+            }
+            return palette.whisperEdgeColor
+          }
+          return isHighlighted ? palette.activeEdgeColor : palette.defaultEdgeColor
+        })
+        .linkLineDash((link) => {
+          if (link.kind === 'fam') return [4, 2.5]
+          if (link.kind === 'bio') return [2, 2.5]
+          if (link.kind === 'arc') return [5, 3]
+          return null
+        })
+        .linkDirectionalParticles(0)
+        .linkDirectionalParticleSpeed(0.006)
+        .linkDirectionalParticleWidth(2.6)
+        .linkDirectionalParticleColor((link) => {
+          const palette = paletteRef.current
+          if (highlightedPathRef.current) return palette.pathEdgeColor
+          if (link.kind === 'fam') return palette.nodeColors.person
+          if (link.kind === 'bio' || link.kind === 'loc') return palette.nodeColors.location
+          if (link.kind === 'seq' || link.kind === 'arc') return palette.nodeColors.event
+          if (link.kind === 'gm' || link.kind === 'eg') return palette.nodeColors.group
+          const sel = selectedNodeIdRef.current
+          const s = getEdgeEndpointId(link.source)
+          const t = getEdgeEndpointId(link.target)
+          const otherId = s === sel ? t : s
+          const other = graphRef.current.nodeById.get(otherId)
+          return other ? palette.nodeColors[other.type] : palette.primary
+        })
+        .nodeCanvasObject((node, ctx, globalScale) => {
+          if (typeof node.x !== 'number' || typeof node.y !== 'number') return
+          const palette = paletteRef.current
+          const path = highlightedPathRef.current
+          const focusId = getActiveFocusId()
+          const isSelected = selectedNodeIdRef.current === node.id
+          const isHovered = hoveredNodeIdRef.current === node.id
+          const isInPath = Boolean(path?.nodeIdSet.has(node.id))
+          const isConnected = path
+            ? isInPath
+            : !focusId || isNeighborOf(focusId, node.id)
+
+          const color = palette.nodeColors[node.type]
+          const r = isInPath ? Math.max(node.radius, 6.2) : node.radius
+
+          ctx.save()
+          ctx.globalAlpha = isConnected ? 1 : 0.12
+
+          // Outer glow ring on selected / hovered / traced-path nodes
+          if (isSelected || isHovered || isInPath) {
+            drawNodeShape(
+              ctx,
+              node.type,
+              node.x,
+              node.y,
+              r + 3.4 / Math.sqrt(Math.max(0.5, globalScale)),
+            )
+            ctx.fillStyle = isInPath && !isSelected ? palette.pathEdgeColor : color
+            ctx.globalAlpha = isSelected || isInPath ? 0.26 : 0.18
+            ctx.fill()
+            ctx.globalAlpha = 1
+          }
+
+          drawNodeShape(ctx, node.type, node.x, node.y, r)
+          ctx.fillStyle = color
+          ctx.fill()
+
+          ctx.lineWidth = (isSelected || isInPath ? 2 : 1.15) / Math.sqrt(Math.max(0.6, globalScale))
+          ctx.strokeStyle = isSelected || isInPath ? palette.foreground : palette.surface
+          ctx.stroke()
+
+          // Level-of-detail text labels
+          let showLabel = false
+          let pillLabel = false
+
+          if (isSelected || isHovered || isInPath) {
+            showLabel = true
+            pillLabel = true
+          } else if (path) {
+            showLabel = false
+          } else if (selectedNodeIdRef.current) {
+            if (isConnected) {
+              const neighborCount =
+                graphRef.current.adjacency.get(selectedNodeIdRef.current)?.size ?? 0
+              if (
+                neighborCount <= 18 ||
+                topNeighborsOfFocusRef.current.has(node.id) ||
+                globalScale >= 2.1
+              ) {
+                showLabel = true
+                pillLabel = neighborCount <= 22 || globalScale >= 1.5
+              }
+            }
+          } else if (hoveredNodeIdRef.current) {
+            if (isConnected && (node.degree >= 2 || globalScale >= 1.4)) {
+              showLabel = true
+              pillLabel = true
+            }
+          } else {
+            const totalVisible = graphRef.current.nodes.length
+            if (totalVisible <= 45) {
+              showLabel = globalScale >= 0.65 || node.degree >= 3
+            } else if (globalScale >= 2.2) {
+              showLabel = true
+            } else if (globalScale >= 1.35) {
+              showLabel = node.degree >= 6 || node.refs >= 40
+            } else if (globalScale >= 0.8) {
+              showLabel = node.degree >= 12 || node.refs >= 90
+            } else {
+              showLabel = node.degree >= 22
+            }
+          }
+
+          if (showLabel) {
+            // Keep label text consistently crisp in screen pixels (~11.5–13.5px) across all zoom levels
+            const screenFontPx = isSelected || isInPath ? 13.5 : isHovered ? 13 : 11.5
+            const safeScale = Math.max(0.32, globalScale)
+            const fontSize = Math.max(2.6, Math.min(34, screenFontPx / safeScale))
+            const weight = isSelected || isHovered || isInPath || node.degree >= 10 ? 600 : 500
+            ctx.font = `${weight} ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'top'
+
+            const textY = node.y + r * 1.25 + 4 / safeScale
+            const labelText =
+              node.name.length > 34 && !isSelected && !isHovered && !isInPath
+                ? `${node.name.slice(0, 32)}…`
+                : node.name
+
+            if (pillLabel) {
+              const metrics = ctx.measureText(labelText)
+              const padX = fontSize * 0.48
+              const padY = fontSize * 0.24
+              const boxW = metrics.width + padX * 2
+              const boxH = fontSize + padY * 2
+              drawRoundedRect(ctx, node.x - boxW / 2, textY - padY, boxW, boxH, boxH * 0.42)
+              ctx.fillStyle = palette.labelPillBg
+              ctx.fill()
+              ctx.lineWidth = Math.max(0.45, 1 / safeScale)
+              ctx.strokeStyle =
+                isSelected || isInPath ? color : palette.labelPillBorder
+              ctx.stroke()
+              ctx.fillStyle = palette.foreground
+              ctx.fillText(labelText, node.x, textY)
+            } else {
+              ctx.lineJoin = 'round'
+              ctx.lineWidth = Math.max(1.2, 3.2 / safeScale)
+              ctx.strokeStyle = palette.surface
+              ctx.strokeText(labelText, node.x, textY)
+              ctx.fillStyle = palette.foreground
+              ctx.fillText(labelText, node.x, textY)
+            }
+          }
+
+          ctx.restore()
+        })
+        .nodePointerAreaPaint((node, paintColor, ctx, globalScale) => {
+          if (typeof node.x !== 'number' || typeof node.y !== 'number') return
+          const hitRadius = Math.max(node.radius + 4, 12 / Math.max(0.6, globalScale))
+          ctx.fillStyle = paintColor
+          ctx.beginPath()
+          ctx.arc(node.x, node.y, hitRadius, 0, Math.PI * 2, false)
+          ctx.fill()
+        })
+        .onNodeClick((node) => {
+          pendingFitRef.current = false
+          selectedNodeIdRef.current = node.id
+          syncActiveParticles(fg, node.id, highlightedPathRef.current)
+          onSelectRef.current(node.id)
+          if (typeof node.x === 'number' && typeof node.y === 'number') {
+            const currentZoom = fg.zoom()
+            fg.centerAt(node.x, node.y, 380)
+            if (currentZoom < 1.8) {
+              fg.zoom(2.1, 380)
+            }
+          }
+        })
+        .onBackgroundClick(() => {
+          pendingFitRef.current = false
+          selectedNodeIdRef.current = null
+          syncActiveParticles(fg, null, highlightedPathRef.current)
+          onSelectRef.current(null)
+        })
+        .onNodeDrag((node) => {
+          pendingFitRef.current = false
+          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
+            getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
+          }
+        })
+        .onNodeDragEnd((node) => {
+          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
+            getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
+          }
+        })
+        .onZoomEnd(() => {
+          const vp = readCurrentViewport()
+          if (vp) onViewportChangeRef.current?.(vp)
+        })
+        .onNodeHover((node) => {
+          const nextId = node?.id ?? null
+          if (hoveredNodeIdRef.current !== nextId) {
+            hoveredNodeIdRef.current = nextId
+            onHoverRef.current?.(nextId)
+            requestRedraw(fg)
+          }
+          container.style.cursor = node ? 'pointer' : 'grab'
+        })
+        .onEngineStop(() => {
+          if (layoutModeRef.current === 'web') {
+            const savedPositions = getSavedGraphNodePositions()
+            for (const n of fg.graphData().nodes) {
+              if (typeof n.x === 'number' && typeof n.y === 'number') {
+                savedPositions.set(n.id, { x: n.x, y: n.y })
+              }
+            }
+          }
+          if (pendingFitRef.current) {
+            pendingFitRef.current = false
+            fg.zoomToFit(420, 48)
+          }
+        })
+
+      // Match container size via ResizeObserver
+      const updateSize = () => {
+        const rect = container.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0) {
+          fg.width(Math.floor(rect.width))
+          fg.height(Math.floor(rect.height))
+        }
+      }
+      updateSize()
+      const ro = new ResizeObserver(updateSize)
+      ro.observe(container)
+
+      // Live-sync theme palette changes across all 5 Devo themes + light/dark mode
+      const mo = new MutationObserver(() => {
+        paletteRef.current = readCanvasPalette()
+        requestRedraw(fg)
+      })
+      mo.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-color-theme'],
+      })
+
+      // Cancel deferred auto-fit if the user manually pans or zooms
+      const cancelPendingFit = () => {
+        pendingFitRef.current = false
+      }
+      container.addEventListener('pointerdown', cancelPendingFit, { passive: true })
+      container.addEventListener('wheel', cancelPendingFit, { passive: true })
+
+      return () => {
+        if (layoutModeRef.current === 'web') {
+          const savedPositions = getSavedGraphNodePositions()
+          for (const n of fg.graphData().nodes) {
+            if (typeof n.x === 'number' && typeof n.y === 'number') {
+              savedPositions.set(n.id, { x: n.x, y: n.y })
+            }
+          }
+        }
+        container.removeEventListener('pointerdown', cancelPendingFit)
+        container.removeEventListener('wheel', cancelPendingFit)
+        ro.disconnect()
+        mo.disconnect()
+        fg._destructor()
+        fgRef.current = null
+      }
+    }, [])
+
+    // Update graph data & configure layout forces whenever graph or layoutMode changes
+    useEffect(() => {
+      const fg = fgRef.current
+      if (!fg) return
+
+      const layoutChanged = prevLayoutModeRef.current !== layoutMode
+      prevLayoutModeRef.current = layoutMode
+
+      const savedPositions = getSavedGraphNodePositions()
+      let reusedCount = 0
+
+      const positionedNodes: VisibleGraphNode[] = graph.nodes.map((n, idx) => {
+        if (layoutMode === 'timeline') {
+          const spreadY = ((idx % 19) - 9) * 24
+          return { ...n, x: n.timelineX, y: spreadY, fx: undefined, fy: undefined }
+        }
+
+        // Standard Web constellation mode
+        const prev = savedPositions.get(n.id)
+        if (prev) {
+          reusedCount += 1
+          return { ...n, x: prev.x, y: prev.y, fx: undefined, fy: undefined }
+        }
+        return { ...n, fx: undefined, fy: undefined }
+      })
+
+      const clonedLinks: VisibleGraphEdge[] = graph.links.map((l) => ({
+        ...l,
+        source: getEdgeEndpointId(l.source),
+        target: getEdgeEndpointId(l.target),
+      }))
+
+      const nodeCount = positionedNodes.length
+      const mostlyRestoredWeb =
+        layoutMode === 'web' && !layoutChanged && nodeCount > 0 && reusedCount >= nodeCount * 0.85
+
+      fg.warmupTicks(mostlyRestoredWeb ? 0 : 80)
+      fg.cooldownTicks(mostlyRestoredWeb ? 28 : 130)
+
+      const chargeForce = fg.d3Force('charge') as
+        | { strength?: (s: number) => unknown; distanceMax?: (d: number) => unknown }
+        | undefined
+      const linkForce = fg.d3Force('link') as
+        | {
+            distance?: (fn: (l: VisibleGraphEdge) => number) => unknown
+            strength?: (fn: (l: VisibleGraphEdge) => number) => unknown
+          }
+        | undefined
+
+      const degreeById = new Map(positionedNodes.map((n) => [n.id, Math.max(1, n.degree)]))
+
+      if (layoutMode === 'timeline') {
+        chargeForce?.strength?.(-62)
+        chargeForce?.distanceMax?.(190)
+        linkForce?.distance?.((l) => (l.kind === 'seq' || l.kind === 'arc' ? 28 : 38))
+        linkForce?.strength?.((l) => (l.kind === 'seq' || l.kind === 'arc' ? 0.35 : 0.12))
+        fg.d3Force(
+          'collide',
+          forceCollide<VisibleGraphNode>((n) => n.radius + 7.5).iterations(2),
+        )
+        fg.d3Force('x', forceX<VisibleGraphNode>((n) => n.timelineX).strength(0.68))
+        fg.d3Force('y', forceY(0).strength(0.11))
+      } else {
+        const isSmallGraph = nodeCount <= 55
+        const isMediumGraph = nodeCount <= 180
+        const chargeStrength = isSmallGraph ? -180 : isMediumGraph ? -115 : -85
+        const chargeDistMax = isSmallGraph ? 320 : isMediumGraph ? 280 : 260
+        const baseLinkDist = isSmallGraph ? 56 : isMediumGraph ? 42 : 36
+
+        chargeForce?.strength?.(chargeStrength)
+        chargeForce?.distanceMax?.(chargeDistMax)
+        linkForce?.distance?.((l) =>
+          l.kind === 'fam'
+            ? baseLinkDist * 0.85
+            : l.kind === 'seq' || l.kind === 'arc'
+              ? baseLinkDist * 1.1
+              : baseLinkDist,
+        )
+        linkForce?.strength?.((l) => {
+          const degA = degreeById.get(getEdgeEndpointId(l.source)) ?? 1
+          const degB = degreeById.get(getEdgeEndpointId(l.target)) ?? 1
+          const normalized = 1 / Math.sqrt(Math.max(1, Math.min(degA, degB)))
+          return l.kind === 'seq' || l.kind === 'arc' ? normalized * 0.35 : normalized * 0.7
+        })
+        fg.d3Force(
+          'collide',
+          forceCollide<VisibleGraphNode>((n) => n.radius + (isSmallGraph ? 11 : 9)).iterations(2),
+        )
+        // Light core gravity keeps clusters airy & readable while gently tucking tiny islands nearby
+        fg.d3Force(
+          'x',
+          forceX<VisibleGraphNode>(0).strength((n) =>
+            isSmallGraph ? 0.04 : n.degree <= 2 ? 0.095 : 0.05,
+          ),
+        )
+        fg.d3Force(
+          'y',
+          forceY<VisibleGraphNode>(0).strength((n) =>
+            isSmallGraph ? 0.04 : n.degree <= 2 ? 0.095 : 0.05,
+          ),
+        )
+      }
+
+      const viewportToRestore = initialViewportRef.current
+      if (viewportToRestore && !layoutChanged) {
+        initialViewportRef.current = null
+        pendingFitRef.current = false
+        fg.graphData({ nodes: positionedNodes, links: clonedLinks })
+        syncActiveParticles(fg, selectedNodeIdRef.current, highlightedPathRef.current)
+        fg.zoom(viewportToRestore.zoom, 0)
+        fg.centerAt(viewportToRestore.x, viewportToRestore.y, 0)
+        const rafId = window.requestAnimationFrame(() => {
+          if (fgRef.current !== fg) return
+          fg.zoom(viewportToRestore.zoom, 0)
+          fg.centerAt(viewportToRestore.x, viewportToRestore.y, 0)
+        })
+        return () => window.cancelAnimationFrame(rafId)
+      }
+
+      pendingFitRef.current = true
+      fg.graphData({ nodes: positionedNodes, links: clonedLinks })
+      syncActiveParticles(fg, selectedNodeIdRef.current, highlightedPathRef.current)
+    }, [graph, layoutMode])
+
+    return (
+      <div
+        ref={containerRef}
+        className={className}
+        style={{ touchAction: 'none' }}
+        aria-label="Interactive Bible Graph visualization"
+      />
+    )
+  },
+)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Link,
   useCanGoBack,
   useLocation,
   useNavigate,
@@ -469,14 +470,30 @@ export function BibleTimelinePage() {
         onBack={handleBack}
         backLabel="Back"
         actions={
-          <SegmentedControl
-            layout="inline"
-            size="sm"
-            ariaLabel="Timeline display mode"
-            options={VIEW_MODE_OPTIONS}
-            value={viewMode}
-            onChange={setViewMode}
-          />
+          <div className="flex items-center gap-1.5">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              aria-label="Open Bible Graph"
+              title="Open Bible Graph"
+              onClick={() => hapticTap()}
+            >
+              <Link to="/bible/graph">
+                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Graph</span>
+              </Link>
+            </Button>
+            <SegmentedControl
+              layout="inline"
+              size="sm"
+              ariaLabel="Timeline display mode"
+              options={VIEW_MODE_OPTIONS}
+              value={viewMode}
+              onChange={setViewMode}
+            />
+          </div>
         }
       />
 

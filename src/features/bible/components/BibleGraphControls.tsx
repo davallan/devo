@@ -113,18 +113,32 @@ export function BibleGraphControls({
       <>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {isEnabled && (
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className="-ml-2 h-8 gap-1.5 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
-              onClick={() => hapticTap()}
-            >
-              <Link to="/bible/timeline">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Open Timeline</span>
-              </Link>
-            </Button>
+            <>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="-ml-2 h-8 gap-1.5 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
+                onClick={() => hapticTap()}
+              >
+                <Link to="/bible/timeline">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Timeline</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
+                onClick={() => hapticTap()}
+              >
+                <Link to="/bible/graph">
+                  <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Graph</span>
+                </Link>
+              </Button>
+            </>
           )}
           {lastUpdatedLabel && (
             <span className="text-[11px] text-muted-foreground">Updated {lastUpdatedLabel}</span>

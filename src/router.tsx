@@ -62,6 +62,10 @@ const BibleTimelinePage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleTimelinePage'),
   'BibleTimelinePage',
 )
+const BibleGraphMapPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleGraphMapPage'),
+  'BibleGraphMapPage',
+)
 const BibleEntityPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleEntityPage'),
   'BibleEntityPage',
@@ -366,6 +370,98 @@ const bibleTimelineRoute = createRoute({
   component: BibleTimelinePage,
 })
 
+const VALID_GRAPH_LAYERS = new Set(['person', 'event', 'location', 'group'])
+const VALID_GRAPH_LAYOUTS = new Set(['web', 'timeline'])
+
+const bibleGraphMapRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'graph',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    era?:
+      | 'patriarchs'
+      | 'exodus'
+      | 'judges'
+      | 'united-kingdom'
+      | 'divided-kingdom'
+      | 'exile-return'
+      | 'life-of-jesus'
+      | 'early-church'
+    layout?: 'web' | 'timeline'
+    testament?: 'OT' | 'NT'
+    book?: string
+    focus?: string
+    pathTo?: string
+    layers?: string
+    isolate?: boolean
+    depth?: 1 | 2
+  } => {
+    const rawLayers =
+      typeof search.layers === 'string'
+        ? search.layers
+            .split(',')
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => VALID_GRAPH_LAYERS.has(s))
+        : []
+    const uniqueLayers = Array.from(new Set(rawLayers))
+    const layers =
+      uniqueLayers.length > 0 && uniqueLayers.length < VALID_GRAPH_LAYERS.size
+        ? uniqueLayers.join(',')
+        : undefined
+    const focus =
+      typeof search.focus === 'string' && search.focus.trim() ? search.focus.trim() : undefined
+    const pathTo =
+      focus && typeof search.pathTo === 'string' && search.pathTo.trim()
+        ? search.pathTo.trim()
+        : undefined
+    const isolate =
+      focus &&
+      (search.isolate === true || search.isolate === 'true' || search.isolate === '1')
+        ? true
+        : undefined
+    const depth =
+      isolate && (search.depth === 2 || search.depth === '2') ? 2 : undefined
+    const layout =
+      typeof search.layout === 'string' &&
+      VALID_GRAPH_LAYOUTS.has(search.layout) &&
+      search.layout !== 'web'
+        ? (search.layout as 'timeline')
+        : undefined
+    const book =
+      typeof search.book === 'string' && search.book.trim()
+        ? search.book.trim().toUpperCase()
+        : undefined
+    const testament =
+      !book && (search.testament === 'OT' || search.testament === 'NT')
+        ? search.testament
+        : undefined
+    return {
+      era:
+        typeof search.era === 'string' && VALID_TIMELINE_ERAS.has(search.era)
+          ? (search.era as
+              | 'patriarchs'
+              | 'exodus'
+              | 'judges'
+              | 'united-kingdom'
+              | 'divided-kingdom'
+              | 'exile-return'
+              | 'life-of-jesus'
+              | 'early-church')
+          : undefined,
+      layout,
+      testament,
+      book,
+      focus,
+      pathTo,
+      layers,
+      isolate,
+      depth,
+    }
+  },
+  component: BibleGraphMapPage,
+})
+
 const bibleGraphEntityRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: 'graph/$type/$id',
@@ -542,6 +638,7 @@ const routeTree = rootRoute.addChildren([
     bibleSearchRoute,
     bibleVerseImageRoute,
     bibleTimelineRoute,
+    bibleGraphMapRoute,
     bibleGraphEntityRoute,
   ]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute, reflectArchiveRoute]),

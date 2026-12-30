@@ -107,9 +107,23 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
-        globIgnores: ['semantic/**', '**/semanticSearchWorker*.js', '**/ort-wasm*'],
+        globIgnores: ['semantic/**', 'graph/**', '**/semanticSearchWorker*.js', '**/ort-wasm*'],
         navigateFallback: 'index.html',
         runtimeCaching: [
+          {
+            urlPattern: /\/graph\/bible-graph-v\d+\.json$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'bible-graph-map-cache',
+              expiration: {
+                maxEntries: 4,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/bible\.helloao\.org\/api\/(?!.*\/complete(?:\.simple)?\.json$).*/i,
             handler: 'CacheFirst',
