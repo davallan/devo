@@ -502,7 +502,7 @@ export function BibleMapPage() {
         l.place.lat,
       ])
       const timer = window.setTimeout(() => {
-        mapRef.current?.fitCoordinates(coords)
+        mapRef.current?.fitCoordinates(coords, { expectInspector: true })
       }, 280)
       return () => window.clearTimeout(timer)
     }
@@ -630,7 +630,7 @@ export function BibleMapPage() {
       const built = buildAtlasEntityFocus(dataset, atlasIndex, kind, targetId)
       if (built && built.locations.length > 0) {
         const coords = built.locations.map((l): [number, number] => [l.place.lng, l.place.lat])
-        mapRef.current?.fitCoordinates(coords)
+        mapRef.current?.fitCoordinates(coords, { expectInspector: true })
       }
     }
   }
@@ -896,13 +896,13 @@ export function BibleMapPage() {
                   <span className="truncate font-medium">{ev.name}</span>
                 </button>
                 <Link
-                  to="/bible/timeline"
-                  search={{ era: ev.era, event: ev.id }}
+                  to="/bible/graph/$type/$id"
+                  params={{ type: 'events', id: ev.id }}
                   onClick={() => {
                     hapticTap()
                     persistSnapshot()
                   }}
-                  title="Open in Timeline"
+                  title="Full event details"
                   className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1096,17 +1096,13 @@ export function BibleMapPage() {
               persistSnapshot()
             }}
           >
-            {isPerson ? (
-              <Link to="/bible/graph/$type/$id" params={{ type: 'people', id: focus.id }}>
-                <span>Full entry</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : (
-              <Link to="/bible/timeline" search={{ era: focus.era, event: focus.id }}>
-                <span>Timeline</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            )}
+            <Link
+              to="/bible/graph/$type/$id"
+              params={{ type: isPerson ? 'people' : 'events', id: focus.id }}
+            >
+              <span>Full entry</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </Button>
         </div>
       </div>
@@ -1250,6 +1246,7 @@ export function BibleMapPage() {
           storyArcPath={storyArcPath}
           showModernOverlay={showModernOverlay}
           terrain3d={terrain3d}
+          hasRightOverlay={hasActiveInspector}
           initialCamera={initialContext.camera}
           onSelectPlace={(id) => {
             if (id) hapticTap()

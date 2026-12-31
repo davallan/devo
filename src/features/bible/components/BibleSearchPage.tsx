@@ -474,46 +474,32 @@ export function BibleSearchPage() {
                 People, Places &amp; Events
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {graphMatches.map((match) =>
-                  match.type === 'events' ? (
-                    <Link
-                      key={`${match.type}:${match.id}`}
-                      to="/bible/timeline"
-                      search={{ event: match.id }}
-                      onClick={() => hapticTap()}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
-                    >
+                {graphMatches.map((match) => (
+                  <Link
+                    key={`${match.type}:${match.id}`}
+                    to="/bible/graph/$type/$id"
+                    params={{ type: match.type, id: match.id }}
+                    onClick={() => {
+                      hapticTap()
+                      window.scrollTo({ top: 0 })
+                    }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+                  >
+                    {match.type === 'events' ? (
                       <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      <span>{match.name}</span>
-                      {match.subtitle && (
-                        <span className="text-[11px] text-muted-foreground">· {match.subtitle}</span>
-                      )}
-                    </Link>
-                  ) : (
-                    <Link
-                      key={`${match.type}:${match.id}`}
-                      to="/bible/graph/$type/$id"
-                      params={{ type: match.type, id: match.id }}
-                      onClick={() => {
-                        hapticTap()
-                        window.scrollTo({ top: 0 })
-                      }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
-                    >
-                      {match.type === 'people' ? (
-                        <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      ) : match.type === 'places' ? (
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      ) : (
-                        <Users className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      )}
-                      <span>{match.name}</span>
-                      {match.subtitle && (
-                        <span className="text-[11px] text-muted-foreground">· {match.subtitle}</span>
-                      )}
-                    </Link>
-                  ),
-                )}
+                    ) : match.type === 'people' ? (
+                      <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    ) : match.type === 'places' ? (
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    ) : (
+                      <Users className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    )}
+                    <span>{match.name}</span>
+                    {match.subtitle && (
+                      <span className="text-[11px] text-muted-foreground">· {match.subtitle}</span>
+                    )}
+                  </Link>
+                ))}
               </div>
             </CardContent>
           </Card>

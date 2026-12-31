@@ -35,7 +35,10 @@ export interface BibleAtlasCanvasHandle {
   zoomIn: () => void
   zoomOut: () => void
   flyToPlace: (lng: number, lat: number, zoom?: number) => void
-  fitCoordinates: (coords: ReadonlyArray<[number, number]>) => void
+  fitCoordinates: (
+    coords: ReadonlyArray<[number, number]>,
+    options?: { expectInspector?: boolean },
+  ) => void
   resetView: () => void
   getCamera: () => AtlasCameraState | null
 }
@@ -48,6 +51,8 @@ interface BibleAtlasCanvasProps {
   storyArcPath?: ReadonlyArray<[number, number]> | null
   showModernOverlay: boolean
   terrain3d: boolean
+  /** True when the desktop right-side floating inspector overlay is open. */
+  hasRightOverlay?: boolean
   initialCamera?: AtlasCameraState | null
   onSelectPlace: (placeId: string | null) => void
   onCameraChange?: (camera: AtlasCameraState) => void
@@ -57,6 +62,15 @@ interface BibleAtlasCanvasProps {
 /** Default framing centered on the Holy Land & Eastern Mediterranean biblical world. */
 const DEFAULT_CENTER: [number, number] = [34.8, 32.6]
 const DEFAULT_ZOOM = 5.4
+/** Desktop floating inspector width (`w-84` = 336px + `right-4` = 16px) shown at `lg:` (`>= 1024px`). */
+const DESKTOP_RIGHT_SIDEBAR_INSET_PX = 352
+const DESKTOP_SIDEBAR_MIN_VIEWPORT_PX = 1024
+
+function getDesktopRightInset(containerWidth: number, hasOverlay: boolean): number {
+  if (!hasOverlay || typeof window === 'undefined') return 0
+  if (window.innerWidth < DESKTOP_SIDEBAR_MIN_VIEWPORT_PX) return 0
+  return Math.min(DESKTOP_RIGHT_SIDEBAR_INSET_PX, Math.floor(containerWidth * 0.45))
+}
 
 interface AtlasThemeColors {
   isDark: boolean
@@ -337,6 +351,7 @@ function computeOverlapCallouts(
   selectedPlaceId: string | null,
   highlightedPlaceIds: ReadonlySet<string> | null | undefined,
   pinnedClusterIds: ReadonlySet<string>,
+  rightInset: number,
 ): OverlapCalloutItem[] {
   const container = map.getContainer()
   const width = container.clientWidth
@@ -537,7 +552,8 @@ function computeOverlapCallouts(
           }
         }
       }
-      a.labelX = Math.max(marginX, Math.min(width - marginX, a.labelX))
+      const maxLabelX = Math.max(marginX, width - marginX - rightInset)
+      a.labelX = Math.max(marginX, Math.min(maxLabelX, a.labelX))
       a.labelY = Math.max(marginTop, Math.min(height - marginBottom, a.labelY))
     }
   }
@@ -1020,6 +1036,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       storyArcPath,
       showModernOverlay,
       terrain3d,
+      hasRightOverlay = false,
       initialCamera,
       onSelectPlace,
       onCameraChange,
@@ -1046,6 +1063,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       storyArcPath,
       showModernOverlay,
       terrain3d,
+      hasRightOverlay,
     })
 
     const syncCalloutLabelFilter = useCallback((map: MapLibreMap, items: readonly OverlapCalloutItem[]) => {
@@ -1064,14 +1082,20 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
     const refreshCalloutsNow = useCallback(() => {
       const map = mapRef.current
       if (!map) return
-      const { places: curPlaces, selectedPlaceId: curSelected, highlightedPlaceIds: curHighlights } =
-        latestDataRef.current
+      const {
+        places: curPlaces,
+        selectedPlaceId: curSelected,
+        highlightedPlaceIds: curHighlights,
+        hasRightOverlay: curRightOverlay,
+      } = latestDataRef.current
+      const rightInset = getDesktopRightInset(map.getContainer().clientWidth, curRightOverlay)
       const next = computeOverlapCallouts(
         map,
         curPlaces,
         curSelected,
         curHighlights,
         pinnedClusterIdsRef.current,
+        rightInset,
       )
       // Automatically drop stale pinned clusters once pins separate on zoom-in
       if (pinnedClusterIdsRef.current.size > 0) {
@@ -1103,6 +1127,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         storyArcPath,
         showModernOverlay,
         terrain3d,
+        hasRightOverlay,
       }
     }, [
       places,
@@ -1111,6 +1136,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       storyArcPath,
       showModernOverlay,
       terrain3d,
+      hasRightOverlay,
       onSelectPlace,
       onCameraChange,
     ])
@@ -1176,24 +1202,38 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         const map = mapRef.current
         if (!map) return
         const targetZoom = zoom ?? Math.max(map.getZoom(), 7.8)
+        const rightInset = getDesktopRightInset(map.getContainer().clientWidth, true)
         map.flyTo({
           center: [lng, lat],
           zoom: targetZoom,
+          offset: rightInset > 0 ? [-rightInset / 2, 0] : [0, 0],
           duration: 680,
           essential: true,
         })
       },
-      fitCoordinates: (coords: ReadonlyArray<[number, number]>) => {
+      fitCoordinates: (
+        coords: ReadonlyArray<[number, number]>,
+        options?: { expectInspector?: boolean },
+      ) => {
         const map = mapRef.current
         if (!map || coords.length === 0) return
+        const rightInset = getDesktopRightInset(
+          map.getContainer().clientWidth,
+          options?.expectInspector ?? latestDataRef.current.hasRightOverlay,
+        )
         if (coords.length === 1) {
-          map.flyTo({ center: coords[0], zoom: 7.5, duration: 600 })
+          map.flyTo({
+            center: coords[0],
+            zoom: 7.5,
+            offset: rightInset > 0 ? [-rightInset / 2, 0] : [0, 0],
+            duration: 600,
+          })
           return
         }
         const bounds = new LngLatBounds(coords[0], coords[0])
         for (const pt of coords) bounds.extend(pt)
         map.fitBounds(bounds, {
-          padding: { top: 64, bottom: 72, left: 56, right: 56 },
+          padding: { top: 72, bottom: 72, left: 56, right: 56 + rightInset },
           maxZoom: 9.2,
           duration: 680,
         })
@@ -1361,13 +1401,13 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       // eslint-disable-next-line react-hooks/exhaustive-deps -- map initializes once; updates flow through imperative effects
     }, [])
 
-    // Sync GeoJSON data & overlap callouts whenever places, selection, or entity focus highlights change
+    // Sync GeoJSON data & overlap callouts whenever places, selection, overlay state, or highlights change
     useEffect(() => {
       const map = mapRef.current
       if (!map) return
       syncPlacesSource(map)
       scheduleRefreshCallouts()
-    }, [places, selectedPlaceId, highlightedPlaceIds, scheduleRefreshCallouts])
+    }, [places, selectedPlaceId, highlightedPlaceIds, hasRightOverlay, scheduleRefreshCallouts])
 
     // Sync curved Story Arc connecting lines & animate directional traveling pulses while active
     useEffect(() => {

@@ -1135,7 +1135,7 @@ export function CommandPalette({
 
                 {semanticTimelineResults.length > 0 && (
                   <>
-                    <CommandGroup heading="Timeline · Meaning">
+                    <CommandGroup heading="Events · Meaning">
                       {semanticTimelineResults.map((ev) => (
                         <CommandItem
                           key={`semantic-timeline:${ev.id}`}
@@ -1143,9 +1143,10 @@ export function CommandPalette({
                           onSelect={() =>
                             runAction(() => {
                               void navigate({
-                                to: '/bible/timeline',
-                                search: { event: ev.id },
+                                to: '/bible/graph/$type/$id',
+                                params: { type: 'events', id: ev.id },
                               })
+                              window.scrollTo({ top: 0 })
                             })
                           }
                         >
@@ -1168,18 +1169,11 @@ export function CommandPalette({
                           value={`graph:${match.type}:${match.id}`}
                           onSelect={() =>
                             runAction(() => {
-                              if (match.type === 'events') {
-                                void navigate({
-                                  to: '/bible/timeline',
-                                  search: { event: match.id },
-                                })
-                              } else {
-                                void navigate({
-                                  to: '/bible/graph/$type/$id',
-                                  params: { type: match.type, id: match.id },
-                                })
-                                window.scrollTo({ top: 0 })
-                              }
+                              void navigate({
+                                to: '/bible/graph/$type/$id',
+                                params: { type: match.type, id: match.id },
+                              })
+                              window.scrollTo({ top: 0 })
                             })
                           }
                         >
@@ -1312,18 +1306,11 @@ export function CommandPalette({
                       keywords={[TIER_GRAPH_MATCH, match.name]}
                       onSelect={() =>
                         runAction(() => {
-                          if (match.type === 'events') {
-                            void navigate({
-                              to: '/bible/timeline',
-                              search: { event: match.id },
-                            })
-                          } else {
-                            void navigate({
-                              to: '/bible/graph/$type/$id',
-                              params: { type: match.type, id: match.id },
-                            })
-                            window.scrollTo({ top: 0 })
-                          }
+                          void navigate({
+                            to: '/bible/graph/$type/$id',
+                            params: { type: match.type, id: match.id },
+                          })
+                          window.scrollTo({ top: 0 })
                         })
                       }
                     >

@@ -640,18 +640,11 @@ export function BibleReaderPage() {
           bibleGraphActive
             ? (entity) => {
                 clearSelection()
-                if (entity.type === 'events') {
-                  void navigate({
-                    to: '/bible/timeline',
-                    search: { event: entity.id },
-                  })
-                } else {
-                  void navigate({
-                    to: '/bible/graph/$type/$id',
-                    params: { type: entity.type, id: entity.id },
-                  })
-                  window.scrollTo({ top: 0 })
-                }
+                void navigate({
+                  to: '/bible/graph/$type/$id',
+                  params: { type: entity.type, id: entity.id },
+                })
+                window.scrollTo({ top: 0 })
               }
             : undefined
         }

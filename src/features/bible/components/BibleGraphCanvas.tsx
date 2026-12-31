@@ -40,11 +40,23 @@ interface BibleGraphCanvasProps {
   layoutMode: GraphLayoutMode
   selectedNodeId: string | null
   highlightedPath?: ConnectionPathResult | null
+  /** True when the desktop right-side floating inspector overlay is open. */
+  hasRightOverlay?: boolean
   initialViewport?: GraphViewport | null
   onSelectNode: (nodeId: string | null) => void
   onHoverNode?: (nodeId: string | null) => void
   onViewportChange?: (viewport: GraphViewport) => void
   className?: string
+}
+
+/** Desktop floating inspector width (`w-84` = 336px + `right-4` = 16px) shown at `lg:` (`>= 1024px`). */
+const DESKTOP_RIGHT_SIDEBAR_INSET_PX = 352
+const DESKTOP_SIDEBAR_MIN_VIEWPORT_PX = 1024
+
+function getDesktopRightInset(containerWidth: number, hasOverlay: boolean): number {
+  if (!hasOverlay || typeof window === 'undefined') return 0
+  if (window.innerWidth < DESKTOP_SIDEBAR_MIN_VIEWPORT_PX) return 0
+  return Math.min(DESKTOP_RIGHT_SIDEBAR_INSET_PX, Math.floor(containerWidth * 0.45))
 }
 
 interface CanvasThemePalette {
@@ -251,6 +263,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       layoutMode,
       selectedNodeId,
       highlightedPath,
+      hasRightOverlay = false,
       initialViewport,
       onSelectNode,
       onHoverNode,
@@ -265,6 +278,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     const hoveredNodeIdRef = useRef<string | null>(null)
     const selectedNodeIdRef = useRef<string | null>(selectedNodeId)
     const highlightedPathRef = useRef<ConnectionPathResult | null>(highlightedPath ?? null)
+    const hasRightOverlayRef = useRef<boolean>(hasRightOverlay)
     const layoutModeRef = useRef<GraphLayoutMode>(layoutMode)
     const prevLayoutModeRef = useRef<GraphLayoutMode>(layoutMode)
     const graphRef = useRef<ProjectedBibleGraph>(graph)
@@ -304,6 +318,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     useEffect(() => {
       selectedNodeIdRef.current = selectedNodeId
       highlightedPathRef.current = highlightedPath ?? null
+      hasRightOverlayRef.current = hasRightOverlay
       layoutModeRef.current = layoutMode
       graphRef.current = graph
       onSelectRef.current = onSelectNode
@@ -315,6 +330,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     }, [
       selectedNodeId,
       highlightedPath,
+      hasRightOverlay,
       layoutMode,
       graph,
       onSelectNode,
@@ -340,7 +356,12 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       topNeighborsOfFocusRef.current = next
     }, [graph, selectedNodeId])
 
-    const flyToNode = (nodeId: string) => {
+    const flyToNode = (
+      nodeId: string,
+      duration = 480,
+      minZoom = 2.1,
+      desiredZoom = 2.35,
+    ) => {
       const fg = fgRef.current
       if (!fg) return
       pendingFitRef.current = false
@@ -348,10 +369,70 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       const target = data.nodes.find((n) => n.id === nodeId)
       if (!target || typeof target.x !== 'number' || typeof target.y !== 'number') return
       const currentZoom = fg.zoom()
-      fg.centerAt(target.x, target.y, 480)
-      if (currentZoom < 2.1) {
-        fg.zoom(2.35, 480)
+      const targetZoom = currentZoom < minZoom ? desiredZoom : currentZoom
+      const containerWidth = containerRef.current?.clientWidth ?? window.innerWidth
+      const rightInset = getDesktopRightInset(containerWidth, true)
+      const offsetX = rightInset > 0 ? rightInset / (2 * targetZoom) : 0
+      fg.centerAt(target.x + offsetX, target.y, duration)
+      if (targetZoom !== currentZoom) {
+        fg.zoom(targetZoom, duration)
       }
+    }
+
+    const fitNodeSubset = (
+      predicate: ((n: VisibleGraphNode) => boolean) | undefined,
+      options: { duration: number; padding: number; expectInspector: boolean },
+    ) => {
+      const fg = fgRef.current
+      if (!fg) return
+      pendingFitRef.current = false
+      const container = containerRef.current
+      const width = container?.clientWidth ?? window.innerWidth
+      const height = container?.clientHeight ?? window.innerHeight
+      const rightInset = getDesktopRightInset(width, options.expectInspector)
+
+      if (rightInset <= 0) {
+        fg.zoomToFit(options.duration, options.padding, predicate)
+        return
+      }
+
+      const nodes = fg.graphData().nodes.filter((n) => {
+        if (typeof n.x !== 'number' || typeof n.y !== 'number') return false
+        return predicate ? predicate(n) : true
+      })
+      if (nodes.length === 0) return
+      if (nodes.length === 1) {
+        flyToNode(nodes[0]!.id, options.duration)
+        return
+      }
+
+      let minX = Infinity
+      let maxX = -Infinity
+      let minY = Infinity
+      let maxY = -Infinity
+      for (const n of nodes) {
+        if (n.x! < minX) minX = n.x!
+        if (n.x! > maxX) maxX = n.x!
+        if (n.y! < minY) minY = n.y!
+        if (n.y! > maxY) maxY = n.y!
+      }
+
+      const topPad = Math.max(options.padding, 84)
+      const bottomPad = options.padding
+      const usableW = Math.max(160, width - rightInset - options.padding * 2)
+      const usableH = Math.max(160, height - topPad - bottomPad)
+      const spanX = Math.max(maxX - minX, 1)
+      const spanY = Math.max(maxY - minY, 1)
+      const targetZoom = Math.max(
+        0.2,
+        Math.min(3.5, Math.min(usableW / spanX, usableH / spanY)),
+      )
+      const midX = (minX + maxX) / 2
+      const midY = (minY + maxY) / 2
+      const cx = midX + rightInset / (2 * targetZoom)
+      const cy = midY - (topPad - bottomPad) / (2 * targetZoom)
+      fg.centerAt(cx, cy, options.duration)
+      fg.zoom(targetZoom, options.duration)
     }
 
     const readCurrentViewport = (): GraphViewport | null => {
@@ -389,17 +470,20 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         fg.zoom(Math.max(0.18, fg.zoom() / 1.45), 240)
       },
       zoomToFit: () => {
-        const fg = fgRef.current
-        if (!fg) return
-        pendingFitRef.current = false
-        fg.zoomToFit(450, 48)
+        fitNodeSubset(undefined, {
+          duration: 450,
+          padding: 48,
+          expectInspector: hasRightOverlayRef.current,
+        })
       },
       fitNodes: (nodeIds: readonly string[]) => {
-        const fg = fgRef.current
-        if (!fg || nodeIds.length === 0) return
-        pendingFitRef.current = false
+        if (nodeIds.length === 0) return
         const idSet = new Set(nodeIds)
-        fg.zoomToFit(520, 72, (n) => idSet.has(n.id))
+        fitNodeSubset((n) => idSet.has(n.id), {
+          duration: 520,
+          padding: 72,
+          expectInspector: true,
+        })
       },
       focusNode: (nodeId: string) => {
         flyToNode(nodeId)
@@ -755,13 +839,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           selectedNodeIdRef.current = node.id
           syncActiveParticles(fg, node.id, highlightedPathRef.current)
           onSelectRef.current(node.id)
-          if (typeof node.x === 'number' && typeof node.y === 'number') {
-            const currentZoom = fg.zoom()
-            fg.centerAt(node.x, node.y, 380)
-            if (currentZoom < 1.8) {
-              fg.zoom(2.1, 380)
-            }
-          }
+          flyToNode(node.id, 380, 1.8, 2.1)
         } else if (!node && !panned && clickMoveDist <= 6) {
           pendingFitRef.current = false
           selectedNodeIdRef.current = null

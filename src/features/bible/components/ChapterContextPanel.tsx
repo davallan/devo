@@ -35,6 +35,8 @@ interface ChapterContextPanelProps {
   loading: boolean
   onSelectVerse?: (verse: number) => void
   onClose?: () => void
+  /** When true (e.g. mobile slide-over drawer), closes the panel upon navigating away. */
+  closeOnNavigate?: boolean
   className?: string
 }
 
@@ -299,9 +301,9 @@ function InlineEntityDetail({
               onClosePanel?.()
             }}
           >
-            <Link to="/bible/timeline" search={{ event: ev.id }}>
-              <span>View on Timeline</span>
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <Link to="/bible/graph/$type/$id" params={{ type: 'events', id: ev.id }}>
+              <span>Full event details &amp; references</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -350,6 +352,7 @@ export function ChapterContextPanel({
   loading,
   onSelectVerse,
   onClose,
+  closeOnNavigate = false,
   className,
 }: ChapterContextPanelProps) {
   const chapterKey = `${bookId}:${chapter}`
@@ -473,7 +476,7 @@ export function ChapterContextPanel({
                   }
                   onClick={() => {
                     hapticTap()
-                    onClose?.()
+                    if (closeOnNavigate) onClose?.()
                   }}
                   aria-label="Open Timeline"
                   title="Timeline"
@@ -506,7 +509,7 @@ export function ChapterContextPanel({
             <InlineEntityDetail
               entity={activeEntity}
               onSelectRelated={pushEntity}
-              onClosePanel={onClose}
+              onClosePanel={closeOnNavigate ? onClose : undefined}
             />
           ) : loading ? (
             <LoadingSpinner label={`Loading context for ${passageTitle}…`} className="py-10" />

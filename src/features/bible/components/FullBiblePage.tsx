@@ -69,6 +69,7 @@ import { cn } from '@/lib/utils'
 import { markWelcomeSeen } from '@/lib/welcomeVisit'
 
 const MARGIN_NOTES_OPEN_KEY = 'devo:margin_notes_open'
+const STUDY_PANEL_TAB_KEY = 'devo:study_panel_tab'
 const MOBILE_DRAWER_QUERY = '(max-width: 767px)'
 const VISIT_RECORD_DELAY_MS = 10_000
 
@@ -98,6 +99,24 @@ function loadDesktopNotesOpen(): boolean {
     return window.localStorage.getItem(MARGIN_NOTES_OPEN_KEY) === 'true'
   } catch {
     return false
+  }
+}
+
+function loadDesktopStudyTab(): StudyPanelTab {
+  if (typeof window === 'undefined') return 'notes'
+  try {
+    return window.localStorage.getItem(STUDY_PANEL_TAB_KEY) === 'context' ? 'context' : 'notes'
+  } catch {
+    return 'notes'
+  }
+}
+
+function saveDesktopStudyTab(tab: StudyPanelTab): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(STUDY_PANEL_TAB_KEY, tab)
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -140,7 +159,9 @@ export function FullBiblePage() {
   const { bookmarkKeySet, isBookmarked, toggleBookmark } = useBookmarks()
   const bibleGraph = useBibleGraph()
   const bibleGraphActive = !isPublicMode && bibleGraph.isActive
-  const [studyPanelTab, setStudyPanelTab] = useState<StudyPanelTab>('notes')
+  const [studyPanelTab, setStudyPanelTab] = useState<StudyPanelTab>(() =>
+    search.notes ? 'notes' : loadDesktopStudyTab(),
+  )
   const effectiveStudyTab: StudyPanelTab = bibleGraphActive ? studyPanelTab : 'notes'
 
   const {
@@ -194,6 +215,16 @@ export function FullBiblePage() {
       }
     }
   }, [])
+
+  const handleSelectStudyTab = useCallback(
+    (next: StudyPanelTab) => {
+      setStudyPanelTab(next)
+      if (!isMobile) {
+        saveDesktopStudyTab(next)
+      }
+    },
+    [isMobile],
+  )
 
   const handleToggleNotes = () => {
     hapticTap()
@@ -460,6 +491,7 @@ export function FullBiblePage() {
         setMobileNotesOpen(true)
       } else {
         setStudyPanelTab('notes')
+        saveDesktopStudyTab('notes')
         setDesktopNotesOpen(true)
         try {
           window.localStorage.setItem(MARGIN_NOTES_OPEN_KEY, 'true')
@@ -946,7 +978,7 @@ export function FullBiblePage() {
                       ariaLabel="Study panel view"
                       options={DESKTOP_STUDY_TABS}
                       value={effectiveStudyTab}
-                      onChange={setStudyPanelTab}
+                      onChange={handleSelectStudyTab}
                     />
                   )}
                   {effectiveStudyTab === 'context' ? (
@@ -1025,18 +1057,11 @@ export function FullBiblePage() {
             ? (entity) => {
                 clearSelection()
                 clearReferenceParams()
-                if (entity.type === 'events') {
-                  void navigate({
-                    to: '/bible/timeline',
-                    search: { event: entity.id },
-                  })
-                } else {
-                  void navigate({
-                    to: '/bible/graph/$type/$id',
-                    params: { type: entity.type, id: entity.id },
-                  })
-                  window.scrollTo({ top: 0 })
-                }
+                void navigate({
+                  to: '/bible/graph/$type/$id',
+                  params: { type: entity.type, id: entity.id },
+                })
+                window.scrollTo({ top: 0 })
               }
             : undefined
         }

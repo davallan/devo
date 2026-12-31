@@ -54,20 +54,6 @@ function EntityLinkPills({
       <div className="flex flex-wrap gap-1.5">
         {items.map((item) => {
           const targetType = normalizeRefType(item.type)
-          if (targetType === 'events') {
-            return (
-              <Link
-                key={`events:${item.id}`}
-                to="/bible/timeline"
-                search={{ event: item.id }}
-                onClick={() => hapticTap()}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
-              >
-                <BibleEntityIcon type="events" className="h-3.5 w-3.5" />
-                <span>{item.name ?? item.id}</span>
-              </Link>
-            )
-          }
           return (
             <Link
               key={`${targetType}:${item.id}`}
@@ -421,7 +407,7 @@ export function BibleEntityPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <EntityLinkPills title="Timeline Appearances" items={person.events} />
+              <EntityLinkPills title="Related Events" items={person.events} />
             </CardContent>
           </Card>
         )}
@@ -520,7 +506,7 @@ export function BibleEntityPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <EntityLinkPills title="Timeline Events" items={place.events} />
+              <EntityLinkPills title="Related Events" items={place.events} />
             </CardContent>
           </Card>
         )}

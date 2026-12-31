@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Link,
   useCanGoBack,
   useLocation,
   useNavigate,
@@ -31,7 +32,6 @@ import {
   type TimelineEventNode,
 } from '@/features/bible/components/BibleTimelineGraphic'
 import { TimelineEraPicker } from '@/features/bible/components/TimelineEraPicker'
-import { TimelineEventDetailsModal } from '@/features/bible/components/TimelineEventDetailsModal'
 import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticTimelineSearchQuery } from '@/features/bible/hooks/useSemanticTimelineSearch'
@@ -144,7 +144,6 @@ export function BibleTimelinePage() {
   const [density, setDensity] = useState<TimelineDensityMode>(
     () => restoredSnapshot?.density ?? 'landmarks',
   )
-  const [selectedEvent, setSelectedEvent] = useState<{ id: string; name: string } | null>(null)
 
   const expandedIdsRef = useRef<string[]>(
     restoredSnapshot?.expandedEventIds ?? (targetEventId ? [targetEventId] : []),
@@ -273,14 +272,6 @@ export function BibleTimelinePage() {
       isLandmark: landmarkIds.has(item.event.id) || item.event.numberOfReferences >= 5,
     }))
   }, [bibleGraph.directory?.events])
-
-  const eventNameById = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const node of indexedEvents) {
-      map.set(node.event.id, node.event.name)
-    }
-    return map
-  }, [indexedEvents])
 
   const trimmedQuery = query.trim()
   const trimmedQueryLower = trimmedQuery.toLowerCase()
@@ -467,10 +458,6 @@ export function BibleTimelinePage() {
       : 'Matching moments across Scripture'
     : 'Biblical Events'
 
-  const openEventDetails = (id: string, name: string) => {
-    setSelectedEvent({ id, name })
-  }
-
   if (bibleGraph.isLoadingDirectory) {
     return (
       <div className="space-y-4">
@@ -654,7 +641,7 @@ export function BibleTimelinePage() {
           skipFocusAutoScroll={shouldRestoreSavedScroll}
           initialExpandedIds={restoredSnapshot?.expandedEventIds}
           onExpandedIdsChange={handleExpandedIdsChange}
-          onOpenEventDetails={openEventDetails}
+          onBeforeNavigate={() => persistCurrentPosition()}
         />
       ) : hasSemanticQuery && matchScores ? (
         <div ref={listContainerRef}>
@@ -664,16 +651,18 @@ export function BibleTimelinePage() {
                 const score = matchScores.get(event.id)
                 const isTarget = event.id === targetEventId
                 return (
-                  <button
+                  <Link
                     key={event.id}
+                    to="/bible/graph/$type/$id"
+                    params={{ type: 'events', id: event.id }}
                     data-timeline-event-id={event.id}
-                    type="button"
                     onClick={() => {
                       hapticTap()
-                      openEventDetails(event.id, event.name)
+                      persistCurrentPosition()
+                      window.scrollTo({ top: 0 })
                     }}
                     className={cn(
-                      'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
+                      'flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
                       isTarget && 'bg-primary/8',
                     )}
                   >
@@ -708,7 +697,7 @@ export function BibleTimelinePage() {
                     )}
                     <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   </div>
-                </button>
+                </Link>
               )
             })}
             </div>
@@ -728,16 +717,18 @@ export function BibleTimelinePage() {
                   {items.map(({ event, dateLabel, isLandmark }) => {
                     const isTarget = event.id === targetEventId
                     return (
-                      <button
+                      <Link
                         key={event.id}
+                        to="/bible/graph/$type/$id"
+                        params={{ type: 'events', id: event.id }}
                         data-timeline-event-id={event.id}
-                        type="button"
                         onClick={() => {
                           hapticTap()
-                          openEventDetails(event.id, event.name)
+                          persistCurrentPosition()
+                          window.scrollTo({ top: 0 })
                         }}
                         className={cn(
-                          'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
+                          'flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
                           isTarget && 'bg-primary/8',
                         )}
                       >
@@ -766,7 +757,7 @@ export function BibleTimelinePage() {
                         className="h-4 w-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                       />
-                    </button>
+                    </Link>
                     )
                   })}
                 </div>
@@ -780,18 +771,6 @@ export function BibleTimelinePage() {
         <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>Dates follow Dr. Floyd Nolen Jones / Ussher chronology via Theographic.</span>
       </p>
-
-      <TimelineEventDetailsModal
-        eventId={selectedEvent?.id ?? null}
-        fallbackName={selectedEvent?.name ?? null}
-        onSelectEvent={(nextId) =>
-          setSelectedEvent({
-            id: nextId,
-            name: eventNameById.get(nextId) ?? 'Event Details',
-          })
-        }
-        onClose={() => setSelectedEvent(null)}
-      />
     </div>
   )
 }

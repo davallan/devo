@@ -683,21 +683,17 @@ export function BibleGraphMapPage() {
     const meta = BIBLE_ENTITY_META[node.type]
     const eraLabel = ERA_LABEL_BY_ID.get(node.era)
     const isVisibleInCanvas = Boolean(visibleSelectedNode)
-    const entryHref =
-      node.type === 'event'
-        ? { to: '/bible/timeline' as const, search: { era: node.era, event: node.id } }
-        : {
-            to: '/bible/graph/$type/$id' as const,
-            params: {
-              type:
-                node.type === 'person'
-                  ? 'people'
-                  : node.type === 'location'
-                    ? 'places'
-                    : 'groups',
-              id: node.id,
-            },
-          }
+    const entryParams = {
+      type:
+        node.type === 'person'
+          ? 'people'
+          : node.type === 'location'
+            ? 'places'
+            : node.type === 'event'
+              ? 'events'
+              : 'groups',
+      id: node.id,
+    } as const
 
     return (
       <div className="space-y-3">
@@ -814,17 +810,10 @@ export function BibleGraphMapPage() {
               persistSnapshot()
             }}
           >
-            {entryHref.to === '/bible/timeline' ? (
-              <Link to={entryHref.to} search={entryHref.search}>
-                <span>Timeline</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : (
-              <Link to={entryHref.to} params={entryHref.params}>
-                <span>Entry</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            )}
+            <Link to="/bible/graph/$type/$id" params={entryParams}>
+              <span>Entry</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </Button>
         </div>
       </div>
@@ -1294,6 +1283,7 @@ export function BibleGraphMapPage() {
           layoutMode={layoutMode}
           selectedNodeId={selectedNodeId}
           highlightedPath={connectionPath}
+          hasRightOverlay={Boolean(activeInspectorNode)}
           initialViewport={initialContext.viewport}
           onViewportChange={(vp) => {
             latestViewportRef.current = vp

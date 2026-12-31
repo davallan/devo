@@ -22,6 +22,7 @@ const USER_LOCAL_STORAGE_KEYS = [
   'devo:bsb:day_cache:v2',
   'devo:reading_plan',
   'devo:margin_notes_open',
+  'devo:study_panel_tab',
   'devo:margin_notes:v1',
   'devo:bible_history:v1',
   'devo:verse_image_configs:v1',

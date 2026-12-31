@@ -232,6 +232,7 @@ export function MobileMarginNotesDrawer({
                   onSelectVerse?.(verse)
                   triggerAnimatedClose()
                 }}
+                closeOnNavigate
                 onClose={triggerAnimatedClose}
                 className="mx-0 flex min-h-0 flex-1 flex-col rounded-xl border"
               />

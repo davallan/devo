@@ -60,12 +60,10 @@ function formatLongYears(years: number): string {
 
 function InlineEventPreview({
   eventId,
-  eventName,
-  onOpenFullDetails,
+  onBeforeNavigate,
 }: {
   eventId: string
-  eventName: string
-  onOpenFullDetails: (eventId: string, eventName: string) => void
+  onBeforeNavigate?: () => void
 }) {
   const { data: payload, isPending, isError } = useTheographicEntity('events', eventId, true)
 
@@ -199,18 +197,21 @@ function InlineEventPreview({
 
       <div className="pt-0.5">
         <Button
-          type="button"
+          asChild
           variant="outline"
           size="sm"
           className="h-8 w-full text-xs"
           onClick={(e) => {
             e.stopPropagation()
             hapticTap()
-            onOpenFullDetails(ev.id, ev.name || eventName)
+            onBeforeNavigate?.()
+            window.scrollTo({ top: 0 })
           }}
         >
-          <span>Full event details</span>
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <Link to="/bible/graph/$type/$id" params={{ type: 'events', id: ev.id }}>
+            <span>Full event details</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </Button>
       </div>
     </div>
@@ -370,7 +371,8 @@ interface BibleTimelineGraphicProps {
   initialExpandedIds?: readonly string[]
   /** Called whenever the set of expanded event IDs changes so the page can persist them for back navigation. */
   onExpandedIdsChange?: (ids: string[]) => void
-  onOpenEventDetails: (eventId: string, eventName: string) => void
+  /** Called right before navigating away from the timeline so scroll/UI state can be persisted. */
+  onBeforeNavigate?: () => void
 }
 
 /**
@@ -436,7 +438,7 @@ export function BibleTimelineGraphic({
   skipFocusAutoScroll = false,
   initialExpandedIds,
   onExpandedIdsChange,
-  onOpenEventDetails,
+  onBeforeNavigate,
 }: BibleTimelineGraphicProps) {
   const [expandedEventIds, setExpandedEventIds] = useState<ReadonlySet<string>>(() => {
     const initial = new Set<string>(initialExpandedIds ?? [])
@@ -824,8 +826,7 @@ export function BibleTimelineGraphic({
                       {hasOpened && (
                         <InlineEventPreview
                           eventId={node.event.id}
-                          eventName={node.event.name}
-                          onOpenFullDetails={onOpenEventDetails}
+                          onBeforeNavigate={onBeforeNavigate}
                         />
                       )}
                     </div>
