@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { hapticTap } from '@/lib/haptics'
+import { lockBodyScroll } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
 export type SheetSnapPoint = 'peek' | 'half' | 'full'
@@ -182,13 +183,11 @@ export function ExplorerBottomSheet({
   }, [itemKey])
 
   // Only lock background page scroll when expanded all the way to Full screen
+  // Uses the shared reference-counted lock so unmounting alongside full-bleed Map/Graph pages
+  // never restores a stale `hidden` overflow value onto the next route.
   useEffect(() => {
     if (!open || !isCompact || snap !== 'full') return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prevOverflow
-    }
+    return lockBodyScroll()
   }, [open, isCompact, snap])
 
   // Escape collapses Full screen back to Peek
