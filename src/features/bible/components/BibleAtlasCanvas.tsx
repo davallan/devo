@@ -6,7 +6,6 @@ import {
 } from 'react'
 import type { FeatureCollection } from 'geojson'
 import {
-  AttributionControl,
   type GeoJSONSource,
   LngLatBounds,
   Map as MapLibreMap,
@@ -940,15 +939,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         attributionControl: false,
       })
       mapRef.current = map
-
-      map.addControl(
-        new AttributionControl({
-          compact: true,
-          customAttribution:
-            'OpenFreeMap · © OpenStreetMap contributors · AWS Terrain · Theographic',
-        }),
-        'bottom-left',
-      )
 
       const onStyleReady = () => {
         syncPlacesSource(map)

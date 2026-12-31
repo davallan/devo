@@ -110,6 +110,41 @@ export function CopyrightPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base">Biblical Atlas &amp; Map Cartography</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+          <p>
+            The interactive Bible Map renders open-source vector map tiles via{' '}
+            <span className="font-medium text-foreground">OpenFreeMap</span> built from{' '}
+            <span className="font-medium text-foreground">© OpenStreetMap contributors</span>{' '}
+            (ODbL 1.0), Natural Earth shaded relief (public domain), and AWS Open Data Terrarium
+            elevation tiles with MapLibre GL JS.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              OpenStreetMap Copyright
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href="https://openfreemap.org"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
+            >
+              OpenFreeMap
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

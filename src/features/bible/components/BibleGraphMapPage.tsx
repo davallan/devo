@@ -10,6 +10,7 @@ import {
   Clock,
   Focus,
   GitBranch,
+  Info,
   MapPin,
   Minus,
   Network,
@@ -233,9 +234,12 @@ export function BibleGraphMapPage() {
   const [isolateDepth, setIsolateDepth] = useState<1 | 2>(initialContext.isolateDepth)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [exploreOpen, setExploreOpen] = useState(false)
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
+  const [keyOpen, setKeyOpen] = useState(false)
   const [requestedSheetSnap, setRequestedSheetSnap] = useState<SheetSnapPoint | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
+  const keyContainerRef = useRef<HTMLDivElement | null>(null)
 
   const pendingFocusIdRef = useRef<string | null>(
     initialContext.shouldAutoFocusSelected ? initialContext.selectedNodeId : null,
@@ -375,10 +379,12 @@ export function BibleGraphMapPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (document.querySelector('[role="dialog"]')) return
-      if (filtersOpen || exploreOpen) {
+      if (filtersOpen || exploreOpen || mobileControlsOpen || keyOpen) {
         e.preventDefault()
         setFiltersOpen(false)
         setExploreOpen(false)
+        setMobileControlsOpen(false)
+        setKeyOpen(false)
       } else if (pathPickerOpen) {
         e.preventDefault()
         setPathPickerOpen(false)
@@ -390,12 +396,28 @@ export function BibleGraphMapPage() {
         setRequestedSheetSnap(null)
       }
     }
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!keyOpen) return
+      if (e.target instanceof Node && !keyContainerRef.current?.contains(e.target)) {
+        setKeyOpen(false)
+      }
+    }
     window.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('pointerdown', handlePointerDown, true)
     return () => {
       unlock()
       window.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('pointerdown', handlePointerDown, true)
     }
-  }, [bibleGraph.isActive, filtersOpen, exploreOpen, pathPickerOpen, selectedNodeId])
+  }, [
+    bibleGraph.isActive,
+    filtersOpen,
+    exploreOpen,
+    mobileControlsOpen,
+    keyOpen,
+    pathPickerOpen,
+    selectedNodeId,
+  ])
 
   // Flush final camera viewport on unmount so navigating away saves exact spot
   useEffect(() => {
@@ -587,6 +609,7 @@ export function BibleGraphMapPage() {
     hapticTap()
     setExploreOpen(false)
     setFiltersOpen(false)
+    setMobileControlsOpen(false)
     setPathTargetId(null)
     setPathPickerOpen(false)
     setVisibility((prev) => (prev.event ? prev : { ...prev, event: true }))
@@ -598,53 +621,6 @@ export function BibleGraphMapPage() {
     setIsolateNeighborhood(true)
     pendingFocusIdRef.current = null
     window.setTimeout(() => canvasRef.current?.zoomToFit(), 320)
-  }
-
-  const applyPresetPaulsMinistry = () => {
-    hapticTap()
-    setExploreOpen(false)
-    setPathTargetId(null)
-    setPathPickerOpen(false)
-    setIsolateNeighborhood(false)
-    setVisibility({ ...DEFAULT_VISIBILITY })
-    setSelectedEra('all')
-    setScopeTestament(undefined)
-    setScopeBook('ACT')
-    setLayoutMode('web')
-    setSelectedNodeId('paul_2479')
-    pendingFocusIdRef.current = null
-    window.setTimeout(() => canvasRef.current?.zoomToFit(), 380)
-  }
-
-  const applyPresetAbrahamToJesus = () => {
-    hapticTap()
-    setExploreOpen(false)
-    setIsolateNeighborhood(false)
-    setVisibility({ ...DEFAULT_VISIBILITY })
-    setSelectedEra('all')
-    setScopeBook(undefined)
-    setScopeTestament(undefined)
-    setLayoutMode('web')
-    setSelectedNodeId('abraham_58')
-    setPathTargetId('jesus_905')
-    setRequestedSheetSnap('half')
-    pendingFitPathRef.current = true
-  }
-
-  const applyPresetExodusTimeline = () => {
-    hapticTap()
-    setExploreOpen(false)
-    setPathTargetId(null)
-    setPathPickerOpen(false)
-    setIsolateNeighborhood(false)
-    setVisibility({ ...DEFAULT_VISIBILITY })
-    setScopeBook(undefined)
-    setScopeTestament(undefined)
-    setSelectedEra('exodus')
-    setLayoutMode('timeline')
-    setSelectedNodeId('moses_2108')
-    pendingFocusIdRef.current = null
-    window.setTimeout(() => canvasRef.current?.zoomToFit(), 380)
   }
 
   const handleResetView = () => {
@@ -663,6 +639,8 @@ export function BibleGraphMapPage() {
     setIsolateDepth(1)
     setFiltersOpen(false)
     setExploreOpen(false)
+    setMobileControlsOpen(false)
+    setKeyOpen(false)
     setSearchQuery('')
     window.setTimeout(() => canvasRef.current?.zoomToFit(), 260)
   }
@@ -1184,6 +1162,10 @@ export function BibleGraphMapPage() {
 
   const activeFilterCount =
     (selectedEra !== 'all' ? 1 : 0) + (scopeBook || scopeTestament ? 1 : 0)
+  const hiddenLayerCount = (['person', 'event', 'location', 'group'] as const).filter(
+    (t) => !visibility[t],
+  ).length
+  const mobileActiveControlCount = activeFilterCount + hiddenLayerCount
 
   const renderNodeTypeToggles = () => (
     <div
@@ -1249,6 +1231,39 @@ export function BibleGraphMapPage() {
     </div>
   )
 
+  const mapSwitchSearch = activeInspectorNode
+    ? activeInspectorNode.type === 'location'
+      ? { place: activeInspectorNode.id }
+      : activeInspectorNode.type === 'person'
+        ? { person: activeInspectorNode.id }
+        : activeInspectorNode.type === 'event'
+          ? { event: activeInspectorNode.id }
+          : {
+              ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
+              ...(scopeBook ? { book: scopeBook } : {}),
+              ...(!scopeBook && scopeTestament ? { testament: scopeTestament } : {}),
+            }
+    : {
+        ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
+        ...(scopeBook ? { book: scopeBook } : {}),
+        ...(!scopeBook && scopeTestament ? { testament: scopeTestament } : {}),
+      }
+
+  const timelineSwitchSearch = activeInspectorNode
+    ? activeInspectorNode.type === 'event'
+      ? { era: activeInspectorNode.era, event: activeInspectorNode.id }
+      : selectedNeighborhood && selectedNeighborhood.events.length > 0
+        ? {
+            era: selectedNeighborhood.events[0]!.node.era,
+            event: selectedNeighborhood.events[0]!.node.id,
+          }
+        : {
+            ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
+          }
+    : {
+        ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
+      }
+
   return (
     <div className="fixed inset-0 z-[45] overflow-hidden bg-background">
       {/* Full-bleed Interactive Graph Canvas */}
@@ -1286,6 +1301,7 @@ export function BibleGraphMapPage() {
             setSelectedNodeId(id)
             setPathPickerOpen(false)
             setExploreOpen(false)
+            setMobileControlsOpen(false)
             if (!id) {
               setIsolateNeighborhood(false)
               setPathTargetId(null)
@@ -1322,7 +1338,7 @@ export function BibleGraphMapPage() {
                 onBlur={() => {
                   window.setTimeout(() => setSearchFocused(false), 160)
                 }}
-                placeholder="Jump to node…"
+                placeholder="Search…"
                 aria-label="Jump to node in Bible Graph"
                 className="h-10 rounded-full border-border/80 bg-card/88 shadow-md backdrop-blur-md"
               />
@@ -1352,6 +1368,36 @@ export function BibleGraphMapPage() {
               )}
             </div>
 
+            {/* Mobile Consolidated Controls Trigger */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-expanded={mobileControlsOpen}
+              aria-label="Open graph controls, layers, filters, and story arcs"
+              onClick={() => {
+                hapticTap()
+                setMobileControlsOpen((prev) => !prev)
+              }}
+              className={cn(
+                'relative h-10 w-10 shrink-0 rounded-full border border-border/80 bg-card/88 text-foreground shadow-md backdrop-blur-md hover:bg-card sm:hidden',
+                (mobileControlsOpen || mobileActiveControlCount > 0) &&
+                  'border-primary/50 text-primary',
+              )}
+            >
+              {mobileControlsOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              )}
+              {!mobileControlsOpen && mobileActiveControlCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-xs">
+                  {mobileActiveControlCount}
+                </span>
+              )}
+            </Button>
+
+            {/* Desktop Individual Controls */}
             <Button
               type="button"
               variant="ghost"
@@ -1364,12 +1410,12 @@ export function BibleGraphMapPage() {
                 setFiltersOpen((prev) => !prev)
               }}
               className={cn(
-                'h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card',
+                'hidden h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card sm:inline-flex',
                 (filtersOpen || activeFilterCount > 0) && 'border-primary/50 text-primary',
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Filter</span>
+              <span>Filter</span>
               {activeFilterCount > 0 && (
                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
                   {activeFilterCount}
@@ -1383,7 +1429,7 @@ export function BibleGraphMapPage() {
                 variant="ghost"
                 size="sm"
                 aria-expanded={exploreOpen}
-                aria-label="Explore presets and key figures"
+                aria-label="Explore presets, story arcs, and key figures"
                 title="Explore"
                 onClick={() => {
                   hapticTap()
@@ -1391,7 +1437,7 @@ export function BibleGraphMapPage() {
                   setExploreOpen((prev) => !prev)
                 }}
                 className={cn(
-                  'h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card',
+                  'hidden h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card sm:inline-flex',
                   exploreOpen && 'border-primary/50 text-primary',
                 )}
               >
@@ -1401,26 +1447,246 @@ export function BibleGraphMapPage() {
             )}
           </div>
 
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="pointer-events-auto h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs text-foreground shadow-md backdrop-blur-md hover:bg-card"
-            onClick={() => {
-              hapticTap()
-              persistSnapshot()
-            }}
-          >
-            <Link to="/bible/map" aria-label="Switch to Bible Map">
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Map</span>
-            </Link>
-          </Button>
+          <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs text-foreground shadow-md backdrop-blur-md hover:bg-card"
+              onClick={() => {
+                hapticTap()
+                persistSnapshot()
+              }}
+            >
+              <Link
+                to="/bible/timeline"
+                search={timelineSwitchSearch}
+                aria-label="Switch to Timeline"
+              >
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Timeline</span>
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs text-foreground shadow-md backdrop-blur-md hover:bg-card"
+              onClick={() => {
+                hapticTap()
+                persistSnapshot()
+              }}
+            >
+              <Link to="/bible/map" search={mapSwitchSearch} aria-label="Switch to Bible Map">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Map</span>
+              </Link>
+            </Button>
+          </div>
         </div>
 
-        {/* Collapsible Frosted Filter Panel */}
+        {/* Mobile Consolidated Controls Panel */}
+        {mobileControlsOpen && (
+          <div className="pointer-events-auto mt-2 max-h-[calc(100dvh-6rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card/95 p-3 shadow-xl backdrop-blur-md sm:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Layout
+              </p>
+              <SegmentedControl
+                layout="inline"
+                size="sm"
+                ariaLabel="Graph layout mode"
+                options={LAYOUT_OPTIONS}
+                value={layoutMode}
+                onChange={setLayoutMode}
+              />
+            </div>
+
+            <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Node Types
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(['person', 'event', 'location', 'group'] as const).map((type) => {
+                  const meta = BIBLE_ENTITY_META[type]
+                  const active = visibility[type]
+                  const count = projectedGraph?.countsByType[type] ?? 0
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleNodeType(type)}
+                      className={cn(
+                        'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                        active
+                          ? meta.activePillClass
+                          : 'border-border/80 bg-background/60 text-muted-foreground opacity-75',
+                      )}
+                    >
+                      <BibleEntityIcon
+                        type={type}
+                        colored={active}
+                        className={cn('h-3.5 w-3.5', !active && 'text-muted-foreground')}
+                      />
+                      <span>{meta.pluralLabel}</span>
+                      {projectedGraph && (
+                        <span className="tabular-nums text-[11px] text-muted-foreground">
+                          {active ? count : 'Off'}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Filters
+                </p>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap()
+                      setSelectedEra('all')
+                      setScopeTestament(undefined)
+                      setScopeBook(undefined)
+                    }}
+                    className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              {renderFilterPickers()}
+            </div>
+
+            {storyArcs.length > 0 && (
+              <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Story Arcs
+                </p>
+                <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain">
+                  {storyArcs.map((arc) => {
+                    const isActive = selectedNodeId === arc.id
+                    return (
+                      <button
+                        key={arc.id}
+                        type="button"
+                        onClick={() => focusStoryArc(arc.id)}
+                        className={cn(
+                          'flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors',
+                          isActive
+                            ? 'border-entity-event/45 bg-entity-event/12 text-foreground'
+                            : 'border-transparent hover:bg-accent',
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
+                          <span className="truncate font-medium text-foreground">{arc.name}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
+                          {[arc.dateLabel, `${arc.events.length} events`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {dataset && (
+              <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Jump To
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {STARTER_HUBS.map((hub) => {
+                    const raw = dataset.nodes.find((n) => n.id === hub.id)
+                    if (!raw) return null
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => {
+                          setMobileControlsOpen(false)
+                          jumpToNode(raw)
+                        }}
+                        className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-background/75 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                      >
+                        <BibleEntityIcon type={hub.type} className="h-3.5 w-3.5" />
+                        <span>{hub.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2.5">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-9 flex-1 gap-1.5 text-xs"
+                onClick={() => {
+                  hapticTap()
+                  persistSnapshot()
+                }}
+              >
+                <Link to="/bible/map" search={mapSwitchSearch}>
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Map</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-9 flex-1 gap-1.5 text-xs"
+                onClick={() => {
+                  hapticTap()
+                  persistSnapshot()
+                }}
+              >
+                <Link to="/bible/timeline" search={timelineSwitchSearch}>
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Timeline</span>
+                </Link>
+              </Button>
+              {isFiltered && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 gap-1 px-2.5 text-xs text-primary"
+                  onClick={handleResetView}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Desktop Collapsible Frosted Settings & Filter Panel */}
         {filtersOpen && (
-          <div className="pointer-events-auto mt-2 inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/92 p-2 shadow-lg backdrop-blur-md">
+          <div className="pointer-events-auto mt-2 hidden max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/92 p-2 shadow-lg backdrop-blur-md sm:inline-flex">
+            <SegmentedControl
+              layout="inline"
+              size="sm"
+              ariaLabel="Graph layout mode"
+              options={LAYOUT_OPTIONS}
+              value={layoutMode}
+              onChange={setLayoutMode}
+            />
+            <span className="h-5 w-px bg-border/80" aria-hidden="true" />
             {renderFilterPickers()}
             {activeFilterCount > 0 && (
               <Button
@@ -1441,46 +1707,15 @@ export function BibleGraphMapPage() {
           </div>
         )}
 
-        {/* Collapsible Frosted Explore Presets & Quick-Jump Hubs */}
+        {/* Desktop Collapsible Frosted Story Arcs & Quick-Jump Hubs */}
         {exploreOpen && dataset && (
-          <div className="pointer-events-auto mt-2 max-w-lg space-y-2.5 rounded-2xl border border-border/80 bg-card/94 p-3 shadow-xl backdrop-blur-md">
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Guided Views
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={applyPresetPaulsMinistry}
-                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary/35 bg-primary/8 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                >
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Book of Acts (Paul)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={applyPresetAbrahamToJesus}
-                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary/35 bg-primary/8 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                >
-                  <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Abraham → Jesus</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={applyPresetExodusTimeline}
-                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary/35 bg-primary/8 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                >
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Exodus Flow (Era)</span>
-                </button>
-              </div>
-            </div>
+          <div className="pointer-events-auto mt-2 hidden max-w-lg space-y-2.5 rounded-2xl border border-border/80 bg-card/94 p-3 shadow-xl backdrop-blur-md sm:block">
             {storyArcs.length > 0 && (
-              <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+              <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Story Arcs
                 </p>
-                <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
+                <div className="max-h-48 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
                   {storyArcs.map((arc) => {
                     const isActive = selectedNodeId === arc.id
                     return (
@@ -1510,7 +1745,12 @@ export function BibleGraphMapPage() {
                 </div>
               </div>
             )}
-            <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+            <div
+              className={cn(
+                'space-y-1.5',
+                storyArcs.length > 0 && 'border-t border-border/65 pt-2.5',
+              )}
+            >
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Jump To
               </p>
@@ -1538,9 +1778,9 @@ export function BibleGraphMapPage() {
           </div>
         )}
 
-        {/* Floating Node-Type Toggle Pills & Active Mode Chips */}
+        {/* Desktop Floating Node-Type Toggle Pills + Active Mode Chips */}
         <div className="mt-2 flex flex-col items-start gap-1.5">
-          {renderNodeTypeToggles()}
+          <div className="hidden max-w-full sm:block">{renderNodeTypeToggles()}</div>
 
           {isolateNeighborhood && activeInspectorNode && (
             <button
@@ -1593,97 +1833,130 @@ export function BibleGraphMapPage() {
         </div>
       )}
 
-      {/* Compact Floating Graph Key (node shapes + edge styles) */}
-      <div className="pointer-events-none absolute bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] left-3 z-10 max-w-[calc(100%-1.5rem)] lg:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] lg:left-4 lg:max-w-[calc(100%-22rem)]">
-        <div className="pointer-events-auto flex items-center gap-x-3 overflow-x-auto rounded-xl border border-border/80 bg-card/84 px-2.5 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {(['person', 'event', 'location', 'group'] as const).map((kind) => (
-            <span key={kind} className="inline-flex shrink-0 items-center gap-1">
-              <BibleEntityShapeGlyph type={kind} />
-              <span>{BIBLE_ENTITY_META[kind].pluralLabel}</span>
-            </span>
-          ))}
-          <span className="h-3 w-px shrink-0 bg-border/80" aria-hidden="true" />
-          <span className="inline-flex shrink-0 items-center gap-1.5">
-            <span className="inline-block w-3.5 border-t border-dashed border-entity-person/80" />
-            <span>Family</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5">
-            <span className="inline-block w-3.5 border-t border-dotted border-entity-place/80" />
-            <span>Born / Died</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5">
-            <span className="inline-block w-3.5 border-t border-dashed border-entity-event/80" />
-            <span>Story Arc</span>
-          </span>
-        </div>
-      </div>
+      {/* Bottom-Right Floating Zoom, Fit, Key & Reset Controls */}
+      <div
+        ref={keyContainerRef}
+        className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 z-10 sm:right-4"
+      >
+        {keyOpen && (
+          <div
+            role="dialog"
+            aria-label="Bible Graph key"
+            className="absolute bottom-[calc(100%+8px)] right-0 w-56 space-y-2.5 rounded-xl border border-border/80 bg-popover/96 p-3 text-xs text-muted-foreground shadow-lg backdrop-blur-md"
+          >
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Nodes
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['person', 'event', 'location', 'group'] as const).map((kind) => (
+                  <span key={kind} className="inline-flex items-center gap-1.5 text-foreground">
+                    <BibleEntityShapeGlyph type={kind} />
+                    <span>{BIBLE_ENTITY_META[kind].pluralLabel}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
 
-      {/* Bottom-Right Floating Layout, Zoom, Fit & Reset Controls */}
-      <div className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-xl border border-border/80 bg-card/88 p-1 shadow-md backdrop-blur-md sm:right-4">
-        <SegmentedControl
-          layout="inline"
-          size="sm"
-          ariaLabel="Graph layout mode"
-          options={LAYOUT_OPTIONS}
-          value={layoutMode}
-          onChange={setLayoutMode}
-        />
-        <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0"
-          aria-label="Zoom in"
-          title="Zoom in"
-          onClick={() => {
-            hapticTap()
-            canvasRef.current?.zoomIn()
-          }}
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0"
-          aria-label="Zoom out"
-          title="Zoom out"
-          onClick={() => {
-            hapticTap()
-            canvasRef.current?.zoomOut()
-          }}
-        >
-          <Minus className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0"
-          aria-label="Fit graph to view"
-          title="Fit to view"
-          onClick={() => {
-            hapticTap()
-            canvasRef.current?.zoomToFit()
-          }}
-        >
-          <Scan className="h-3.5 w-3.5" />
-        </Button>
-        {isFiltered && (
+            <div className="space-y-1.5 border-t border-border/65 pt-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Connections
+              </p>
+              <div className="space-y-1">
+                <span className="flex items-center gap-2 text-foreground">
+                  <span className="inline-block w-4 border-t-2 border-dashed border-entity-person/80" />
+                  <span>Family</span>
+                </span>
+                <span className="flex items-center gap-2 text-foreground">
+                  <span className="inline-block w-4 border-t-2 border-dotted border-entity-place/80" />
+                  <span>Born / Died</span>
+                </span>
+                <span className="flex items-center gap-2 text-foreground">
+                  <span className="inline-block w-4 border-t-2 border-dashed border-entity-event/80" />
+                  <span>Story Arc</span>
+                </span>
+              </div>
+            </div>
+
+            <p className="border-t border-border/65 pt-2 text-[10px] text-muted-foreground">
+              Theographic Bible Metadata
+            </p>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1 rounded-xl border border-border/80 bg-card/88 p-1 shadow-md backdrop-blur-md">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 text-primary"
-            aria-label="Reset filters and view"
-            title="Reset filters"
-            onClick={handleResetView}
+            className="h-9 w-9 shrink-0 sm:h-8 sm:w-8"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => {
+              hapticTap()
+              canvasRef.current?.zoomIn()
+            }}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
           </Button>
-        )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 sm:h-8 sm:w-8"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => {
+              hapticTap()
+              canvasRef.current?.zoomOut()
+            }}
+          >
+            <Minus className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 sm:h-8 sm:w-8"
+            aria-label="Fit graph to view"
+            title="Fit to view"
+            onClick={() => {
+              hapticTap()
+              canvasRef.current?.zoomToFit()
+            }}
+          >
+            <Scan className="h-3.5 w-3.5" />
+          </Button>
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
+          <Button
+            type="button"
+            variant={keyOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            className={cn('h-9 w-9 shrink-0 sm:h-8 sm:w-8', keyOpen && 'text-primary')}
+            aria-expanded={keyOpen}
+            aria-label="Toggle graph key"
+            title="Graph key"
+            onClick={() => {
+              hapticTap()
+              setKeyOpen((prev) => !prev)
+            }}
+          >
+            <Info className="h-3.5 w-3.5" />
+          </Button>
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 shrink-0 text-primary sm:h-8 sm:w-8"
+              aria-label="Reset filters and view"
+              title="Reset filters"
+              onClick={handleResetView}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Mobile & Tablet Multi-Snap Bottom Drawer (Peek → Half → Full Screen) */}

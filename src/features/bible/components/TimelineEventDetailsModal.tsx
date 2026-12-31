@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Link } from '@tanstack/react-router'
 import type { DatasetEntityRef } from 'free-use-bible-api'
-import { BookOpen, ExternalLink, X } from 'lucide-react'
+import { BookOpen, ExternalLink, GitBranch, MapPin, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
@@ -347,7 +347,41 @@ export function TimelineEventDetailsModal({
                   </section>
                 )}
 
-                <div className="border-t border-border/60 pt-3">
+                <div className="space-y-2 border-t border-border/60 pt-3">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="h-9 flex-1 gap-1.5 text-xs sm:h-8"
+                      onClick={() => {
+                        hapticTap()
+                        onClose()
+                      }}
+                    >
+                      <Link to="/bible/graph" search={{ focus: ev.id }}>
+                        <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>In Graph</span>
+                      </Link>
+                    </Button>
+                    {ev.locations && ev.locations.length > 0 && (
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="h-9 flex-1 gap-1.5 text-xs sm:h-8"
+                        onClick={() => {
+                          hapticTap()
+                          onClose()
+                        }}
+                      >
+                        <Link to="/bible/map" search={{ event: ev.id }}>
+                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>On Map</span>
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
                   <Button
                     asChild
                     variant="ghost"
