@@ -503,12 +503,17 @@ function describeEdgeStep(from: RawBibleGraphNode, edge: RawBibleGraphEdge): str
 
 /**
  * Finds the shortest curated connection path between any two entities in the Bible Graph
- * using Breadth-First Search across all 9 relationship kinds.
+ * using Breadth-First Search across relationship kinds.
+ *
+ * When `visibility` is provided, intermediate nodes are restricted to enabled node types
+ * so disabling Groups, Events, or Places prevents tracing through hidden layers (e.g.
+ * enabling only People traces pure genealogical/family lineages).
  */
 export function findShortestConnectionPath(
   dataset: RawBibleGraphDataset,
   startId: string,
   endId: string,
+  visibility?: NodeTypeVisibility,
 ): ConnectionPathResult | null {
   if (!startId || !endId || startId === endId) return null
 
@@ -516,8 +521,15 @@ export function findShortestConnectionPath(
   for (const n of dataset.nodes) nodeById.set(n.id, n)
   if (!nodeById.has(startId) || !nodeById.has(endId)) return null
 
+  const isTraversable = (id: string): boolean => {
+    if (!visibility || id === startId || id === endId) return true
+    const node = nodeById.get(id)
+    return Boolean(node && visibility[node.type])
+  }
+
   const adj = new Map<string, Array<{ nextId: string; edge: RawBibleGraphEdge }>>()
   for (const e of dataset.edges) {
+    if (!isTraversable(e.s) || !isTraversable(e.t)) continue
     if (!adj.has(e.s)) adj.set(e.s, [])
     if (!adj.has(e.t)) adj.set(e.t, [])
     adj.get(e.s)!.push({ nextId: e.t, edge: e })

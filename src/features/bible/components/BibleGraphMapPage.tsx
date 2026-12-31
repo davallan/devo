@@ -447,8 +447,8 @@ export function BibleGraphMapPage() {
 
   const connectionPath = useMemo(() => {
     if (!dataset || !selectedNodeId || !pathTargetId) return null
-    return findShortestConnectionPath(dataset, selectedNodeId, pathTargetId)
-  }, [dataset, selectedNodeId, pathTargetId])
+    return findShortestConnectionPath(dataset, selectedNodeId, pathTargetId, visibility)
+  }, [dataset, selectedNodeId, pathTargetId, visibility])
 
   const effectiveIsolateNodeId =
     isolateNeighborhood && selectedRawNode && visibility[selectedRawNode.type]
@@ -557,6 +557,9 @@ export function BibleGraphMapPage() {
       }
       if (!next[type] && selectedRawNode?.type === type) {
         setIsolateNeighborhood(false)
+      }
+      if (pathTargetId) {
+        pendingFitPathRef.current = true
       }
       return next
     })
@@ -926,6 +929,13 @@ export function BibleGraphMapPage() {
                 </button>
               </div>
             </div>
+
+            {!connectionPath && hiddenLayerCount > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                Hidden node types are excluded from path tracing. Enable more types above to find
+                indirect connections.
+              </p>
+            )}
 
             {connectionPath && (
               <ol className="space-y-1">
