@@ -28,6 +28,8 @@ export interface RawBibleGraphNode {
   refs: number
   year?: number
   sub?: string
+  /** Canonical alternate names, aliases, and KJV/ESV spellings for search matching. */
+  aka?: string[]
   lat?: number
   lng?: number
   books?: string[]
@@ -126,9 +128,9 @@ export interface ConnectionPathResult {
   steps: ConnectionPathStep[]
 }
 
-export const BIBLE_GRAPH_MAP_QUERY_KEY = ['bible-graph-map-dataset', 'v5'] as const
+export const BIBLE_GRAPH_MAP_QUERY_KEY = ['bible-graph-map-dataset', 'v6'] as const
 
-const BIBLE_GRAPH_DATASET_URL = '/graph/bible-graph-v2.json?v=5'
+const BIBLE_GRAPH_DATASET_URL = '/graph/bible-graph-v2.json?v=6'
 
 /** Loads the enriched v2 Bible Graph Explorer dataset (`public/graph/bible-graph-v2.json`). */
 export async function fetchBibleGraphMapDataset(): Promise<RawBibleGraphDataset> {
@@ -299,13 +301,14 @@ export function buildVisibleBibleGraph(
     } else if (e.k === 'seq' || e.k === 'arc') {
       addLink(e.s, e.t, e.k, 1.2, e.l, true)
     } else if (e.k === 'fam') {
-      addLink(e.s, e.t, 'fam', 1.6, e.l)
+      // Preserve canonical parent -> child directionality for animated particles
+      addLink(e.s, e.t, 'fam', 1.6, e.l, e.l === 'parent')
     } else if (e.k === 'bio') {
       addLink(e.s, e.t, 'bio', 1.4, e.l, true)
     } else if (e.k === 'gm') {
       addLink(e.s, e.t, 'gm', 1.2, e.l)
     } else if (e.k === 'loc') {
-      addLink(e.s, e.t, 'loc', 1.3, e.l, true)
+      addLink(e.s, e.t, 'loc', 1.3, e.l, e.l !== 'same-as')
     }
   }
 
@@ -487,6 +490,7 @@ function describeEdgeStep(from: RawBibleGraphNode, edge: RawBibleGraphEdge): str
       if (edge.l === 'died') return forward ? 'died in' : 'place of death of'
       return 'connected to'
     case 'loc':
+      if (edge.l === 'same-as') return 'same place as'
       return forward ? 'anchored at' : 'anchor site for'
     case 'gm':
       return from.type === 'person' ? 'member of' : 'includes member'
@@ -661,7 +665,8 @@ export function getFullNodeNeighborhood(
       placeHierarchy.push({
         node: other,
         kind: e.k,
-        detailLabel: isSource ? 'anchor site' : 'region',
+        detailLabel:
+          e.l === 'same-as' ? 'also known as' : isSource ? 'anchor site' : 'region',
       })
     } else if (e.k === 'gm' || e.k === 'eg') {
       if (other.type === 'group') groups.push({ node: other, kind: e.k })

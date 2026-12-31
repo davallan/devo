@@ -104,6 +104,28 @@ export const ATLAS_CATEGORY_DOT_CLASS: Record<AtlasFeatureCategory, string> = {
   other: 'bg-entity-place',
 }
 
+/** Shared Tailwind icon color classes for Map place sub-categories, backed by theme CSS tokens. */
+export const ATLAS_CATEGORY_TEXT_CLASS: Record<AtlasFeatureCategory, string> = {
+  city: 'text-atlas-city',
+  region: 'text-atlas-region',
+  mountain: 'text-atlas-mountain',
+  water: 'text-atlas-water',
+  landmark: 'text-atlas-landmark',
+  island: 'text-atlas-island',
+  other: 'text-entity-place',
+}
+
+/** Shared Tailwind active-toggle classes for Map place sub-category icon buttons. */
+export const ATLAS_CATEGORY_ACTIVE_CLASS: Record<AtlasFeatureCategory, string> = {
+  city: 'border-atlas-city/55 bg-atlas-city/15 text-atlas-city',
+  region: 'border-atlas-region/55 bg-atlas-region/15 text-atlas-region',
+  mountain: 'border-atlas-mountain/55 bg-atlas-mountain/15 text-atlas-mountain',
+  water: 'border-atlas-water/55 bg-atlas-water/15 text-atlas-water',
+  landmark: 'border-atlas-landmark/55 bg-atlas-landmark/15 text-atlas-landmark',
+  island: 'border-atlas-island/55 bg-atlas-island/15 text-atlas-island',
+  other: 'border-entity-place/55 bg-entity-place/15 text-entity-place',
+}
+
 const FALLBACK_ENTITY_LIGHT: Record<GraphNodeType, string> = {
   person: '#A85D14',
   event: '#4B539B',

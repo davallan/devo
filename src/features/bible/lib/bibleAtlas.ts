@@ -21,6 +21,7 @@ export interface AtlasPlace {
   refs: number
   featureType: string
   category: AtlasFeatureCategory
+  aka?: string[]
   books: string[]
   events: RawBibleGraphNode[]
   peopleBorn: RawBibleGraphNode[]
@@ -146,7 +147,7 @@ export function buildBibleAtlasIndex(
       if (e.l === 'born') pushMap(placeBorn, t.id, s)
       else if (e.l === 'died') pushMap(placeDied, t.id, s)
       geocodedPersonIds.add(s.id)
-    } else if (e.k === 'loc') {
+    } else if (e.k === 'loc' && e.l !== 'same-as') {
       pushMap(placeParents, s.id, t)
       pushMap(placeChildren, t.id, s)
     }
@@ -210,6 +211,7 @@ export function buildBibleAtlasIndex(
       refs: n.refs,
       featureType: n.sub ?? 'Site',
       category: classifyFeatureCategory(n.sub),
+      aka: n.aka,
       books: n.books ?? [],
       events,
       peopleBorn: placeBorn.get(n.id) ?? [],
@@ -266,20 +268,21 @@ export function buildBibleAtlasIndex(
   return { places, placeById, people, eventsWithLocations, nodeById }
 }
 
-/** Filters geocoded biblical places by Era, Bible Book/Testament, and Feature Category. */
+/** Filters geocoded biblical places by Era, Bible Book/Testament, and Feature Categories. */
 export function filterAtlasPlaces(
   index: AtlasIndex,
   options: {
     selectedEra: BiblicalEraId
     testament?: Testament
     book?: string
-    category?: AtlasFeatureCategory | 'all'
+    categories?: readonly AtlasFeatureCategory[]
   },
 ): AtlasPlace[] {
-  const { selectedEra, testament, book, category = 'all' } = options
+  const { selectedEra, testament, book, categories } = options
+  const hasCategoryFilter = Boolean(categories && categories.length > 0)
 
   return index.places.filter((place) => {
-    if (category !== 'all' && place.category !== category) return false
+    if (hasCategoryFilter && !categories!.includes(place.category)) return false
 
     if (selectedEra !== 'all') {
       if (place.isDirectoryOnly) return false

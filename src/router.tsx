@@ -464,7 +464,6 @@ const VALID_ATLAS_CATEGORIES = new Set([
   'mountain',
   'water',
   'island',
-  'other',
 ])
 
 const bibleMapRoute = createRoute({
@@ -484,7 +483,7 @@ const bibleMapRoute = createRoute({
       | 'early-church'
     testament?: 'OT' | 'NT'
     book?: string
-    category?: 'city' | 'region' | 'landmark' | 'mountain' | 'water' | 'island' | 'other'
+    category?: string
     place?: string
     person?: string
     event?: string
@@ -499,16 +498,20 @@ const bibleMapRoute = createRoute({
       !book && (search.testament === 'OT' || search.testament === 'NT')
         ? search.testament
         : undefined
+    const rawCategories =
+      typeof search.category === 'string'
+        ? Array.from(
+            new Set(
+              search.category
+                .split(',')
+                .map((s) => s.trim().toLowerCase())
+                .filter((s) => VALID_ATLAS_CATEGORIES.has(s)),
+            ),
+          )
+        : []
     const category =
-      typeof search.category === 'string' && VALID_ATLAS_CATEGORIES.has(search.category)
-        ? (search.category as
-            | 'city'
-            | 'region'
-            | 'landmark'
-            | 'mountain'
-            | 'water'
-            | 'island'
-            | 'other')
+      rawCategories.length > 0 && rawCategories.length < VALID_ATLAS_CATEGORIES.size
+        ? rawCategories.join(',')
         : undefined
     const place =
       typeof search.place === 'string' && search.place.trim() ? search.place.trim() : undefined

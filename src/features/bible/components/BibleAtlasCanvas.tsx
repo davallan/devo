@@ -232,8 +232,9 @@ function computeOverlapCallouts(
   const hasHighlight = Boolean(highlightedPlaceIds && highlightedPlaceIds.size >= 2)
   const hasPinned = pinnedClusterIds.size >= 2
 
-  // Avoid visual clutter when zoomed far out unless a focused entity/arc or tapped cluster overlaps
-  if (!hasHighlight && !hasPinned && zoom < 7.0) return []
+  // Only show leader-line callouts when the user taps an overlapping cluster or focuses
+  // a person/event with overlapping locations — never auto-explode pills across the map.
+  if (!hasHighlight && !hasPinned) return []
 
   const pad = 24
   const projected: ProjectedPlacePoint[] = []
@@ -308,18 +309,6 @@ function computeOverlapCallouts(
     const pinnedClusters = buildClusters(pinnedItems, 44)
     const alreadyIds = new Set(candidateClusters.flat().map((p) => p.place.id))
     for (const c of pinnedClusters) {
-      if (!c.some((p) => alreadyIds.has(p.place.id))) {
-        candidateClusters.push(c)
-      }
-    }
-  }
-
-  if (!hasHighlight && zoom >= 7.0) {
-    const autoItems =
-      zoom >= 9.0 ? projected : projected.filter((p) => !p.place.isDirectoryOnly || p.isSelected)
-    const autoClusters = buildClusters(autoItems, 26).filter((c) => c.length <= 8)
-    const alreadyIds = new Set(candidateClusters.flat().map((p) => p.place.id))
-    for (const c of autoClusters) {
       if (!c.some((p) => alreadyIds.has(p.place.id))) {
         candidateClusters.push(c)
       }
@@ -439,6 +428,9 @@ function buildPlacesGeoJson(
   highlightedPlaceIds?: ReadonlySet<string> | null,
 ): FeatureCollection {
   const hasHighlight = Boolean(highlightedPlaceIds && highlightedPlaceIds.size > 0)
+  // When the user filters to a smaller subset (e.g. Mountains, Islands, a Book, or an Era),
+  // promote those matching places into Tier 1 so their labels appear immediately at any zoom.
+  const isSparseFilteredView = places.length > 0 && places.length <= 180
 
   return {
     type: 'FeatureCollection',
@@ -446,6 +438,13 @@ function buildPlacesGeoJson(
       const prominence = place.events.length * 12 + Math.min(250, place.refs)
       const isSelected = place.id === selectedPlaceId
       const isHighlighted = Boolean(highlightedPlaceIds?.has(place.id))
+      const labelTier = isSelected
+        ? 0
+        : isHighlighted || isSparseFilteredView || (!place.isDirectoryOnly && prominence >= 35)
+          ? 1
+          : !place.isDirectoryOnly
+            ? 2
+            : 3
       return {
         type: 'Feature',
         geometry: {
@@ -460,6 +459,7 @@ function buildPlacesGeoJson(
           refs: place.refs,
           prominence,
           isMinor: place.isDirectoryOnly ? 1 : 0,
+          labelTier,
           sortKey: isSelected
             ? -100000
             : isHighlighted
@@ -475,6 +475,20 @@ function buildPlacesGeoJson(
     }),
   }
 }
+
+const PLACE_LABEL_LAYERS = [
+  'places-label-selected',
+  'places-label-major',
+  'places-label-secondary',
+  'places-label-minor',
+] as const
+
+const PLACE_LABEL_BASE_FILTERS = {
+  'places-label-selected': ['==', ['get', 'labelTier'], 0],
+  'places-label-major': ['==', ['get', 'labelTier'], 1],
+  'places-label-secondary': ['==', ['get', 'labelTier'], 2],
+  'places-label-minor': ['==', ['get', 'labelTier'], 3],
+} as const
 
 /**
  * Builds an open-source, high-contrast Biblical Atlas MapLibre style using:
@@ -774,22 +788,22 @@ function buildBiblicalAtlasStyle(
             [
               'case',
               ['==', ['get', 'dimmed'], 1],
-              0.18,
+              0.16,
               ['==', ['get', 'isSelected'], 1],
               1,
               ['==', ['get', 'isHighlighted'], 1],
               1,
               ['==', ['get', 'isMinor'], 1],
-              0.38,
-              1,
+              0.2,
+              0.92,
             ],
-            7.5,
+            8.5,
             [
               'case',
               ['==', ['get', 'dimmed'], 1],
-              0.2,
+              0.18,
               ['==', ['get', 'isMinor'], 1],
-              0.88,
+              0.74,
               1,
             ],
           ],
@@ -812,11 +826,80 @@ function buildBiblicalAtlasStyle(
           'circle-stroke-opacity': ['case', ['==', ['get', 'dimmed'], 1], 0.25, 1],
         },
       },
-      // High-Contrast Biblical Place Labels
+      // Tier 3: Minor Directory-Only Sites (local zoom+, placed last in collision order)
       {
-        id: 'places-label',
+        id: 'places-label-minor',
         type: 'symbol',
         source: 'biblical-places',
+        minzoom: 7.4,
+        filter: PLACE_LABEL_BASE_FILTERS['places-label-minor'] as unknown as never,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 7.4, 9.5, 10.5, 11],
+          'text-offset': [0, 1.05],
+          'text-anchor': 'top',
+          'text-max-width': 8.5,
+          'text-padding': 7,
+          'symbol-sort-key': ['get', 'sortKey'],
+          'text-optional': false,
+        },
+        paint: {
+          'text-color': colors.text,
+          'text-halo-color': colors.textHalo,
+          'text-halo-width': 1.4,
+          'text-halo-blur': 0.25,
+          'text-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            7.4,
+            ['case', ['==', ['get', 'dimmed'], 1], 0.05, 0.18],
+            8.4,
+            ['case', ['==', ['get', 'dimmed'], 1], 0.12, 0.72],
+          ],
+        },
+      },
+      // Tier 2: Secondary Graph Sites (regional zoom+, lighter weight, yields to major landmarks)
+      {
+        id: 'places-label-secondary',
+        type: 'symbol',
+        source: 'biblical-places',
+        minzoom: 5.5,
+        filter: PLACE_LABEL_BASE_FILTERS['places-label-secondary'] as unknown as never,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 5.5, 10.2, 9.5, 11.8],
+          'text-offset': [0, 1.08],
+          'text-anchor': 'top',
+          'text-max-width': 8.5,
+          'text-padding': ['interpolate', ['linear'], ['zoom'], 5.5, 8, 9.5, 5],
+          'symbol-sort-key': ['get', 'sortKey'],
+          'text-optional': false,
+        },
+        paint: {
+          'text-color': colors.text,
+          'text-halo-color': colors.textHalo,
+          'text-halo-width': 1.5,
+          'text-halo-blur': 0.25,
+          'text-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            5.5,
+            ['case', ['==', ['get', 'dimmed'], 1], 0.08, 0.28],
+            6.5,
+            ['case', ['==', ['get', 'dimmed'], 1], 0.14, 0.84],
+          ],
+        },
+      },
+      // Tier 1: Major Landmarks, Highlighted Places & Filtered Subsets
+      {
+        id: 'places-label-major',
+        type: 'symbol',
+        source: 'biblical-places',
+        filter: PLACE_LABEL_BASE_FILTERS['places-label-major'] as unknown as never,
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'],
@@ -825,36 +908,54 @@ function buildBiblicalAtlasStyle(
             ['linear'],
             ['zoom'],
             3,
-            [
-              'case',
-              ['==', ['get', 'isSelected'], 1],
-              14,
-              ['==', ['get', 'isHighlighted'], 1],
-              13,
-              11.8,
-            ],
+            ['case', ['==', ['get', 'isHighlighted'], 1], 12.2, 11.2],
             8,
-            [
-              'case',
-              ['==', ['get', 'isSelected'], 1],
-              15.5,
-              ['==', ['get', 'isHighlighted'], 1],
-              14.2,
-              13.2,
-            ],
+            ['case', ['==', ['get', 'isHighlighted'], 1], 13.8, 12.8],
           ],
-          'text-offset': [0, 1.15],
+          'text-offset': [0, 1.12],
           'text-anchor': 'top',
           'text-max-width': 9,
+          'text-padding': ['interpolate', ['linear'], ['zoom'], 4, 10, 8, 6],
           'symbol-sort-key': ['get', 'sortKey'],
           'text-optional': false,
         },
         paint: {
           'text-color': colors.text,
           'text-halo-color': colors.textHalo,
-          'text-halo-width': 2.4,
+          'text-halo-width': 1.9,
           'text-halo-blur': 0.2,
-          'text-opacity': ['case', ['==', ['get', 'dimmed'], 1], 0.16, 1],
+          'text-opacity': [
+            'case',
+            ['==', ['get', 'dimmed'], 1],
+            0.16,
+            ['==', ['get', 'isHighlighted'], 1],
+            1,
+            0.94,
+          ],
+        },
+      },
+      // Tier 0: Selected Place (always visible on top, never dropped by collision)
+      {
+        id: 'places-label-selected',
+        type: 'symbol',
+        source: 'biblical-places',
+        filter: PLACE_LABEL_BASE_FILTERS['places-label-selected'] as unknown as never,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 13.2, 8, 14.8],
+          'text-offset': [0, 1.2],
+          'text-anchor': 'top',
+          'text-max-width': 10,
+          'text-allow-overlap': true,
+          'text-ignore-placement': false,
+        },
+        paint: {
+          'text-color': colors.text,
+          'text-halo-color': colors.textHalo,
+          'text-halo-width': 2.2,
+          'text-halo-blur': 0.2,
+          'text-opacity': 1,
         },
       },
     ],
@@ -887,6 +988,13 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
     const calloutFilterKeyRef = useRef<string>('')
     const calloutRafRef = useRef<number>(0)
     const [callouts, setCallouts] = useState<OverlapCalloutItem[]>([])
+    const [hoveredPlace, setHoveredPlace] = useState<{
+      id: string
+      name: string
+      category: AtlasFeatureCategory
+      x: number
+      y: number
+    } | null>(null)
     const latestDataRef = useRef({
       places,
       selectedPlaceId,
@@ -897,15 +1005,22 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
     })
 
     const syncCalloutLabelFilter = useCallback((map: MapLibreMap, items: readonly OverlapCalloutItem[]) => {
-      if (!map.getLayer('places-label')) return
       const ids = items.map((c) => c.id)
       const nextKey = ids.join('|')
       if (nextKey === calloutFilterKeyRef.current) return
       calloutFilterKeyRef.current = nextKey
-      if (ids.length === 0) {
-        map.setFilter('places-label', null)
-      } else {
-        map.setFilter('places-label', ['!', ['in', ['get', 'id'], ['literal', ids]]])
+      for (const layerId of PLACE_LABEL_LAYERS) {
+        if (!map.getLayer(layerId)) continue
+        const baseFilter = PLACE_LABEL_BASE_FILTERS[layerId]
+        if (ids.length === 0) {
+          map.setFilter(layerId, baseFilter as unknown as never)
+        } else {
+          map.setFilter(layerId, [
+            'all',
+            baseFilter,
+            ['!', ['in', ['get', 'id'], ['literal', ids]]],
+          ] as unknown as never)
+        }
       }
     }, [])
 
@@ -1108,6 +1223,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
 
       // Keep leader-line callouts synced 1:1 with the map during pan, zoom, and pitch
       map.on('move', scheduleRefreshCallouts)
+      map.on('movestart', () => setHoveredPlace(null))
       map.on('resize', scheduleRefreshCallouts)
 
       // Unified click handler with generous 14px tap bounding box for mobile thumb ergonomics.
@@ -1119,7 +1235,7 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
           [e.point.x + hitPad, e.point.y + hitPad],
         ]
         const hits = map.queryRenderedFeatures(bbox, {
-          layers: ['places-circle', 'places-label'],
+          layers: ['places-circle', ...PLACE_LABEL_LAYERS],
         })
         if (hits.length === 0) {
           if (pinnedClusterIdsRef.current.size > 0) {
@@ -1167,10 +1283,36 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       const clearPointer = () => {
         map.getCanvas().style.cursor = ''
       }
-      for (const layerId of ['places-circle', 'places-label']) {
+      for (const layerId of ['places-circle', ...PLACE_LABEL_LAYERS]) {
         map.on('mouseenter', layerId, setPointer)
         map.on('mouseleave', layerId, clearPointer)
       }
+
+      // Reveal any hovered pin's name immediately on desktop so unlabeled markers stay discoverable
+      map.on('mousemove', 'places-circle', (e) => {
+        const feat = e.features?.[0]
+        if (!feat || feat.geometry.type !== 'Point') {
+          setHoveredPlace(null)
+          return
+        }
+        const id = feat.properties?.id
+        const name = feat.properties?.name
+        const category = feat.properties?.category as AtlasFeatureCategory | undefined
+        if (typeof id !== 'string' || typeof name !== 'string' || !category) {
+          setHoveredPlace(null)
+          return
+        }
+        const [lng, lat] = feat.geometry.coordinates as [number, number]
+        const pt = map.project([lng, lat])
+        setHoveredPlace((prev) =>
+          prev && prev.id === id && Math.hypot(prev.x - pt.x, prev.y - pt.y) < 1
+            ? prev
+            : { id, name, category, x: pt.x, y: pt.y },
+        )
+      })
+      map.on('mouseleave', 'places-circle', () => {
+        setHoveredPlace(null)
+      })
 
       map.on('moveend', () => {
         const cam = readCamera()
@@ -1249,6 +1391,31 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
           className="bible-atlas-map h-full w-full"
           aria-label="Interactive Biblical Atlas map"
         />
+
+        {/* Instant hover pill for any hovered marker (only when not already selected or in a callout) */}
+        {canvasContainer &&
+          hoveredPlace &&
+          hoveredPlace.id !== selectedPlaceId &&
+          !callouts.some((c) => c.id === hoveredPlace.id) &&
+          createPortal(
+            <div
+              aria-hidden="true"
+              style={{
+                left: `${hoveredPlace.x}px`,
+                top: `${hoveredPlace.y}px`,
+              }}
+              className="pointer-events-none absolute z-[7] inline-flex -translate-x-1/2 -translate-y-[calc(100%+11px)] items-center gap-1.5 whitespace-nowrap rounded-full border border-border/85 bg-popover/96 px-2.5 py-1 text-[11px] font-medium text-popover-foreground shadow-md backdrop-blur-xs"
+            >
+              <span
+                className={cn(
+                  'h-2 w-2 shrink-0 rounded-full',
+                  ATLAS_CATEGORY_DOT_CLASS[hoveredPlace.category],
+                )}
+              />
+              <span>{hoveredPlace.name}</span>
+            </div>,
+            canvasContainer,
+          )}
 
         {/* Render leader lines & clickable callout pills inside MapLibre's canvas container so
             wheel/trackpad pinch, touch pinch-to-zoom, and drag-pan bubble straight to MapLibre */}

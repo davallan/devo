@@ -111,7 +111,7 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
-            urlPattern: /\/graph\/bible-graph-v\d+\.json$/i,
+            urlPattern: /\/graph\/bible-graph-v\d+\.json(\?.*)?$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'bible-graph-map-cache',

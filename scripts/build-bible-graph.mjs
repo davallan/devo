@@ -210,6 +210,62 @@ function extractUniqueBooks(references) {
   return books
 }
 
+const GENEALOGY_GROUP_IDS = new Set(['genealogy-of-jesus', 'line-of-cain'])
+
+function cleanCanonicalAliases(primaryName, candidates) {
+  const primaryLower = (primaryName ?? '').trim().toLowerCase()
+  const seen = new Set([primaryLower])
+  const out = []
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 42) continue
+    // Skip upstream editorial notes occasionally placed in Place.aliases (e.g. '4b is just "mount"...')
+    if (/^\d+[a-z]?\s+is\s+just\b/i.test(trimmed) || trimmed.includes('"')) continue
+    const lower = trimmed.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    out.push(trimmed)
+  }
+  return out
+}
+
+function extractShortPersonDisambiguator(detail) {
+  const rawDesc = Array.isArray(detail?.description)
+    ? detail.description[0]
+    : typeof detail?.description === 'string'
+      ? detail.description
+      : ''
+  if (typeof rawDesc === 'string' && rawDesc.trim()) {
+    const firstPara = rawDesc.trim().split(/\n+/)[0] ?? ''
+    // Strip parenthetical Scripture references like (1 Kings 22:26) or (Matt. 13:55; Mark 6:3)
+    const noRefs = firstPara
+      .replace(/\s*\([^)]*\d+:\d+[^)]*\)/g, '')
+      .replace(/\s*\(comp\.[^)]*\)/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const firstSentence = noRefs.split(/(?<=[.!?])\s+/)[0]?.replace(/[.!?]+$/, '').trim() ?? ''
+    if (firstSentence.length >= 6 && firstSentence.length <= 54) {
+      return firstSentence
+    }
+    const firstClause = firstSentence.split(/[;,]|\s+—\s+/)[0]?.trim() ?? ''
+    if (firstClause.length >= 6 && firstClause.length <= 54) {
+      return firstClause
+    }
+  }
+  const fatherName = detail?.father?.[0]?.name
+  if (fatherName) {
+    const rel = detail?.gender === 'Female' ? 'daughter of' : 'son of'
+    return `${rel} ${fatherName}`
+  }
+  const motherName = detail?.mother?.[0]?.name
+  if (motherName) {
+    const rel = detail?.gender === 'Female' ? 'daughter of' : 'son of'
+    return `${rel} ${motherName}`
+  }
+  return null
+}
+
 async function main() {
   const [events, peopleList, placesList, groupsList] = await Promise.all([
     loadAllEvents(),
@@ -279,7 +335,25 @@ async function main() {
     }
   }
 
-  // Fetch people details first and perform a 1-pass family bridge for notable relatives (>= 2 refs)
+  // Fetch all 23 canonical group details first so genealogical groups (Genealogy of Jesus,
+  // Line of Cain) include 100% of their canonical members instead of breaking lineage chains.
+  const groupIds = [...groupMeta.keys()]
+  const groupDetails = await loadEntityDetails('groups', groupIds)
+
+  const genealogySeedIds = new Set()
+  for (const gId of GENEALOGY_GROUP_IDS) {
+    const gDetail = groupDetails[gId]
+    for (const m of gDetail?.members ?? []) {
+      if (m?.id) {
+        genealogySeedIds.add(m.id)
+        touchMeta(personMeta, m.id, m.name, null)
+      }
+    }
+  }
+
+  // Fetch people details and perform:
+  // 1) A 1-pass family bridge for notable relatives (>= 2 refs)
+  // 2) Full parent-chain closure for Genealogy of Jesus & Line of Cain members
   let personIds = [...personMeta.keys()]
   let peopleDetails = await loadEntityDetails('people', personIds)
 
@@ -303,6 +377,26 @@ async function main() {
   if (extraFamilyIds.length > 0) {
     personIds = [...personMeta.keys()]
     peopleDetails = await loadEntityDetails('people', personIds)
+  }
+
+  // Ensure no parent link inside Genealogy of Jesus or Line of Cain is truncated
+  let frontier = [...genealogySeedIds]
+  for (let pass = 0; pass < 6 && frontier.length > 0; pass += 1) {
+    const newlyAdded = []
+    for (const pId of frontier) {
+      const detail = peopleDetails[pId]
+      if (!detail) continue
+      for (const rel of [...(detail.father ?? []), ...(detail.mother ?? [])]) {
+        if (rel?.id && !personMeta.has(rel.id)) {
+          touchMeta(personMeta, rel.id, rel.name, null)
+          newlyAdded.push(rel.id)
+        }
+      }
+    }
+    if (newlyAdded.length === 0) break
+    personIds = [...personMeta.keys()]
+    peopleDetails = await loadEntityDetails('people', personIds)
+    frontier = newlyAdded
   }
 
   const personIdSet = new Set(personIds)
@@ -334,30 +428,28 @@ async function main() {
     }
   }
 
-  // Fetch place details and discover any missing rootPlace anchor sites (one pass)
+  // Fetch place details and discover any missing rootPlace / duplicateOf anchor sites (one pass)
   let placeIds = [...placeMeta.keys()]
   let placesDetails = await loadEntityDetails('places', placeIds)
-  const extraRootPlaceIds = []
+  const extraPlaceIds = []
   for (const [plId, detail] of Object.entries(placesDetails)) {
     if (!detail || !placeMeta.has(plId)) continue
-    const rootRef = detail.rootPlace
-    if (rootRef?.id && !placeMeta.has(rootRef.id)) {
-      const plMeta = placeMeta.get(plId)
-      const plEra =
-        plMeta.eraCounts.size > 0
-          ? pickDominantEra(plMeta.eraCounts)
-          : getBiblicalEraForBook(extractUniqueBooks(detail.references)[0])
-      touchMeta(placeMeta, rootRef.id, rootRef.name, plEra)
-      extraRootPlaceIds.push(rootRef.id)
+    for (const linkedRef of [detail.rootPlace, detail.duplicateOf]) {
+      if (linkedRef?.id && !placeMeta.has(linkedRef.id)) {
+        const plMeta = placeMeta.get(plId)
+        const plEra =
+          plMeta.eraCounts.size > 0
+            ? pickDominantEra(plMeta.eraCounts)
+            : getBiblicalEraForBook(extractUniqueBooks(detail.references)[0])
+        touchMeta(placeMeta, linkedRef.id, linkedRef.name, plEra)
+        extraPlaceIds.push(linkedRef.id)
+      }
     }
   }
-  if (extraRootPlaceIds.length > 0) {
+  if (extraPlaceIds.length > 0) {
     placeIds = [...placeMeta.keys()]
     placesDetails = await loadEntityDetails('places', placeIds)
   }
-
-  const groupIds = [...groupMeta.keys()]
-  const groupDetails = await loadEntityDetails('groups', groupIds)
 
   const placeIdSet = new Set(placeMeta.keys())
   const groupIdSet = new Set(groupMeta.keys())
@@ -368,7 +460,13 @@ async function main() {
 
   const addEdge = (source, target, kind, label) => {
     if (!source || !target || source === target) return
-    const undirected = kind === 'fam' || kind === 'ep' || kind === 'el' || kind === 'eg' || kind === 'gm'
+    const undirected =
+      kind === 'fam' ||
+      kind === 'ep' ||
+      kind === 'el' ||
+      kind === 'eg' ||
+      kind === 'gm' ||
+      (kind === 'loc' && label === 'same-as')
     const key = undirected
       ? `${kind}:${label ?? ''}:${[source, target].sort().join('|')}`
       : `${kind}:${label ?? ''}:${source}->${target}`
@@ -415,13 +513,29 @@ async function main() {
     }
   }
 
+  // Count duplicate person names so colliding entries get concise canonical disambiguators
+  const personNameCounts = new Map()
+  for (const [id, meta] of personMeta.entries()) {
+    const nameKey = (peopleDetails[id]?.name ?? meta.name ?? '').trim().toLowerCase()
+    personNameCounts.set(nameKey, (personNameCounts.get(nameKey) ?? 0) + 1)
+  }
+
   // 2. Person nodes & edges (fam: parent/spouse/sibling, bio: born/died, gm: memberOf)
   for (const [id, meta] of personMeta.entries()) {
     const detail = peopleDetails[id]
+    const displayName = detail?.name ?? meta.name
+    const isDuplicateName = (personNameCounts.get(displayName.trim().toLowerCase()) ?? 0) > 1
+    const aliases = cleanCanonicalAliases(displayName, detail?.alsoCalled ?? [])
     const subParts = []
     if (detail?.gender) subParts.push(detail.gender)
-    if (Array.isArray(detail?.alsoCalled) && detail.alsoCalled.length > 0) {
-      subParts.push(`aka ${detail.alsoCalled[0]}`)
+    if (aliases.length > 0) {
+      subParts.push(`aka ${aliases[0]}`)
+    }
+    if (isDuplicateName) {
+      const disambiguator = extractShortPersonDisambiguator(detail)
+      if (disambiguator) {
+        subParts.push(disambiguator)
+      }
     }
     const books = extractUniqueBooks(detail?.references)
     const year =
@@ -439,12 +553,13 @@ async function main() {
     const node = {
       id,
       type: 'person',
-      name: detail?.name ?? meta.name,
+      name: displayName,
       era,
       refs: Array.isArray(detail?.references) ? detail.references.length : meta.eventCount,
     }
     if (year !== undefined) node.year = year
     if (subParts.length > 0) node.sub = subParts.join(' · ')
+    if (aliases.length > 0) node.aka = aliases
     if (books.length > 0) node.books = books
     nodes.push(node)
 
@@ -480,9 +595,15 @@ async function main() {
     }
   }
 
-  // 3. Location nodes (with real GPS lat/lng + rootPlace representative-anchor edges)
+  // 3. Location nodes (with real GPS lat/lng + rootPlace & duplicateOf edges + canonical aliases)
   for (const [id, meta] of placeMeta.entries()) {
     const detail = placesDetails[id]
+    const displayName = detail?.name ?? meta.name
+    const aliases = cleanCanonicalAliases(displayName, [
+      ...(Array.isArray(detail?.aliases) ? detail.aliases : []),
+      detail?.kjvName,
+      detail?.esvName,
+    ])
     const books = extractUniqueBooks(detail?.references)
     const era =
       meta.eraCounts.size > 0
@@ -491,7 +612,7 @@ async function main() {
     const node = {
       id,
       type: 'location',
-      name: detail?.name ?? meta.name,
+      name: displayName,
       era,
       refs: Array.isArray(detail?.references) ? detail.references.length : meta.eventCount,
     }
@@ -500,6 +621,7 @@ async function main() {
         ? `${detail.featureType} · ${detail.featureSubType}`
         : detail.featureType
     }
+    if (aliases.length > 0) node.aka = aliases
     if (
       typeof detail?.latitude === 'number' &&
       typeof detail?.longitude === 'number' &&
@@ -514,6 +636,9 @@ async function main() {
 
     if (detail?.rootPlace?.id && placeIdSet.has(detail.rootPlace.id)) {
       addEdge(id, detail.rootPlace.id, 'loc', 'anchor')
+    }
+    if (detail?.duplicateOf?.id && placeIdSet.has(detail.duplicateOf.id)) {
+      addEdge(id, detail.duplicateOf.id, 'loc', 'same-as')
     }
   }
 

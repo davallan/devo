@@ -5,17 +5,23 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
+  Building2,
   Clock,
   Compass,
   GitBranch,
   Globe,
   Info,
+  Landmark,
+  type LucideIcon,
+  Map as MapIcon,
   Minus,
   Mountain,
   Plus,
   RotateCcw,
   Scan,
   SlidersHorizontal,
+  TreePalm,
+  Waves,
   X,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -38,8 +44,10 @@ import { usePreventViewportZoom } from '@/features/bible/hooks/usePreventViewpor
 import {
   type AtlasCameraState,
   clearLatestAtlasSnapshot,
+  parseAtlasCategoriesParam,
   readAtlasSnapshot,
   readLatestAtlasSnapshot,
+  serializeAtlasCategoriesParam,
   writeAtlasSnapshot,
 } from '@/features/bible/lib/atlasMapMemory'
 import {
@@ -54,7 +62,9 @@ import {
   formatAtlasCoords,
 } from '@/features/bible/lib/bibleAtlas'
 import {
+  ATLAS_CATEGORY_ACTIVE_CLASS,
   ATLAS_CATEGORY_DOT_CLASS,
+  ATLAS_CATEGORY_TEXT_CLASS,
   getBibleEntityMeta,
 } from '@/features/bible/lib/bibleEntityTheme'
 import {
@@ -67,6 +77,16 @@ import { lockBodyScroll } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
 const ERA_LABEL_BY_ID = new Map(BIBLICAL_ERAS.map((era) => [era.id, era.label]))
+
+const ATLAS_CATEGORY_ICON: Record<AtlasFeatureCategory, LucideIcon> = {
+  city: Building2,
+  region: MapIcon,
+  mountain: Mountain,
+  water: Waves,
+  landmark: Landmark,
+  island: TreePalm,
+  other: Compass,
+}
 
 type MapSearchMatch =
   | { kind: 'place'; id: string; name: string; sub: string; place: AtlasPlace }
@@ -108,8 +128,9 @@ export function BibleMapPage() {
     const testament = book
       ? undefined
       : (search.testament ?? (hasUrlParams ? undefined : snapshot?.testament))
-    const category: AtlasFeatureCategory | 'all' =
-      search.category ?? (hasUrlParams ? 'all' : (snapshot?.category ?? 'all'))
+    const categories: AtlasFeatureCategory[] =
+      parseAtlasCategoriesParam(search.category) ??
+      (hasUrlParams ? [] : (snapshot?.categories ?? []))
     const selectedPlaceId = search.place ?? snapshot?.selectedPlaceId ?? null
     const focusedPersonId =
       search.person ?? (hasUrlParams ? null : (snapshot?.focusedPersonId ?? null))
@@ -125,7 +146,7 @@ export function BibleMapPage() {
       selectedEra,
       testament,
       book,
-      category,
+      categories,
       selectedPlaceId,
       focusedPersonId,
       focusedEventId,
@@ -142,7 +163,9 @@ export function BibleMapPage() {
     initialContext.testament,
   )
   const [scopeBook, setScopeBook] = useState<string | undefined>(initialContext.book)
-  const [category, setCategory] = useState<AtlasFeatureCategory | 'all'>(initialContext.category)
+  const [selectedCategories, setSelectedCategories] = useState<AtlasFeatureCategory[]>(
+    initialContext.categories,
+  )
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(
     initialContext.selectedPlaceId,
   )
@@ -152,7 +175,6 @@ export function BibleMapPage() {
   const [focusedEventId, setFocusedEventId] = useState<string | null>(initialContext.focusedEventId)
   const [showModernOverlay, setShowModernOverlay] = useState(initialContext.showModernOverlay)
   const [terrain3d, setTerrain3d] = useState(initialContext.terrain3d)
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
   const [attribOpen, setAttribOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -169,7 +191,7 @@ export function BibleMapPage() {
     selectedEra,
     testament: scopeTestament,
     book: scopeBook,
-    category,
+    categories: selectedCategories,
     selectedPlaceId,
     focusedPersonId,
     focusedEventId,
@@ -190,7 +212,7 @@ export function BibleMapPage() {
         selectedEra,
         testament: scopeTestament,
         book: scopeBook,
-        category,
+        categories: selectedCategories,
         selectedPlaceId,
         focusedPersonId,
         focusedEventId,
@@ -204,7 +226,7 @@ export function BibleMapPage() {
       selectedEra,
       scopeTestament,
       scopeBook,
-      category,
+      selectedCategories,
       selectedPlaceId,
       focusedPersonId,
       focusedEventId,
@@ -220,7 +242,7 @@ export function BibleMapPage() {
       selectedEra,
       testament: scopeTestament,
       book: scopeBook,
-      category,
+      categories: selectedCategories,
       selectedPlaceId,
       focusedPersonId,
       focusedEventId,
@@ -232,7 +254,7 @@ export function BibleMapPage() {
     const nextEra = selectedEra === 'all' ? undefined : selectedEra
     const nextBook = scopeBook
     const nextTestament = scopeBook ? undefined : scopeTestament
-    const nextCategory = category === 'all' ? undefined : category
+    const nextCategory = serializeAtlasCategoriesParam(selectedCategories)
     const nextPlace = selectedPlaceId ?? undefined
     const nextPerson = focusedPersonId ?? undefined
     const nextEvent = nextPerson ? undefined : (focusedEventId ?? undefined)
@@ -271,7 +293,7 @@ export function BibleMapPage() {
     selectedEra,
     scopeTestament,
     scopeBook,
-    category,
+    selectedCategories,
     selectedPlaceId,
     focusedPersonId,
     focusedEventId,
@@ -297,9 +319,8 @@ export function BibleMapPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (document.querySelector('[role="dialog"]')) return
-      if (filtersOpen || mobileControlsOpen || attribOpen) {
+      if (mobileControlsOpen || attribOpen) {
         e.preventDefault()
-        setFiltersOpen(false)
         setMobileControlsOpen(false)
         setAttribOpen(false)
       } else if (selectedPlaceId) {
@@ -326,7 +347,6 @@ export function BibleMapPage() {
     }
   }, [
     bibleGraph.isActive,
-    filtersOpen,
     mobileControlsOpen,
     attribOpen,
     selectedPlaceId,
@@ -342,7 +362,7 @@ export function BibleMapPage() {
         selectedEra: snap.selectedEra,
         testament: snap.testament,
         book: snap.book,
-        category: snap.category,
+        categories: snap.categories,
         selectedPlaceId: snap.selectedPlaceId,
         focusedPersonId: snap.focusedPersonId,
         focusedEventId: snap.focusedEventId,
@@ -457,7 +477,7 @@ export function BibleMapPage() {
       selectedEra,
       testament: scopeTestament,
       book: scopeBook,
-      category,
+      categories: selectedCategories,
     })
     // Ensure selected place & focused entity locations are always rendered on the map
     const seen = new Set(filtered.map((p) => p.id))
@@ -480,7 +500,7 @@ export function BibleMapPage() {
     selectedEra,
     scopeTestament,
     scopeBook,
-    category,
+    selectedCategories,
     selectedPlace,
     activeEntityFocus,
   ])
@@ -529,8 +549,18 @@ export function BibleMapPage() {
       return 0
     }
 
+    const scoreAliases = (aliases: readonly string[] | undefined, refs: number) => {
+      if (!aliases || aliases.length === 0) return 0
+      let best = 0
+      for (const alias of aliases) {
+        const s = scoreName(alias, refs)
+        if (s > best) best = s
+      }
+      return Math.round(best * 0.88)
+    }
+
     for (const pl of atlasIndex.places) {
-      const s = scoreName(pl.name, pl.refs)
+      const s = Math.max(scoreName(pl.name, pl.refs), scoreAliases(pl.aka, pl.refs))
       if (s > 0) {
         scored.push({
           score: s + 45,
@@ -548,7 +578,8 @@ export function BibleMapPage() {
     for (const person of atlasIndex.people) {
       const s = Math.max(
         scoreName(person.name, person.refs),
-        person.sub ? Math.round(scoreName(person.sub, person.refs) * 0.85) : 0,
+        scoreAliases(person.aka, person.refs),
+        person.sub ? Math.round(scoreName(person.sub, person.refs) * 0.78) : 0,
       )
       if (s > 0) {
         scored.push({
@@ -631,6 +662,15 @@ export function BibleMapPage() {
     }
   }
 
+  const toggleCategory = (catId: AtlasFeatureCategory) => {
+    hapticTap()
+    setSelectedCategories((prev) => {
+      const exists = prev.includes(catId)
+      const next = exists ? prev.filter((id) => id !== catId) : [...prev, catId]
+      return next.length >= ATLAS_FEATURE_CATEGORIES.length ? [] : next
+    })
+  }
+
   const handleResetView = () => {
     hapticTap()
     latestCameraRef.current = null
@@ -638,12 +678,11 @@ export function BibleMapPage() {
     setSelectedEra('all')
     setScopeBook(undefined)
     setScopeTestament(undefined)
-    setCategory('all')
+    setSelectedCategories([])
     setSelectedPlaceId(null)
     setFocusedPersonId(null)
     setFocusedEventId(null)
     setTerrain3d(false)
-    setFiltersOpen(false)
     setMobileControlsOpen(false)
     setSearchQuery('')
     mapRef.current?.resetView()
@@ -679,13 +718,19 @@ export function BibleMapPage() {
   const isFiltered =
     selectedEra !== 'all' ||
     Boolean(scopeBook || scopeTestament) ||
-    category !== 'all' ||
+    selectedCategories.length > 0 ||
     Boolean(focusedPersonId || focusedEventId) ||
     Boolean(selectedPlaceId)
 
   const activeFilterCount =
     (selectedEra !== 'all' ? 1 : 0) + (scopeBook || scopeTestament ? 1 : 0)
-  const mobileActiveControlCount = activeFilterCount + (category !== 'all' ? 1 : 0)
+  const mobileActiveControlCount = activeFilterCount + selectedCategories.length
+  const selectedCategorySummary =
+    selectedCategories.length === 0
+      ? 'All'
+      : ATLAS_FEATURE_CATEGORIES.filter((c) => selectedCategories.includes(c.id))
+          .map((c) => c.label)
+          .join(', ')
 
   const renderFilterPickers = () => (
     <div className="flex flex-wrap items-center gap-2">
@@ -698,7 +743,7 @@ export function BibleMapPage() {
               selectedEra: era,
               testament: scopeTestament,
               book: scopeBook,
-              category,
+              categories: selectedCategories,
             })
             if (matching.length > 0) {
               mapRef.current?.fitCoordinates(matching.map((p) => [p.lng, p.lat]))
@@ -720,7 +765,7 @@ export function BibleMapPage() {
               selectedEra,
               testament,
               book,
-              category,
+              categories: selectedCategories,
             })
             if (matching.length > 0) {
               mapRef.current?.fitCoordinates(matching.map((p) => [p.lng, p.lat]))
@@ -731,56 +776,78 @@ export function BibleMapPage() {
     </div>
   )
 
-  const renderCategoryPills = () => (
-    <div
-      role="group"
-      aria-label="Filter by place type"
-      className="pointer-events-auto flex touch-pan-x items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <button
-        type="button"
-        aria-pressed={category === 'all'}
-        onClick={() => {
-          hapticTap()
-          setCategory('all')
-        }}
+  const renderCategoryPills = (variant: 'inline' | 'mobile' = 'inline') => {
+    const hasFilter = selectedCategories.length > 0
+    return (
+      <div
+        role="group"
+        aria-label="Filter by place type"
         className={cn(
-          'inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-colors',
-          category === 'all'
-            ? 'border-primary/50 bg-card/95 text-primary'
-            : 'border-border/75 bg-card/80 text-muted-foreground hover:bg-card/95 hover:text-foreground',
+          'pointer-events-auto inline-flex items-center gap-1',
+          variant === 'mobile' && 'flex-wrap',
         )}
       >
-        All Sites
-      </button>
-      {ATLAS_FEATURE_CATEGORIES.map((cat) => {
-        const active = category === cat.id
-        return (
+        {ATLAS_FEATURE_CATEGORIES.map((cat) => {
+          const Icon = ATLAS_CATEGORY_ICON[cat.id]
+          const active = selectedCategories.includes(cat.id)
+          const dimmed = hasFilter && !active
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={active}
+              aria-label={`Filter ${cat.label}`}
+              onClick={() => toggleCategory(cat.id)}
+              className={cn(
+                'group relative inline-flex cursor-pointer items-center justify-center rounded-full border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                variant === 'inline' ? 'h-8 w-8' : 'h-10 w-10',
+                active
+                  ? ATLAS_CATEGORY_ACTIVE_CLASS[cat.id]
+                  : dimmed
+                    ? 'border-transparent bg-transparent text-muted-foreground/55 opacity-55 hover:bg-accent/60 hover:text-foreground hover:opacity-95'
+                    : cn(
+                        variant === 'inline'
+                          ? 'border-transparent bg-transparent hover:bg-accent/65'
+                          : 'border-border/75 bg-background/70 hover:bg-accent/65',
+                        ATLAS_CATEGORY_TEXT_CLASS[cat.id],
+                      ),
+              )}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-1/2 top-[calc(100%+7px)] z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border/85 bg-popover/96 px-2 py-0.5 text-[11px] font-medium text-popover-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 sm:block"
+              >
+                {cat.label}
+              </span>
+            </button>
+          )
+        })}
+        {hasFilter && (
           <button
-            key={cat.id}
             type="button"
-            aria-pressed={active}
+            aria-label="Show all place types"
             onClick={() => {
               hapticTap()
-              setCategory(active ? 'all' : cat.id)
+              setSelectedCategories([])
             }}
             className={cn(
-              'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-colors',
-              active
-                ? 'border-primary/50 bg-card/95 text-foreground'
-                : 'border-border/75 bg-card/80 text-muted-foreground hover:bg-card/95 hover:text-foreground',
+              'group relative inline-flex cursor-pointer items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              variant === 'inline' ? 'ml-0.5 h-7 w-7' : 'h-10 w-10',
             )}
           >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
             <span
-              className={cn('h-2 w-2 rounded-full', ATLAS_CATEGORY_DOT_CLASS[cat.id])}
-              aria-hidden="true"
-            />
-            <span>{cat.label}</span>
+              role="tooltip"
+              className="pointer-events-none absolute left-1/2 top-[calc(100%+7px)] z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border/85 bg-popover/96 px-2 py-0.5 text-[11px] font-medium text-popover-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 sm:block"
+            >
+              All sites
+            </span>
           </button>
-        )
-      })}
-    </div>
-  )
+        )}
+      </div>
+    )
+  }
 
   const renderPlaceSummary = (place: AtlasPlace, showCloseButton: boolean) => {
     const eraLabel = ERA_LABEL_BY_ID.get(place.era)
@@ -1212,10 +1279,10 @@ export function BibleMapPage() {
         />
       )}
 
-      {/* Minimal Floating Top Overlay */}
+      {/* Unified Floating Top Header */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:px-4">
-        <div className="relative flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg">
+        <div className="pointer-events-auto relative flex flex-wrap items-center gap-1.5 rounded-2xl border border-border/80 bg-card/88 p-1.5 shadow-lg backdrop-blur-md sm:gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-[190px] sm:max-w-xs">
             <Button
               type="button"
               variant="ghost"
@@ -1226,7 +1293,7 @@ export function BibleMapPage() {
               }}
               aria-label="Back"
               title="Back"
-              className="h-10 w-10 shrink-0 rounded-full border border-border/80 bg-card/88 text-foreground shadow-md backdrop-blur-md hover:bg-card"
+              className="h-9 w-9 shrink-0 rounded-xl text-foreground hover:bg-accent/70"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
@@ -1241,10 +1308,10 @@ export function BibleMapPage() {
                 }}
                 placeholder="Search…"
                 aria-label="Search biblical places, people, or events"
-                className="h-10 rounded-full border-border/80 bg-card/88 shadow-md backdrop-blur-md"
+                className="h-9 rounded-xl border-border/65 bg-background/65 shadow-none"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
                   {searchMatches.map((item) => (
                     <button
                       key={`${item.kind}:${item.id}`}
@@ -1284,9 +1351,9 @@ export function BibleMapPage() {
                 setMobileControlsOpen((prev) => !prev)
               }}
               className={cn(
-                'relative h-10 w-10 shrink-0 rounded-full border border-border/80 bg-card/88 text-foreground shadow-md backdrop-blur-md hover:bg-card sm:hidden',
+                'relative h-9 w-9 shrink-0 rounded-xl text-foreground hover:bg-accent/70 sm:hidden',
                 (mobileControlsOpen || mobileActiveControlCount > 0) &&
-                  'border-primary/50 text-primary',
+                  'bg-primary/10 text-primary',
               )}
             >
               {mobileControlsOpen ? (
@@ -1300,39 +1367,24 @@ export function BibleMapPage() {
                 </span>
               )}
             </Button>
-
-            {/* Desktop Individual Controls */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-expanded={filtersOpen}
-              aria-label="Toggle Era and Book filters"
-              onClick={() => {
-                hapticTap()
-                setFiltersOpen((prev) => !prev)
-              }}
-              className={cn(
-                'hidden h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card sm:inline-flex',
-                (filtersOpen || activeFilterCount > 0) && 'border-primary/50 text-primary',
-              )}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Filter</span>
-              {activeFilterCount > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
-                  {activeFilterCount}
-                </span>
-              )}
-            </Button>
           </div>
 
-          <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex">
+          {/* Desktop Inline Era, Book & Place-Type Filters */}
+          <div className="hidden flex-wrap items-center gap-2 sm:flex">
+            <span className="h-5 w-px bg-border/80" aria-hidden="true" />
+            {renderFilterPickers()}
+            <span className="h-5 w-px bg-border/80" aria-hidden="true" />
+            {renderCategoryPills('inline')}
+          </div>
+
+          {/* Desktop Study Resource Switchers */}
+          <div className="ml-auto hidden shrink-0 items-center gap-1 sm:flex">
+            <span className="mr-0.5 hidden h-5 w-px bg-border/80 xl:block" aria-hidden="true" />
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className="h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs text-foreground shadow-md backdrop-blur-md hover:bg-card"
+              className="h-9 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs text-foreground hover:bg-accent/70"
               onClick={() => {
                 hapticTap()
                 persistSnapshot()
@@ -1351,7 +1403,7 @@ export function BibleMapPage() {
               asChild
               variant="ghost"
               size="sm"
-              className="h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs text-foreground shadow-md backdrop-blur-md hover:bg-card"
+              className="h-9 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs text-foreground hover:bg-accent/70"
               onClick={() => {
                 hapticTap()
                 persistSnapshot()
@@ -1395,54 +1447,26 @@ export function BibleMapPage() {
               {renderFilterPickers()}
             </div>
 
-            <div className="space-y-1.5 border-t border-border/65 pt-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Place Types
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  aria-pressed={category === 'all'}
-                  onClick={() => {
-                    hapticTap()
-                    setCategory('all')
-                  }}
-                  className={cn(
-                    'inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                    category === 'all'
-                      ? 'border-primary/50 bg-primary/12 text-primary'
-                      : 'border-border/80 bg-background/70 text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  All Sites
-                </button>
-                {ATLAS_FEATURE_CATEGORIES.map((cat) => {
-                  const active = category === cat.id
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        hapticTap()
-                        setCategory(active ? 'all' : cat.id)
-                      }}
-                      className={cn(
-                        'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                        active
-                          ? 'border-primary/50 bg-primary/12 text-foreground'
-                          : 'border-border/80 bg-background/70 text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      <span
-                        className={cn('h-2 w-2 rounded-full', ATLAS_CATEGORY_DOT_CLASS[cat.id])}
-                        aria-hidden="true"
-                      />
-                      <span>{cat.label}</span>
-                    </button>
-                  )
-                })}
+            <div className="space-y-2 border-t border-border/65 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Place Types ·{' '}
+                  <span className="normal-case text-foreground">{selectedCategorySummary}</span>
+                </p>
+                {selectedCategories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap()
+                      setSelectedCategories([])
+                    }}
+                    className="shrink-0 cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
+              {renderCategoryPills('mobile')}
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2.5">
@@ -1492,34 +1516,9 @@ export function BibleMapPage() {
           </div>
         )}
 
-        {/* Desktop Collapsible Frosted Filter Panel */}
-        {filtersOpen && (
-          <div className="pointer-events-auto mt-2 hidden max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/92 p-2 shadow-lg backdrop-blur-md sm:inline-flex">
-            {renderFilterPickers()}
-            {activeFilterCount > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  hapticTap()
-                  setSelectedEra('all')
-                  setScopeTestament(undefined)
-                  setScopeBook(undefined)
-                }}
-              >
-                Clear
-              </Button>
-            )}
-          </div>
-        )}
-
-        {/* Desktop Place-Type Key Pills + Active Focus Back Chip */}
-        <div className="mt-2 flex flex-col items-start gap-1.5">
-          <div className="hidden max-w-full sm:block">{renderCategoryPills()}</div>
-
-          {activeEntityFocus && selectedPlace && (
+        {/* Active Focus Back Chip */}
+        {activeEntityFocus && selectedPlace && (
+          <div className="mt-2 flex items-start">
             <button
               type="button"
               onClick={() => {
@@ -1534,8 +1533,8 @@ export function BibleMapPage() {
               <BibleEntityIcon type={activeEntityFocus.kind} className="h-3 w-3" />
               <span>Back to {activeEntityFocus.title}</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Desktop Floating Inspector */}

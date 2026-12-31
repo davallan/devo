@@ -1,4 +1,7 @@
-import type { AtlasFeatureCategory } from '@/features/bible/lib/bibleAtlas'
+import {
+  ATLAS_FEATURE_CATEGORIES,
+  type AtlasFeatureCategory,
+} from '@/features/bible/lib/bibleAtlas'
 import type { BiblicalEraId } from '@/features/bible/lib/theographicApi'
 
 export interface AtlasCameraState {
@@ -12,7 +15,7 @@ export interface AtlasMapSnapshot {
   selectedEra: BiblicalEraId
   testament?: 'OT' | 'NT'
   book?: string
-  category: AtlasFeatureCategory | 'all'
+  categories: AtlasFeatureCategory[]
   selectedPlaceId: string | null
   focusedPersonId: string | null
   focusedEventId: string | null
@@ -20,6 +23,38 @@ export interface AtlasMapSnapshot {
   terrain3d: boolean
   camera: AtlasCameraState | null
   updatedAt: number
+}
+
+const VALID_FILTER_CATEGORY_SET = new Set<AtlasFeatureCategory>(
+  ATLAS_FEATURE_CATEGORIES.map((c) => c.id),
+)
+
+export function parseAtlasCategoriesParam(
+  raw: string | undefined,
+): AtlasFeatureCategory[] | null {
+  if (!raw) return null
+  const out: AtlasFeatureCategory[] = []
+  const seen = new Set<AtlasFeatureCategory>()
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim().toLowerCase() as AtlasFeatureCategory
+    if (VALID_FILTER_CATEGORY_SET.has(trimmed) && !seen.has(trimmed)) {
+      seen.add(trimmed)
+      out.push(trimmed)
+    }
+  }
+  if (out.length === 0 || out.length >= VALID_FILTER_CATEGORY_SET.size) return []
+  return out
+}
+
+export function serializeAtlasCategoriesParam(
+  categories: readonly AtlasFeatureCategory[],
+): string | undefined {
+  if (categories.length === 0 || categories.length >= VALID_FILTER_CATEGORY_SET.size) {
+    return undefined
+  }
+  return ATLAS_FEATURE_CATEGORIES.map((c) => c.id)
+    .filter((id) => categories.includes(id))
+    .join(',')
 }
 
 const STORAGE_KEY = 'devo.bibleAtlas.mapState.v2'
@@ -57,7 +92,6 @@ function hydrate(): void {
       const item = val as Record<string, unknown>
       if (
         typeof item.selectedEra === 'string' &&
-        typeof item.category === 'string' &&
         (item.selectedPlaceId === null || typeof item.selectedPlaceId === 'string') &&
         (item.focusedPersonId === null || typeof item.focusedPersonId === 'string') &&
         (item.focusedEventId === null || typeof item.focusedEventId === 'string') &&
@@ -66,12 +100,25 @@ function hydrate(): void {
         (item.camera === null || isValidCamera(item.camera)) &&
         typeof item.updatedAt === 'number'
       ) {
+        let categories: AtlasFeatureCategory[] = []
+        if (Array.isArray(item.categories)) {
+          categories = item.categories.filter(
+            (c): c is AtlasFeatureCategory =>
+              typeof c === 'string' && VALID_FILTER_CATEGORY_SET.has(c as AtlasFeatureCategory),
+          )
+        } else if (
+          typeof item.category === 'string' &&
+          item.category !== 'all' &&
+          VALID_FILTER_CATEGORY_SET.has(item.category as AtlasFeatureCategory)
+        ) {
+          categories = [item.category as AtlasFeatureCategory]
+        }
         cache.set(key, {
           selectedEra: item.selectedEra as BiblicalEraId,
           testament:
             item.testament === 'OT' || item.testament === 'NT' ? item.testament : undefined,
           book: typeof item.book === 'string' && item.book ? item.book : undefined,
-          category: item.category as AtlasFeatureCategory | 'all',
+          categories,
           selectedPlaceId: item.selectedPlaceId,
           focusedPersonId: item.focusedPersonId,
           focusedEventId: item.focusedEventId,
