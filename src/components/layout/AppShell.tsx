@@ -47,7 +47,11 @@ export function AppShell() {
   const isBibleRoute = pathname === '/bible' || pathname.startsWith('/bible/')
   const isBibleReaderRoute = pathname === '/bible' || pathname === '/bible/'
   const isBibleTimelineRoute = pathname === '/bible/timeline' || pathname === '/bible/timeline/'
-  const isBibleGraphMapRoute = pathname === '/bible/graph' || pathname === '/bible/graph/'
+  const isBibleGraphMapRoute =
+    pathname === '/bible/graph' ||
+    pathname === '/bible/graph/' ||
+    pathname === '/bible/map' ||
+    pathname === '/bible/map/'
   const isSettingsRoute = pathname === '/settings' || pathname.startsWith('/settings/')
   const isLegalRoute =
     pathname === '/copyright' || pathname === '/privacy' || pathname === '/terms'

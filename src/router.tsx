@@ -66,6 +66,10 @@ const BibleGraphMapPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleGraphMapPage'),
   'BibleGraphMapPage',
 )
+const BibleMapPage = lazyRouteComponent(
+  () => import('@/features/bible/components/BibleMapPage'),
+  'BibleMapPage',
+)
 const BibleEntityPage = lazyRouteComponent(
   () => import('@/features/bible/components/BibleEntityPage'),
   'BibleEntityPage',
@@ -462,6 +466,101 @@ const bibleGraphMapRoute = createRoute({
   component: BibleGraphMapPage,
 })
 
+const VALID_ATLAS_CATEGORIES = new Set([
+  'city',
+  'region',
+  'landmark',
+  'mountain',
+  'water',
+  'island',
+  'other',
+])
+
+const bibleMapRoute = createRoute({
+  getParentRoute: () => bibleRoute,
+  path: 'map',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    era?:
+      | 'patriarchs'
+      | 'exodus'
+      | 'judges'
+      | 'united-kingdom'
+      | 'divided-kingdom'
+      | 'exile-return'
+      | 'life-of-jesus'
+      | 'early-church'
+    testament?: 'OT' | 'NT'
+    book?: string
+    category?: 'city' | 'region' | 'landmark' | 'mountain' | 'water' | 'island' | 'other'
+    place?: string
+    person?: string
+    event?: string
+    modern?: boolean
+    terrain?: boolean
+  } => {
+    const book =
+      typeof search.book === 'string' && search.book.trim()
+        ? search.book.trim().toUpperCase()
+        : undefined
+    const testament =
+      !book && (search.testament === 'OT' || search.testament === 'NT')
+        ? search.testament
+        : undefined
+    const category =
+      typeof search.category === 'string' && VALID_ATLAS_CATEGORIES.has(search.category)
+        ? (search.category as
+            | 'city'
+            | 'region'
+            | 'landmark'
+            | 'mountain'
+            | 'water'
+            | 'island'
+            | 'other')
+        : undefined
+    const place =
+      typeof search.place === 'string' && search.place.trim() ? search.place.trim() : undefined
+    const person =
+      typeof search.person === 'string' && search.person.trim() ? search.person.trim() : undefined
+    const event =
+      !person && typeof search.event === 'string' && search.event.trim()
+        ? search.event.trim()
+        : undefined
+    const modern =
+      search.modern === true || search.modern === 'true' || search.modern === '1'
+        ? true
+        : undefined
+    const terrain =
+      search.terrain === true || search.terrain === 'true' || search.terrain === '1'
+        ? true
+        : undefined
+    return {
+      era:
+        typeof search.era === 'string' && VALID_TIMELINE_ERAS.has(search.era)
+          ? (search.era as
+              | 'patriarchs'
+              | 'exodus'
+              | 'judges'
+              | 'united-kingdom'
+              | 'divided-kingdom'
+              | 'exile-return'
+              | 'life-of-jesus'
+              | 'early-church')
+          : undefined,
+      testament,
+      book,
+      category,
+      place,
+      person,
+      event,
+      modern,
+      terrain,
+    }
+  },
+  component: BibleMapPage,
+})
+
 const bibleGraphEntityRoute = createRoute({
   getParentRoute: () => bibleRoute,
   path: 'graph/$type/$id',
@@ -639,6 +738,7 @@ const routeTree = rootRoute.addChildren([
     bibleVerseImageRoute,
     bibleTimelineRoute,
     bibleGraphMapRoute,
+    bibleMapRoute,
     bibleGraphEntityRoute,
   ]),
   reflectRoute.addChildren([reflectIndexRoute, reflectEditRoute, reflectArchiveRoute]),

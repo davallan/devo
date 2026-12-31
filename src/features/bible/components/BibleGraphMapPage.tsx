@@ -10,6 +10,7 @@ import {
   Clock,
   Focus,
   GitBranch,
+  MapPin,
   Maximize2,
   Minimize2,
   Minus,
@@ -1303,6 +1304,21 @@ export function BibleGraphMapPage() {
         backLabel="Back"
         actions={
           <div className="flex items-center gap-1.5">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                hapticTap()
+                persistSnapshot()
+              }}
+            >
+              <Link to="/bible/map">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Map</span>
+              </Link>
+            </Button>
             <SegmentedControl
               layout="inline"
               size="sm"

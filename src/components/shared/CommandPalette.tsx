@@ -728,6 +728,17 @@ export function CommandPalette({
                   />
                   <span>Bible Graph</span>
                 </CommandItem>
+                <CommandItem
+                  value="Bible Map atlas geography places journeys terrain"
+                  className={childItemClassName}
+                  onSelect={() => runAction(() => void navigate({ to: '/bible/map' }))}
+                >
+                  <MapPin
+                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span>Bible Map</span>
+                </CommandItem>
               </>
             )}
           </>

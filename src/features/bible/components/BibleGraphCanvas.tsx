@@ -449,6 +449,8 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       fg.backgroundColor('rgba(0,0,0,0)')
         .nodeId('id')
         .autoPauseRedraw(true)
+        .enablePointerInteraction(false)
+        .enableNodeDrag(false)
         .minZoom(0.18)
         .maxZoom(12)
         .d3AlphaDecay(0.032)
@@ -662,56 +664,9 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
           ctx.restore()
         })
-        .nodePointerAreaPaint((node, paintColor, ctx, globalScale) => {
-          if (typeof node.x !== 'number' || typeof node.y !== 'number') return
-          const hitRadius = Math.max(node.radius + 4, 12 / Math.max(0.6, globalScale))
-          ctx.fillStyle = paintColor
-          ctx.beginPath()
-          ctx.arc(node.x, node.y, hitRadius, 0, Math.PI * 2, false)
-          ctx.fill()
-        })
-        .onNodeClick((node) => {
-          pendingFitRef.current = false
-          selectedNodeIdRef.current = node.id
-          syncActiveParticles(fg, node.id, highlightedPathRef.current)
-          onSelectRef.current(node.id)
-          if (typeof node.x === 'number' && typeof node.y === 'number') {
-            const currentZoom = fg.zoom()
-            fg.centerAt(node.x, node.y, 380)
-            if (currentZoom < 1.8) {
-              fg.zoom(2.1, 380)
-            }
-          }
-        })
-        .onBackgroundClick(() => {
-          pendingFitRef.current = false
-          selectedNodeIdRef.current = null
-          syncActiveParticles(fg, null, highlightedPathRef.current)
-          onSelectRef.current(null)
-        })
-        .onNodeDrag((node) => {
-          pendingFitRef.current = false
-          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
-            getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
-          }
-        })
-        .onNodeDragEnd((node) => {
-          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
-            getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
-          }
-        })
         .onZoomEnd(() => {
           const vp = readCurrentViewport()
           if (vp) onViewportChangeRef.current?.(vp)
-        })
-        .onNodeHover((node) => {
-          const nextId = node?.id ?? null
-          if (hoveredNodeIdRef.current !== nextId) {
-            hoveredNodeIdRef.current = nextId
-            onHoverRef.current?.(nextId)
-            requestRedraw(fg)
-          }
-          container.style.cursor = node ? 'pointer' : 'grab'
         })
         .onEngineStop(() => {
           if (layoutModeRef.current === 'web') {
@@ -727,6 +682,204 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
             fg.zoomToFit(420, 48)
           }
         })
+
+      // Mathematical coordinate-space hit-testing (immune to shadow-canvas color checksum failures,
+      // Display P3 / anti-aliasing / canvas fingerprinting noise, and 800ms hover throttling).
+      const findNodeAtClientPoint = (clientX: number, clientY: number): VisibleGraphNode | null => {
+        const rect = container.getBoundingClientRect()
+        const sx = clientX - rect.left
+        const sy = clientY - rect.top
+        if (sx < 0 || sy < 0 || sx > rect.width || sy > rect.height) return null
+
+        const { x: gx, y: gy } = fg.screen2GraphCoords(sx, sy)
+        const scale = Math.max(0.2, fg.zoom())
+        const minScreenHitPx = 11
+        const minGraphHit = minScreenHitPx / scale
+        const nodes = fg.graphData().nodes
+
+        let bestExact: VisibleGraphNode | null = null
+        let bestExactDist = Infinity
+        let bestNear: VisibleGraphNode | null = null
+        let bestNearDist = Infinity
+
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i]!
+          if (typeof n.x !== 'number' || typeof n.y !== 'number') continue
+          const dx = gx - n.x
+          const dy = gy - n.y
+          const dist = Math.hypot(dx, dy)
+          const visualR = n.radius + 1.8 / Math.sqrt(scale)
+          if (dist <= visualR && dist < bestExactDist) {
+            bestExactDist = dist
+            bestExact = n
+          }
+          const nearR = Math.max(n.radius + 3, minGraphHit)
+          if (dist <= nearR && dist < bestNearDist) {
+            bestNearDist = dist
+            bestNear = n
+          }
+        }
+        return bestExact ?? bestNear
+      }
+
+      let activePointerId: number | null = null
+      let pressedNode: VisibleGraphNode | null = null
+      let downClientX = 0
+      let downClientY = 0
+      let didDragNode = false
+      let didPanCanvas = false
+      let reheatedForDrag = false
+
+      const finishPointerGesture = (shouldHandleClick: boolean, clientX: number, clientY: number) => {
+        const node = pressedNode
+        const dragged = didDragNode
+        const panned = didPanCanvas
+
+        activePointerId = null
+        pressedNode = null
+        didDragNode = false
+        didPanCanvas = false
+        reheatedForDrag = false
+        fg.enablePanInteraction(true)
+
+        if (node && dragged) {
+          node.fx = undefined
+          node.fy = undefined
+          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
+            getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
+          }
+          container.style.cursor = 'pointer'
+          return
+        }
+
+        if (!shouldHandleClick) return
+
+        const clickMoveDist = Math.hypot(clientX - downClientX, clientY - downClientY)
+        if (node && clickMoveDist <= 6) {
+          pendingFitRef.current = false
+          selectedNodeIdRef.current = node.id
+          syncActiveParticles(fg, node.id, highlightedPathRef.current)
+          onSelectRef.current(node.id)
+          if (typeof node.x === 'number' && typeof node.y === 'number') {
+            const currentZoom = fg.zoom()
+            fg.centerAt(node.x, node.y, 380)
+            if (currentZoom < 1.8) {
+              fg.zoom(2.1, 380)
+            }
+          }
+        } else if (!node && !panned && clickMoveDist <= 6) {
+          pendingFitRef.current = false
+          selectedNodeIdRef.current = null
+          syncActiveParticles(fg, null, highlightedPathRef.current)
+          onSelectRef.current(null)
+        }
+      }
+
+      const handlePointerDown = (e: PointerEvent) => {
+        pendingFitRef.current = false
+        if (e.button !== 0) return
+
+        // Multi-touch (e.g. pinch zoom): abort any single-finger node drag and let d3-zoom pan/zoom
+        if (!e.isPrimary || activePointerId !== null) {
+          if (pressedNode && didDragNode) {
+            pressedNode.fx = undefined
+            pressedNode.fy = undefined
+          }
+          activePointerId = null
+          pressedNode = null
+          didDragNode = false
+          didPanCanvas = true
+          fg.enablePanInteraction(true)
+          return
+        }
+
+        activePointerId = e.pointerId
+        downClientX = e.clientX
+        downClientY = e.clientY
+        didDragNode = false
+        didPanCanvas = false
+        reheatedForDrag = false
+
+        const hit = findNodeAtClientPoint(e.clientX, e.clientY)
+        pressedNode = hit
+        if (hit) {
+          fg.enablePanInteraction(false)
+        }
+      }
+
+      const handlePointerMove = (e: PointerEvent) => {
+        if (activePointerId !== null && e.pointerId === activePointerId) {
+          const moved = Math.hypot(e.clientX - downClientX, e.clientY - downClientY)
+          if (pressedNode) {
+            if (moved > 4) {
+              didDragNode = true
+              const rect = container.getBoundingClientRect()
+              const { x: gx, y: gy } = fg.screen2GraphCoords(
+                e.clientX - rect.left,
+                e.clientY - rect.top,
+              )
+              pressedNode.x = gx
+              pressedNode.y = gy
+              pressedNode.fx = gx
+              pressedNode.fy = gy
+              if (layoutModeRef.current === 'web') {
+                getSavedGraphNodePositions().set(pressedNode.id, { x: gx, y: gy })
+              }
+              if (!reheatedForDrag) {
+                reheatedForDrag = true
+                fg.d3ReheatSimulation()
+              }
+              container.style.cursor = 'grabbing'
+              requestRedraw(fg)
+            }
+          } else if (moved > 5) {
+            didPanCanvas = true
+            container.style.cursor = 'grabbing'
+          }
+          return
+        }
+
+        // Hover hit-testing when no button is pressed
+        if (e.pointerType !== 'touch') {
+          const hit = findNodeAtClientPoint(e.clientX, e.clientY)
+          const nextId = hit?.id ?? null
+          if (hoveredNodeIdRef.current !== nextId) {
+            hoveredNodeIdRef.current = nextId
+            onHoverRef.current?.(nextId)
+            requestRedraw(fg)
+          }
+          container.style.cursor = hit ? 'pointer' : 'grab'
+        }
+      }
+
+      const handlePointerUp = (e: PointerEvent) => {
+        if (activePointerId === null || e.pointerId !== activePointerId) return
+        finishPointerGesture(true, e.clientX, e.clientY)
+      }
+
+      const handlePointerCancel = (e: PointerEvent) => {
+        if (activePointerId === null || e.pointerId !== activePointerId) return
+        finishPointerGesture(false, e.clientX, e.clientY)
+      }
+
+      const handlePointerLeave = () => {
+        if (activePointerId === null && hoveredNodeIdRef.current !== null) {
+          hoveredNodeIdRef.current = null
+          onHoverRef.current?.(null)
+          requestRedraw(fg)
+        }
+      }
+
+      const handleWheel = () => {
+        pendingFitRef.current = false
+      }
+
+      container.addEventListener('pointerdown', handlePointerDown, { capture: true })
+      window.addEventListener('pointermove', handlePointerMove, { passive: true })
+      window.addEventListener('pointerup', handlePointerUp, { passive: true })
+      window.addEventListener('pointercancel', handlePointerCancel, { passive: true })
+      container.addEventListener('pointerleave', handlePointerLeave, { passive: true })
+      container.addEventListener('wheel', handleWheel, { passive: true })
 
       // Match container size via ResizeObserver
       const updateSize = () => {
@@ -750,13 +903,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         attributeFilter: ['class', 'data-color-theme'],
       })
 
-      // Cancel deferred auto-fit if the user manually pans or zooms
-      const cancelPendingFit = () => {
-        pendingFitRef.current = false
-      }
-      container.addEventListener('pointerdown', cancelPendingFit, { passive: true })
-      container.addEventListener('wheel', cancelPendingFit, { passive: true })
-
       return () => {
         if (layoutModeRef.current === 'web') {
           const savedPositions = getSavedGraphNodePositions()
@@ -766,8 +912,12 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
             }
           }
         }
-        container.removeEventListener('pointerdown', cancelPendingFit)
-        container.removeEventListener('wheel', cancelPendingFit)
+        container.removeEventListener('pointerdown', handlePointerDown, { capture: true })
+        window.removeEventListener('pointermove', handlePointerMove)
+        window.removeEventListener('pointerup', handlePointerUp)
+        window.removeEventListener('pointercancel', handlePointerCancel)
+        container.removeEventListener('pointerleave', handlePointerLeave)
+        container.removeEventListener('wheel', handleWheel)
         ro.disconnect()
         mo.disconnect()
         fg._destructor()

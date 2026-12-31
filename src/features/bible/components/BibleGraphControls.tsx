@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Clock, Download, GitBranch, RefreshCw, X } from 'lucide-react'
+import { Clock, Download, GitBranch, MapPin, RefreshCw, X } from 'lucide-react'
 import { AddonRowLayout } from '@/components/shared/AddonRowLayout'
 import { HoldToDeleteButton } from '@/components/shared/HoldToDeleteButton'
 import { Badge } from '@/components/ui/badge'
@@ -136,6 +136,18 @@ export function BibleGraphControls({
                 <Link to="/bible/graph">
                   <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Open Graph</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
+                onClick={() => hapticTap()}
+              >
+                <Link to="/bible/map">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Map</span>
                 </Link>
               </Button>
             </>

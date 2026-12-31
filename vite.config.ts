@@ -125,6 +125,20 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/assets\/maplibre-gl-worker-[^/]+\.mjs$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'bible-map-worker-cache',
+              expiration: {
+                maxEntries: 4,
+                maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
             urlPattern: /^https:\/\/bible\.helloao\.org\/api\/(?!.*\/complete(?:\.simple)?\.json$).*/i,
             handler: 'CacheFirst',
             options: {
