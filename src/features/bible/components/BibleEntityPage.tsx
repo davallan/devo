@@ -6,7 +6,6 @@ import {
   BookOpen,
   Calendar,
   Clock,
-  ExternalLink,
   GitBranch,
   MapPin,
   User,
@@ -462,10 +461,9 @@ export function BibleEntityPage() {
   if (payload.type === 'places') {
     const place = payload.data
     const coordsLabel = formatCoordinates(place.latitude, place.longitude)
-    const mapUrl =
+    const hasCoords =
       typeof place.latitude === 'number' && typeof place.longitude === 'number'
-        ? `https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}#map=9/${place.latitude}/${place.longitude}`
-        : null
+    const hasEvents = Boolean(place.events && place.events.length > 0)
 
     return (
       <div className="space-y-4 pb-6">
@@ -475,9 +473,9 @@ export function BibleEntityPage() {
           onBack={handleBack}
           backLabel="Back"
           actions={
-            place.events && place.events.length > 0 ? (
+            hasCoords || hasEvents ? (
               <div className="flex items-center gap-1.5">
-                {coordsLabel && (
+                {hasCoords && (
                   <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
                     <Link to="/bible/map" search={{ place: place.id }}>
                       <MapPin className="h-3.5 w-3.5" />
@@ -485,12 +483,14 @@ export function BibleEntityPage() {
                     </Link>
                   </Button>
                 )}
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
-                  <Link to="/bible/graph" search={{ focus: place.id }}>
-                    <GitBranch className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Graph</span>
-                  </Link>
-                </Button>
+                {hasEvents && (
+                  <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                    <Link to="/bible/graph" search={{ focus: place.id }}>
+                      <GitBranch className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Graph</span>
+                    </Link>
+                  </Button>
+                )}
               </div>
             ) : undefined
           }
@@ -511,16 +511,16 @@ export function BibleEntityPage() {
                     <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                     <span className="tabular-nums">{coordsLabel}</span>
                   </span>
-                  {mapUrl && (
-                    <a
-                      href={mapUrl}
-                      target="_blank"
-                      rel="noreferrer"
+                  {hasCoords && (
+                    <Link
+                      to="/bible/map"
+                      search={{ place: place.id }}
+                      onClick={() => hapticTap()}
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4"
                     >
                       <span>View on map</span>
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </Link>
                   )}
                 </div>
               )}

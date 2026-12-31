@@ -685,7 +685,11 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
       // Mathematical coordinate-space hit-testing (immune to shadow-canvas color checksum failures,
       // Display P3 / anti-aliasing / canvas fingerprinting noise, and 800ms hover throttling).
-      const findNodeAtClientPoint = (clientX: number, clientY: number): VisibleGraphNode | null => {
+      const findNodeAtClientPoint = (
+        clientX: number,
+        clientY: number,
+        isTouch = false,
+      ): VisibleGraphNode | null => {
         const rect = container.getBoundingClientRect()
         const sx = clientX - rect.left
         const sy = clientY - rect.top
@@ -693,7 +697,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
         const { x: gx, y: gy } = fg.screen2GraphCoords(sx, sy)
         const scale = Math.max(0.2, fg.zoom())
-        const minScreenHitPx = 11
+        const minScreenHitPx = isTouch ? 22 : 11
         const minGraphHit = minScreenHitPx / scale
         const nodes = fg.graphData().nodes
 
@@ -708,12 +712,12 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           const dx = gx - n.x
           const dy = gy - n.y
           const dist = Math.hypot(dx, dy)
-          const visualR = n.radius + 1.8 / Math.sqrt(scale)
+          const visualR = n.radius + (isTouch ? 4.5 : 1.8) / Math.sqrt(scale)
           if (dist <= visualR && dist < bestExactDist) {
             bestExactDist = dist
             bestExact = n
           }
-          const nearR = Math.max(n.radius + 3, minGraphHit)
+          const nearR = Math.max(n.radius + (isTouch ? 6 : 3), minGraphHit)
           if (dist <= nearR && dist < bestNearDist) {
             bestNearDist = dist
             bestNear = n
@@ -800,7 +804,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         didPanCanvas = false
         reheatedForDrag = false
 
-        const hit = findNodeAtClientPoint(e.clientX, e.clientY)
+        const hit = findNodeAtClientPoint(e.clientX, e.clientY, e.pointerType === 'touch')
         pressedNode = hit
         if (hit) {
           fg.enablePanInteraction(false)
@@ -841,7 +845,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
         // Hover hit-testing when no button is pressed
         if (e.pointerType !== 'touch') {
-          const hit = findNodeAtClientPoint(e.clientX, e.clientY)
+          const hit = findNodeAtClientPoint(e.clientX, e.clientY, e.pointerType === 'touch')
           const nextId = hit?.id ?? null
           if (hoveredNodeIdRef.current !== nextId) {
             hoveredNodeIdRef.current = nextId

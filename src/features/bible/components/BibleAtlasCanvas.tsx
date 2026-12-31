@@ -10,7 +10,6 @@ import {
   type GeoJSONSource,
   LngLatBounds,
   Map as MapLibreMap,
-  type MapLayerMouseEvent,
   type MapMouseEvent,
   setWorkerUrl,
   type StyleSpecification,
@@ -757,27 +756,40 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         onStyleReady()
       }
 
-      map.on('click', 'places-circle', (e: MapLayerMouseEvent) => {
-        const id = e.features?.[0]?.properties?.id
-        if (typeof id === 'string') {
-          onSelectPlaceRef.current(id)
-        }
-      })
-
-      map.on('click', 'places-label', (e: MapLayerMouseEvent) => {
-        const id = e.features?.[0]?.properties?.id
-        if (typeof id === 'string') {
-          onSelectPlaceRef.current(id)
-        }
-      })
-
+      // Unified click handler with generous 14px tap bounding box for mobile thumb ergonomics
       map.on('click', (e: MapMouseEvent) => {
-        const hits = map.queryRenderedFeatures(e.point, {
+        const hitPad = 14
+        const bbox: [[number, number], [number, number]] = [
+          [e.point.x - hitPad, e.point.y - hitPad],
+          [e.point.x + hitPad, e.point.y + hitPad],
+        ]
+        const hits = map.queryRenderedFeatures(bbox, {
           layers: ['places-circle', 'places-label'],
         })
         if (hits.length === 0) {
           onSelectPlaceRef.current(null)
+          return
         }
+
+        // Pick the place whose marker point is closest to the tap
+        let bestId: string | null = null
+        let bestDist = Infinity
+        for (const feat of hits) {
+          const id = feat.properties?.id
+          if (typeof id !== 'string') continue
+          if (feat.geometry.type === 'Point') {
+            const [lng, lat] = feat.geometry.coordinates as [number, number]
+            const pt = map.project([lng, lat])
+            const dist = Math.hypot(pt.x - e.point.x, pt.y - e.point.y)
+            if (dist < bestDist) {
+              bestDist = dist
+              bestId = id
+            }
+          } else if (!bestId) {
+            bestId = id
+          }
+        }
+        onSelectPlaceRef.current(bestId)
       })
 
       const setPointer = () => {

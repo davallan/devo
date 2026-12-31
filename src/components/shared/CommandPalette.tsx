@@ -644,8 +644,8 @@ export function CommandPalette({
     </CommandGroup>
   )
 
-  const bibleAndStudyGroup = (
-    <CommandGroup heading="Bible & Study">
+  const bibleGroup = (
+    <CommandGroup heading="Bible">
       <CommandItem
         value="Bible Reader scripture open read"
         onSelect={() => runAction(() => void navigate({ to: '/bible' }))}
@@ -707,45 +707,37 @@ export function CommandPalette({
               <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>Reading History</span>
             </CommandItem>
-            {bibleGraphActive && (
-              <>
-                <CommandItem
-                  value="Bible Timeline chronology events graph history"
-                  className={childItemClassName}
-                  onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
-                >
-                  <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span>Bible Timeline</span>
-                </CommandItem>
-                <CommandItem
-                  value="Bible Graph map network connections nodes people places events"
-                  className={childItemClassName}
-                  onSelect={() => runAction(() => void navigate({ to: '/bible/graph' }))}
-                >
-                  <GitBranch
-                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <span>Bible Graph</span>
-                </CommandItem>
-                <CommandItem
-                  value="Bible Map atlas geography places journeys terrain"
-                  className={childItemClassName}
-                  onSelect={() => runAction(() => void navigate({ to: '/bible/map' }))}
-                >
-                  <MapPin
-                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <span>Bible Map</span>
-                </CommandItem>
-              </>
-            )}
           </>
         )}
       </CommandSubGroup>
     </CommandGroup>
   )
+
+  const studyResourcesGroup = bibleGraphActive ? (
+    <CommandGroup heading="Study Resources">
+      <CommandItem
+        value="Bible Timeline chronology events graph history study resources"
+        onSelect={() => runAction(() => void navigate({ to: '/bible/timeline' }))}
+      >
+        <Clock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="font-medium">Timeline</span>
+      </CommandItem>
+      <CommandItem
+        value="Bible Graph network connections nodes people places events study resources"
+        onSelect={() => runAction(() => void navigate({ to: '/bible/graph' }))}
+      >
+        <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="font-medium">Bible Graph</span>
+      </CommandItem>
+      <CommandItem
+        value="Bible Map atlas geography places terrain study resources"
+        onSelect={() => runAction(() => void navigate({ to: '/bible/map' }))}
+      >
+        <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="font-medium">Bible Map</span>
+      </CommandItem>
+    </CommandGroup>
+  ) : null
 
   const preferencesGroup = (
     <CommandGroup heading="Preferences">
@@ -1290,11 +1282,17 @@ export function CommandPalette({
 
             {isBibleMode ? (
               <>
-                {bibleAndStudyGroup}
+                {bibleGroup}
                 {dailyPracticeGroup && (
                   <>
                     <CommandSeparator />
                     {dailyPracticeGroup}
+                  </>
+                )}
+                {studyResourcesGroup && (
+                  <>
+                    <CommandSeparator />
+                    {studyResourcesGroup}
                   </>
                 )}
                 <CommandSeparator />
@@ -1304,7 +1302,13 @@ export function CommandPalette({
               <>
                 {dailyPracticeGroup}
                 {dailyPracticeGroup && <CommandSeparator />}
-                {bibleAndStudyGroup}
+                {bibleGroup}
+                {studyResourcesGroup && (
+                  <>
+                    <CommandSeparator />
+                    {studyResourcesGroup}
+                  </>
+                )}
                 <CommandSeparator />
                 {preferencesGroup}
               </>

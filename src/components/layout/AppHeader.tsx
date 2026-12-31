@@ -192,11 +192,13 @@ function ProgressSummaryContent({
 
 interface AppHeaderProps {
   onOpenCommandPalette?: () => void
+  hideNav?: boolean
   hideCommandPaletteOnMobile?: boolean
 }
 
 export function AppHeader({
   onOpenCommandPalette,
+  hideNav = false,
   hideCommandPaletteOnMobile = false,
 }: AppHeaderProps = {}) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -346,7 +348,7 @@ export function AppHeader({
           </Link>
         )}
 
-        {!isWelcome && (showBibleBrand || !isPublicMode) && (
+        {!hideNav && !isWelcome && (showBibleBrand || !isPublicMode) && (
           <PrimaryNavTabs mode={displayedFeature} variant="header" />
         )}
 

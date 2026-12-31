@@ -49,15 +49,6 @@ export interface AtlasEntityFocus {
   locationIdSet: Set<string>
 }
 
-export const QUICK_MAP_PEOPLE: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'jesus_905', label: 'Jesus' },
-  { id: 'paul_2479', label: 'Paul' },
-  { id: 'moses_2108', label: 'Moses' },
-  { id: 'david_994', label: 'David' },
-  { id: 'abraham_58', label: 'Abraham' },
-  { id: 'peter_2745', label: 'Peter' },
-]
-
 export const ATLAS_FEATURE_CATEGORIES: ReadonlyArray<{
   id: AtlasFeatureCategory
   label: string

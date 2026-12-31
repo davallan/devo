@@ -74,6 +74,7 @@ export function AppShell() {
     isOnboardingRoute ||
     isSettingsRoute ||
     isWelcomeRoute ||
+    isBibleGraphMapRoute ||
     (isPublicMode && !isBibleRoute)
   const needsOnboardingRedirect =
     !isPublicMode &&
@@ -187,11 +188,16 @@ export function AppShell() {
               : 'opacity-100 duration-150 delay-100',
         )}
       >
-        <PullToUpdate disabled={isFormRoute || isOnboardingRoute} />
+        <PullToUpdate disabled={isFormRoute || isOnboardingRoute || isBibleGraphMapRoute} />
         {!isOnboardingRoute && (
           <div className={cn(isFormRoute && 'hidden sm:block')}>
             <AppHeader
-              onOpenCommandPalette={commandPaletteActive ? handleOpenCommandPalette : undefined}
+              onOpenCommandPalette={
+                commandPaletteActive && !isBibleGraphMapRoute
+                  ? handleOpenCommandPalette
+                  : undefined
+              }
+              hideNav={isBibleGraphMapRoute}
               hideCommandPaletteOnMobile={!hideFloatingNav && commandPaletteActive}
             />
           </div>

@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Route,
   Scan,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -33,6 +34,10 @@ import {
   type BibleGraphCanvasHandle,
 } from '@/features/bible/components/BibleGraphCanvas'
 import { BibleGraphControls } from '@/features/bible/components/BibleGraphControls'
+import {
+  ExplorerBottomSheet,
+  type SheetSnapPoint,
+} from '@/features/bible/components/ExplorerBottomSheet'
 import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker'
 import { TimelineEraPicker } from '@/features/bible/components/TimelineEraPicker'
 import { getBibleBook, type Testament } from '@/features/bible/data/bibleBooks'
@@ -300,6 +305,8 @@ export function BibleGraphMapPage() {
   const [isolateNeighborhood, setIsolateNeighborhood] = useState(initialContext.isolateNeighborhood)
   const [isolateDepth, setIsolateDepth] = useState<1 | 2>(initialContext.isolateDepth)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [requestedSheetSnap, setRequestedSheetSnap] = useState<SheetSnapPoint | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
 
@@ -660,6 +667,7 @@ export function BibleGraphMapPage() {
     setLayoutMode('web')
     setSelectedNodeId('abraham_58')
     setPathTargetId('jesus_905')
+    setRequestedSheetSnap('half')
     pendingFitPathRef.current = true
   }
 
@@ -732,7 +740,7 @@ export function BibleGraphMapPage() {
     selectedNodeId && projectedGraph ? (projectedGraph.nodeById.get(selectedNodeId) ?? null) : null
   const activeInspectorNode = selectedRawNode
 
-  const renderInspectorBody = (node: RawBibleGraphNode) => {
+  const renderNodeSummary = (node: RawBibleGraphNode, showCloseButton: boolean) => {
     const meta = NODE_TYPE_META[node.type]
     const eraLabel = ERA_LABEL_BY_ID.get(node.era)
     const isVisibleInCanvas = Boolean(visibleSelectedNode)
@@ -752,11 +760,8 @@ export function BibleGraphMapPage() {
             },
           }
 
-    const prevEvent = selectedNeighborhood?.previousEvents[0]?.node ?? null
-    const nextEvent = selectedNeighborhood?.nextEvents[0]?.node ?? null
-
     return (
-      <div className="space-y-3.5">
+      <div className="space-y-3">
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
@@ -789,29 +794,26 @@ export function BibleGraphMapPage() {
                 {[node.sub, eraLabel].filter(Boolean).join(' · ')}
               </p>
             )}
-            {typeof node.lat === 'number' && typeof node.lng === 'number' && (
-              <p className="text-[11px] tabular-nums text-muted-foreground">
-                {Math.abs(node.lat).toFixed(2)}° {node.lat >= 0 ? 'N' : 'S'},{' '}
-                {Math.abs(node.lng).toFixed(2)}° {node.lng >= 0 ? 'E' : 'W'}
-              </p>
-            )}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label="Close inspector"
-            onClick={() => {
-              hapticTap()
-              setSelectedNodeId(null)
-              setPathTargetId(null)
-              setPathPickerOpen(false)
-              setIsolateNeighborhood(false)
-            }}
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          {showCloseButton && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label="Close inspector"
+              onClick={() => {
+                hapticTap()
+                setSelectedNodeId(null)
+                setPathTargetId(null)
+                setPathPickerOpen(false)
+                setIsolateNeighborhood(false)
+                setRequestedSheetSnap(null)
+              }}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         {/* Action Row */}
@@ -821,7 +823,7 @@ export function BibleGraphMapPage() {
               type="button"
               variant={isolateNeighborhood ? 'default' : 'outline'}
               size="sm"
-              className="h-8 flex-1 gap-1.5 px-2.5 text-xs"
+              className="h-9 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
               onClick={() => {
                 hapticTap()
                 setIsolateNeighborhood((prev) => !prev)
@@ -836,7 +838,7 @@ export function BibleGraphMapPage() {
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 px-2 text-xs tabular-nums"
+              className="h-9 px-2 text-xs tabular-nums sm:h-8"
               title="Toggle 1-hop or 2-hop neighborhood"
               onClick={() => {
                 hapticTap()
@@ -850,10 +852,14 @@ export function BibleGraphMapPage() {
             type="button"
             variant={pathPickerOpen || pathTargetId ? 'default' : 'outline'}
             size="sm"
-            className="h-8 flex-1 gap-1.5 px-2.5 text-xs"
+            className="h-9 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
             onClick={() => {
               hapticTap()
-              setPathPickerOpen((prev) => !prev)
+              setPathPickerOpen((prev) => {
+                const next = !prev
+                if (next) setRequestedSheetSnap('half')
+                return next
+              })
             }}
           >
             <Route className="h-3.5 w-3.5" aria-hidden="true" />
@@ -863,7 +869,7 @@ export function BibleGraphMapPage() {
             asChild
             variant="outline"
             size="sm"
-            className="h-8 gap-1 px-2.5 text-xs"
+            className="h-9 gap-1 px-2.5 text-xs sm:h-8"
             onClick={() => {
               hapticTap()
               persistSnapshot()
@@ -882,6 +888,36 @@ export function BibleGraphMapPage() {
             )}
           </Button>
         </div>
+      </div>
+    )
+  }
+
+  const renderNodeDetails = (node: RawBibleGraphNode) => {
+    const prevEvent = selectedNeighborhood?.previousEvents[0]?.node ?? null
+    const nextEvent = selectedNeighborhood?.nextEvents[0]?.node ?? null
+
+    return (
+      <div className="space-y-3.5">
+        {typeof node.lat === 'number' && typeof node.lng === 'number' && (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="tabular-nums">
+              {Math.abs(node.lat).toFixed(2)}° {node.lat >= 0 ? 'N' : 'S'},{' '}
+              {Math.abs(node.lng).toFixed(2)}° {node.lng >= 0 ? 'E' : 'W'}
+            </span>
+            <Link
+              to="/bible/map"
+              search={{ place: node.id }}
+              onClick={() => {
+                hapticTap()
+                persistSnapshot()
+              }}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              <MapPin className="h-3 w-3" aria-hidden="true" />
+              <span>View on Map</span>
+            </Link>
+          </div>
+        )}
 
         {/* Inline Path Target Picker */}
         {pathPickerOpen && (
@@ -916,7 +952,7 @@ export function BibleGraphMapPage() {
                       key={cand.id}
                       type="button"
                       onClick={() => tracePathTo(cand)}
-                      className="flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-accent"
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-accent"
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <NodeShapeGlyph type={cand.type} className={candMeta.colorClass} />
@@ -1080,7 +1116,7 @@ export function BibleGraphMapPage() {
 
         {/* Categorized Connections */}
         {selectedNeighborhood && (
-          <div className="space-y-3 border-t border-border/70 pt-3">
+          <div className="space-y-3">
             <NeighborSection
               title="Story Arc"
               items={selectedNeighborhood.storyArcParents}
@@ -1145,7 +1181,7 @@ export function BibleGraphMapPage() {
               <BookOpen className="h-3 w-3" aria-hidden="true" />
               <span>Books ({node.books.length})</span>
             </p>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {node.books.slice(0, 10).map((code) => {
                 const bookObj = getBibleBook(code)
                 const isActiveBook = scopeBook === code
@@ -1164,7 +1200,7 @@ export function BibleGraphMapPage() {
                         : `Filter graph to ${bookObj?.name ?? code}`
                     }
                     className={cn(
-                      'inline-flex min-h-6 cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                      'inline-flex min-h-7 cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
                       isActiveBook
                         ? 'border-primary/50 bg-primary/15 text-primary'
                         : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -1175,7 +1211,7 @@ export function BibleGraphMapPage() {
                 )
               })}
               {node.books.length > 10 && (
-                <span className="inline-flex min-h-6 items-center px-1.5 text-[11px] text-muted-foreground">
+                <span className="inline-flex min-h-7 items-center px-1.5 text-[11px] text-muted-foreground">
                   +{node.books.length - 10} more
                 </span>
               )}
@@ -1197,11 +1233,14 @@ export function BibleGraphMapPage() {
     Boolean(pathTargetId) ||
     isolateNeighborhood
 
+  const activeFilterCount =
+    (selectedEra !== 'all' ? 1 : 0) + (scopeBook || scopeTestament ? 1 : 0)
+
   const renderNodeTypeToggles = () => (
     <div
       role="group"
       aria-label="Toggle node types"
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap"
     >
       {(['person', 'event', 'location', 'group'] as const).map((type) => {
         const meta = NODE_TYPE_META[type]
@@ -1214,7 +1253,7 @@ export function BibleGraphMapPage() {
             aria-pressed={active}
             onClick={() => toggleNodeType(type)}
             className={cn(
-              'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               active
                 ? meta.activePillClass
                 : 'border-border/80 bg-card/50 text-muted-foreground opacity-70 hover:opacity-100',
@@ -1236,8 +1275,8 @@ export function BibleGraphMapPage() {
     </div>
   )
 
-  const renderFilterSearchControls = () => (
-    <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+  const renderFilterPickers = () => (
+    <div className="flex flex-wrap items-center gap-2">
       <TimelineEraPicker
         selectedEra={selectedEra}
         onSelectEra={(era) => {
@@ -1257,41 +1296,75 @@ export function BibleGraphMapPage() {
           setIsolateNeighborhood(false)
         }}
       />
+    </div>
+  )
 
-      <div className="relative min-w-[175px] flex-1 lg:w-56 lg:flex-none">
-        <SearchInput
-          value={searchQuery}
-          onValueChange={setSearchQuery}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => {
-            window.setTimeout(() => setSearchFocused(false), 160)
+  const renderFilterSearchControls = () => (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="hidden sm:flex sm:items-center sm:gap-2">{renderFilterPickers()}</div>
+
+        <div className="relative min-w-0 flex-1 lg:w-56 lg:flex-none">
+          <SearchInput
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => {
+              window.setTimeout(() => setSearchFocused(false), 160)
+            }}
+            placeholder="Jump to node…"
+            aria-label="Jump to node in Bible Graph"
+          />
+          {searchFocused && searchMatches.length > 0 && (
+            <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
+              {searchMatches.map((node) => {
+                const meta = NODE_TYPE_META[node.type]
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => jumpToNode(node)}
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <NodeShapeGlyph type={node.type} className={meta.colorClass} />
+                      <span className="truncate font-medium text-foreground">{node.name}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">{meta.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          variant={mobileFiltersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
+          size="sm"
+          aria-expanded={mobileFiltersOpen}
+          aria-label="Toggle Era and Book filters"
+          onClick={() => {
+            hapticTap()
+            setMobileFiltersOpen((prev) => !prev)
           }}
-          placeholder="Jump to node…"
-          aria-label="Jump to node in Bible Graph"
-        />
-        {searchFocused && searchMatches.length > 0 && (
-          <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
-            {searchMatches.map((node) => {
-              const meta = NODE_TYPE_META[node.type]
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => jumpToNode(node)}
-                  className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <NodeShapeGlyph type={node.type} className={meta.colorClass} />
-                    <span className="truncate font-medium text-foreground">{node.name}</span>
-                  </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{meta.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
+          className={cn(
+            'h-10 shrink-0 gap-1.5 px-3 text-xs sm:hidden',
+            activeFilterCount > 0 && 'border-primary/40 text-primary',
+          )}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Filter</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
+              {activeFilterCount}
+            </span>
+          )}
+        </Button>
       </div>
+
+      {mobileFiltersOpen && <div className="sm:hidden">{renderFilterPickers()}</div>}
     </div>
   )
 
@@ -1319,14 +1392,6 @@ export function BibleGraphMapPage() {
                 <span className="hidden sm:inline">Map</span>
               </Link>
             </Button>
-            <SegmentedControl
-              layout="inline"
-              size="sm"
-              ariaLabel="Graph layout mode"
-              options={LAYOUT_OPTIONS}
-              value={layoutMode}
-              onChange={setLayoutMode}
-            />
             <Button
               type="button"
               variant="ghost"
@@ -1360,53 +1425,33 @@ export function BibleGraphMapPage() {
       >
         {isFullscreen && (
           <div className="z-30 flex flex-col gap-2 border-b border-border/75 bg-card/92 px-3 pb-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] backdrop-blur-md sm:px-4 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {renderNodeTypeToggles()}
-              <div className="flex items-center gap-1.5 xl:hidden">
-                <SegmentedControl
-                  layout="inline"
-                  size="sm"
-                  ariaLabel="Graph layout mode"
-                  options={LAYOUT_OPTIONS}
-                  value={layoutMode}
-                  onChange={setLayoutMode}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 shrink-0 gap-1.5 px-2.5 text-xs"
-                  aria-label="Exit fullscreen mode"
-                  onClick={toggleFullscreen}
-                >
-                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Exit</span>
-                </Button>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">{renderNodeTypeToggles()}</div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="hidden h-9 shrink-0 gap-1.5 px-2.5 text-xs sm:inline-flex xl:hidden"
+                aria-label="Exit fullscreen mode"
+                onClick={toggleFullscreen}
+              >
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Exit</span>
+              </Button>
             </div>
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">{renderFilterSearchControls()}</div>
-              <div className="hidden items-center gap-2 xl:flex">
-                <SegmentedControl
-                  layout="inline"
-                  size="sm"
-                  ariaLabel="Graph layout mode"
-                  options={LAYOUT_OPTIONS}
-                  value={layoutMode}
-                  onChange={setLayoutMode}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 shrink-0 gap-1.5 px-3 text-xs"
-                  aria-label="Exit fullscreen mode"
-                  onClick={toggleFullscreen}
-                >
-                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Exit</span>
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="hidden h-9 shrink-0 gap-1.5 px-3 text-xs xl:inline-flex"
+                aria-label="Exit fullscreen mode"
+                onClick={toggleFullscreen}
+              >
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Exit</span>
+              </Button>
             </div>
           </div>
         )}
@@ -1449,7 +1494,7 @@ export function BibleGraphMapPage() {
               'relative w-full',
               isFullscreen
                 ? 'min-h-0 flex-1'
-                : 'h-[58dvh] min-h-[380px] sm:h-[68dvh] sm:min-h-[520px]',
+                : 'h-[64dvh] min-h-[420px] sm:h-[68dvh] sm:min-h-[520px]',
             )}
           >
             <BibleGraphCanvas
@@ -1534,34 +1579,32 @@ export function BibleGraphMapPage() {
             {activeInspectorNode && (
               <div className="hidden lg:block">
                 <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-76px)] w-84 overflow-y-auto rounded-xl border border-border/85 bg-card/95 p-4 shadow-lg backdrop-blur-md">
-                  {renderInspectorBody(activeInspectorNode)}
+                  <div className="space-y-3.5">
+                    {renderNodeSummary(activeInspectorNode, true)}
+                    <div className="border-t border-border/70 pt-3">
+                      {renderNodeDetails(activeInspectorNode)}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Mobile Floating Node Inspector inside Fullscreen */}
-            {isFullscreen && activeInspectorNode && (
-              <div className="lg:hidden">
-                <div className="absolute inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] z-20 max-h-[44dvh] overflow-y-auto rounded-xl border border-border/85 bg-card/95 p-4 shadow-lg backdrop-blur-md">
-                  {renderInspectorBody(activeInspectorNode)}
-                </div>
-              </div>
-            )}
-
-            {/* Bottom-right Zoom, Fit & Fullscreen Controls */}
-            <div
-              className={cn(
-                'absolute right-3 z-10 flex items-center gap-1 rounded-xl border border-border/80 bg-card/90 p-1 shadow-xs backdrop-blur-sm',
-                isFullscreen
-                  ? 'bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))]'
-                  : 'bottom-3',
-              )}
-            >
+            {/* Bottom-right Layout, Zoom, Fit & Fullscreen Controls */}
+            <div className="absolute bottom-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-xl border border-border/80 bg-card/90 p-1 shadow-xs backdrop-blur-sm">
+              <SegmentedControl
+                layout="inline"
+                size="sm"
+                ariaLabel="Graph layout mode"
+                options={LAYOUT_OPTIONS}
+                value={layoutMode}
+                onChange={setLayoutMode}
+              />
+              <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 sm:h-8 sm:w-8"
+                className="h-8 w-8 shrink-0"
                 aria-label="Zoom in"
                 title="Zoom in"
                 onClick={() => {
@@ -1575,7 +1618,7 @@ export function BibleGraphMapPage() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 sm:h-8 sm:w-8"
+                className="h-8 w-8 shrink-0"
                 aria-label="Zoom out"
                 title="Zoom out"
                 onClick={() => {
@@ -1589,7 +1632,7 @@ export function BibleGraphMapPage() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 sm:h-8 sm:w-8"
+                className="h-8 w-8 shrink-0"
                 aria-label="Fit graph to view"
                 title="Fit to view"
                 onClick={() => {
@@ -1604,7 +1647,7 @@ export function BibleGraphMapPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 text-primary sm:h-8 sm:w-8"
+                  className="h-8 w-8 shrink-0 text-primary"
                   aria-label="Reset filters and view"
                   title="Reset filters"
                   onClick={handleResetView}
@@ -1612,12 +1655,12 @@ export function BibleGraphMapPage() {
                   <RotateCcw className="h-3.5 w-3.5" />
                 </Button>
               )}
-              <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+              <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 sm:h-8 sm:w-8"
+                className="h-8 w-8 shrink-0"
                 aria-label={isFullscreen ? 'Exit fullscreen mode' : 'Enter fullscreen mode'}
                 title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
                 onClick={toggleFullscreen}
@@ -1632,14 +1675,7 @@ export function BibleGraphMapPage() {
 
             {/* Subtle interaction hint in bottom-left on desktop */}
             {!activeInspectorNode && (
-              <div
-                className={cn(
-                  'pointer-events-none absolute left-3 z-10 hidden rounded-full border border-border/70 bg-card/85 px-3 py-1 text-[11px] text-muted-foreground backdrop-blur-sm sm:block',
-                  isFullscreen
-                    ? 'bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))]'
-                    : 'bottom-3',
-                )}
-              >
+              <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded-full border border-border/70 bg-card/85 px-3 py-1 text-[11px] text-muted-foreground backdrop-blur-sm lg:block">
                 {isFullscreen
                   ? 'Click a node to inspect · Drag nodes · Scroll to zoom · Esc to exit'
                   : 'Click a node to inspect · Drag nodes · Scroll to zoom'}
@@ -1647,14 +1683,45 @@ export function BibleGraphMapPage() {
             )}
           </div>
         )}
+
+        {/* Fullscreen Edge Key Footer */}
+        {isFullscreen && (
+          <div className="z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/75 bg-card/92 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] text-[11px] text-muted-foreground backdrop-blur-md sm:px-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 border-t border-dashed border-amber-600/80 dark:border-amber-400/80" />
+                <span>Family</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 border-t border-dotted border-teal-600/80 dark:border-teal-400/80" />
+                <span>Born / Died</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 border-t border-dashed border-indigo-600/75 dark:border-indigo-400/75" />
+                <span>Story Arc</span>
+              </span>
+            </div>
+            <span className="hidden sm:inline">Theographic Bible Metadata</span>
+          </div>
+        )}
       </div>
 
-      {/* Mobile Node Inspector Card (inline mode, below canvas so it never blocks touch panning) */}
-      {!isFullscreen && activeInspectorNode && (
-        <Card className="lg:hidden">
-          <CardContent className="p-4">{renderInspectorBody(activeInspectorNode)}</CardContent>
-        </Card>
-      )}
+      {/* Mobile & Tablet Multi-Snap Bottom Drawer (Peek → Half → Full Screen) */}
+      <ExplorerBottomSheet
+        open={Boolean(activeInspectorNode)}
+        title={activeInspectorNode?.name ?? 'Node details'}
+        itemKey={activeInspectorNode?.id ?? null}
+        requestedSnap={requestedSheetSnap}
+        summary={activeInspectorNode ? renderNodeSummary(activeInspectorNode, false) : null}
+        details={activeInspectorNode ? renderNodeDetails(activeInspectorNode) : null}
+        onClose={() => {
+          setSelectedNodeId(null)
+          setPathTargetId(null)
+          setPathPickerOpen(false)
+          setIsolateNeighborhood(false)
+          setRequestedSheetSnap(null)
+        }}
+      />
 
       {/* Guided Exploration Presets & Quick-Start Hubs when nothing is selected */}
       {!activeInspectorNode && dataset && (
