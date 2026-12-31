@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { Link, useCanGoBack, useNavigate, useParams, useRouter } from '@tanstack/react-router'
 import type { DatasetEntityRef, VerseRef } from 'free-use-bible-api'
 import {
@@ -187,6 +187,37 @@ function DescriptionCard({ paragraphs }: { paragraphs?: readonly string[] }) {
   )
 }
 
+function EntityPageHeader({
+  title,
+  subtitle,
+  onBack,
+  resourceLinks,
+}: {
+  title: string
+  subtitle?: string
+  onBack: () => void
+  resourceLinks?: ReactNode
+}) {
+  return (
+    <div className="space-y-2.5">
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        onBack={onBack}
+        backLabel="Back"
+        actions={
+          resourceLinks ? (
+            <div className="hidden items-center gap-1.5 sm:flex">{resourceLinks}</div>
+          ) : undefined
+        }
+      />
+      {resourceLinks && (
+        <div className="flex flex-wrap items-center gap-1.5 sm:hidden">{resourceLinks}</div>
+      )}
+    </div>
+  )
+}
+
 /**
  * Deep-linkable detail page for any Theographic Bible Graph entity
  * (`people`, `places`, `events`, or `groups`).
@@ -292,7 +323,7 @@ export function BibleEntityPage() {
 
     return (
       <div className="space-y-4 pb-6">
-        <PageHeader
+        <EntityPageHeader
           title={person.name}
           subtitle={
             [
@@ -304,23 +335,22 @@ export function BibleEntityPage() {
               .join(' · ')
           }
           onBack={handleBack}
-          backLabel="Back"
-          actions={
+          resourceLinks={
             person.events && person.events.length > 0 ? (
-              <div className="flex items-center gap-1.5">
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <>
+                <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                   <Link to="/bible/map" search={{ person: person.id }}>
                     <MapPin className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Map</span>
+                    <span>Map</span>
                   </Link>
                 </Button>
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                   <Link to="/bible/graph" search={{ focus: person.id }}>
                     <GitBranch className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Graph</span>
+                    <span>Graph</span>
                   </Link>
                 </Button>
-              </div>
+              </>
             ) : undefined
           }
         />
@@ -432,31 +462,30 @@ export function BibleEntityPage() {
 
     return (
       <div className="space-y-4 pb-6">
-        <PageHeader
+        <EntityPageHeader
           title={place.name}
           subtitle={place.featureType ? `Biblical Place · ${place.featureType}` : 'Biblical Place'}
           onBack={handleBack}
-          backLabel="Back"
-          actions={
+          resourceLinks={
             hasCoords || hasEvents ? (
-              <div className="flex items-center gap-1.5">
+              <>
                 {hasCoords && (
-                  <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                  <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                     <Link to="/bible/map" search={{ place: place.id }}>
                       <MapPin className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Map</span>
+                      <span>Map</span>
                     </Link>
                   </Button>
                 )}
                 {hasEvents && (
-                  <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                  <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                     <Link to="/bible/graph" search={{ focus: place.id }}>
                       <GitBranch className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Graph</span>
+                      <span>Graph</span>
                     </Link>
                   </Button>
                 )}
-              </div>
+              </>
             ) : undefined
           }
         />
@@ -525,34 +554,33 @@ export function BibleEntityPage() {
 
     return (
       <div className="space-y-4 pb-6">
-        <PageHeader
+        <EntityPageHeader
           title={ev.name}
           subtitle={[dateLabel, era?.label, durationLabel].filter(Boolean).join(' · ') || 'Biblical Event'}
           onBack={handleBack}
-          backLabel="Back"
-          actions={
-            <div className="flex items-center gap-1.5">
+          resourceLinks={
+            <>
               {ev.locations && ev.locations.length > 0 && (
-                <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+                <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                   <Link to="/bible/map" search={{ event: ev.id }}>
                     <MapPin className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Map</span>
+                    <span>Map</span>
                   </Link>
                 </Button>
               )}
-              <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                 <Link to="/bible/graph" search={{ focus: ev.id }}>
                   <GitBranch className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Graph</span>
+                  <span>Graph</span>
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+              <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                 <Link to="/bible/timeline" search={{ era: eraId, event: ev.id }}>
                   <Clock className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Timeline</span>
+                  <span>Timeline</span>
                 </Link>
               </Button>
-            </div>
+            </>
           }
         />
 
@@ -590,18 +618,17 @@ export function BibleEntityPage() {
 
   return (
     <div className="space-y-4 pb-6">
-      <PageHeader
+      <EntityPageHeader
         title={group.name}
         subtitle={`People Group · ${members.length} ${
           members.length === 1 ? 'member' : 'members'
         }`}
         onBack={handleBack}
-        backLabel="Back"
-        actions={
-          <Button asChild variant="outline" size="sm" onClick={() => hapticTap()}>
+        resourceLinks={
+          <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
             <Link to="/bible/graph" search={{ focus: group.id }}>
               <GitBranch className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Graph</span>
+              <span>Graph</span>
             </Link>
           </Button>
         }

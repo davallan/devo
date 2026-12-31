@@ -50,7 +50,6 @@ import { BIBLE_ENTITY_META } from '@/features/bible/lib/bibleEntityTheme'
 import {
   BIBLE_GRAPH_MAP_QUERY_KEY,
   buildVisibleBibleGraph,
-  extractStoryArcs,
   fetchBibleGraphMapDataset,
   findShortestConnectionPath,
   getFullNodeNeighborhood,
@@ -451,8 +450,6 @@ export function BibleGraphMapPage() {
 
   const dataset = datasetQuery.data ?? null
 
-  const storyArcs = useMemo(() => (dataset ? extractStoryArcs(dataset) : []), [dataset])
-
   const selectedRawNode = useMemo(() => {
     if (!dataset || !selectedNodeId) return null
     return dataset.nodes.find((n) => n.id === selectedNodeId) ?? null
@@ -606,24 +603,6 @@ export function BibleGraphMapPage() {
     setIsolateNeighborhood(false)
     setPathTargetId(targetNode.id)
     pendingFitPathRef.current = true
-  }
-
-  const focusStoryArc = (arcId: string) => {
-    hapticTap()
-    setExploreOpen(false)
-    setFiltersOpen(false)
-    setMobileControlsOpen(false)
-    setPathTargetId(null)
-    setPathPickerOpen(false)
-    setVisibility((prev) => (prev.event ? prev : { ...prev, event: true }))
-    setSelectedEra('all')
-    setScopeBook(undefined)
-    setScopeTestament(undefined)
-    setSelectedNodeId(arcId)
-    setIsolateDepth(1)
-    setIsolateNeighborhood(true)
-    pendingFocusIdRef.current = null
-    window.setTimeout(() => canvasRef.current?.zoomToFit(), 320)
   }
 
   const handleResetView = () => {
@@ -1037,18 +1016,6 @@ export function BibleGraphMapPage() {
         {selectedNeighborhood && (
           <div className="space-y-3">
             <NeighborSection
-              title="Story Arc"
-              items={selectedNeighborhood.storyArcParents}
-              visibility={visibility}
-              onSelect={jumpToNode}
-            />
-            <NeighborSection
-              title="Events in Arc"
-              items={selectedNeighborhood.storyArcChildren}
-              visibility={visibility}
-              onSelect={jumpToNode}
-            />
-            <NeighborSection
               title="Family"
               items={selectedNeighborhood.family}
               visibility={visibility}
@@ -1306,7 +1273,7 @@ export function BibleGraphMapPage() {
 
       {/* Minimal Floating Top Overlay */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:px-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="relative flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl">
             <Button
               type="button"
@@ -1323,7 +1290,7 @@ export function BibleGraphMapPage() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
 
-            <div className="relative min-w-0 flex-1">
+            <div className="min-w-0 flex-1 sm:relative">
               <SearchInput
                 value={searchQuery}
                 onValueChange={setSearchQuery}
@@ -1336,7 +1303,7 @@ export function BibleGraphMapPage() {
                 className="h-10 rounded-full border-border/80 bg-card/88 shadow-md backdrop-blur-md"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
                   {searchMatches.map((node) => {
                     const meta = BIBLE_ENTITY_META[node.type]
                     return (
@@ -1345,14 +1312,14 @@ export function BibleGraphMapPage() {
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => jumpToNode(node)}
-                        className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                        className="flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent sm:min-h-10 sm:items-center sm:py-1.5"
                       >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <BibleEntityIcon type={node.type} className="h-3.5 w-3.5" />
+                        <BibleEntityIcon type={node.type} className="mt-0.5 h-3.5 w-3.5 sm:mt-0" />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                           <span className="truncate font-medium text-foreground">{node.name}</span>
-                        </span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {meta.label}
+                          <span className="truncate text-[11px] text-muted-foreground sm:shrink-0">
+                            {meta.label}
+                          </span>
                         </span>
                       </button>
                     )
@@ -1367,7 +1334,7 @@ export function BibleGraphMapPage() {
               variant="ghost"
               size="icon"
               aria-expanded={mobileControlsOpen}
-              aria-label="Open graph controls, layers, filters, and story arcs"
+              aria-label="Open graph controls, layers, and filters"
               onClick={() => {
                 hapticTap()
                 setMobileControlsOpen((prev) => !prev)
@@ -1422,7 +1389,7 @@ export function BibleGraphMapPage() {
                 variant="ghost"
                 size="sm"
                 aria-expanded={exploreOpen}
-                aria-label="Explore presets, story arcs, and key figures"
+                aria-label="Jump to key biblical figures"
                 title="Explore"
                 onClick={() => {
                   hapticTap()
@@ -1557,42 +1524,6 @@ export function BibleGraphMapPage() {
               {renderFilterPickers()}
             </div>
 
-            {storyArcs.length > 0 && (
-              <div className="space-y-1.5 border-t border-border/65 pt-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Story Arcs
-                </p>
-                <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain">
-                  {storyArcs.map((arc) => {
-                    const isActive = selectedNodeId === arc.id
-                    return (
-                      <button
-                        key={arc.id}
-                        type="button"
-                        onClick={() => focusStoryArc(arc.id)}
-                        className={cn(
-                          'flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors',
-                          isActive
-                            ? 'border-entity-event/45 bg-entity-event/12 text-foreground'
-                            : 'border-transparent hover:bg-accent',
-                        )}
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
-                          <span className="truncate font-medium text-foreground">{arc.name}</span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
-                          {[arc.dateLabel, `${arc.events.length} events`]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
             {dataset && (
               <div className="space-y-1.5 border-t border-border/65 pt-2.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1700,50 +1631,10 @@ export function BibleGraphMapPage() {
           </div>
         )}
 
-        {/* Desktop Collapsible Frosted Story Arcs & Quick-Jump Hubs */}
+        {/* Desktop Collapsible Frosted Quick-Jump Hubs */}
         {exploreOpen && dataset && (
           <div className="pointer-events-auto mt-2 hidden max-w-lg space-y-2.5 rounded-2xl border border-border/80 bg-card/94 p-3 shadow-xl backdrop-blur-md sm:block">
-            {storyArcs.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Story Arcs
-                </p>
-                <div className="max-h-48 touch-pan-y space-y-1 overflow-y-auto overscroll-contain pr-0.5">
-                  {storyArcs.map((arc) => {
-                    const isActive = selectedNodeId === arc.id
-                    return (
-                      <button
-                        key={arc.id}
-                        type="button"
-                        onClick={() => focusStoryArc(arc.id)}
-                        className={cn(
-                          'flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2 py-1 text-left text-xs transition-colors',
-                          isActive
-                            ? 'border-entity-event/45 bg-entity-event/12 text-foreground'
-                            : 'border-transparent hover:bg-accent',
-                        )}
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
-                          <span className="truncate font-medium text-foreground">{arc.name}</span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
-                          {[arc.dateLabel, `${arc.events.length} events`]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            <div
-              className={cn(
-                'space-y-1.5',
-                storyArcs.length > 0 && 'border-t border-border/65 pt-2.5',
-              )}
-            >
+            <div className="space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Jump To
               </p>
@@ -1863,10 +1754,6 @@ export function BibleGraphMapPage() {
                 <span className="flex items-center gap-2 text-foreground">
                   <span className="inline-block w-4 border-t-2 border-dotted border-entity-place/80" />
                   <span>Born / Died</span>
-                </span>
-                <span className="flex items-center gap-2 text-foreground">
-                  <span className="inline-block w-4 border-t-2 border-dashed border-entity-event/80" />
-                  <span>Story Arc</span>
                 </span>
               </div>
             </div>

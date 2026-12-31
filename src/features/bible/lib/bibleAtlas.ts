@@ -1,11 +1,5 @@
 import { getBibleBook, type Testament } from '@/features/bible/data/bibleBooks'
-import {
-  type BibleStoryArc,
-  extractStoryArcs,
-  orderEventsChronologically,
-  type RawBibleGraphDataset,
-  type RawBibleGraphNode,
-} from '@/features/bible/lib/bibleGraphMap'
+import type { RawBibleGraphDataset, RawBibleGraphNode } from '@/features/bible/lib/bibleGraphMap'
 import type { BiblicalEraId } from '@/features/bible/lib/theographicApi'
 
 export type AtlasFeatureCategory =
@@ -48,8 +42,6 @@ export interface AtlasEntityFocus {
   title: string
   subtitle: string
   era: Exclude<BiblicalEraId, 'all'>
-  isStoryArc?: boolean
-  eventCount?: number
   locations: AtlasAssociatedLocation[]
   locationIdSet: Set<string>
 }
@@ -95,7 +87,6 @@ export interface AtlasIndex {
   placeById: Map<string, AtlasPlace>
   people: RawBibleGraphNode[]
   eventsWithLocations: RawBibleGraphNode[]
-  storyArcs: BibleStoryArc[]
   nodeById: Map<string, RawBibleGraphNode>
 }
 
@@ -226,9 +217,8 @@ export function buildBibleAtlasIndex(dataset: RawBibleGraphDataset): AtlasIndex 
   places.sort((a, b) => b.events.length - a.events.length || b.refs - a.refs)
   people.sort((a, b) => b.refs - a.refs || a.name.localeCompare(b.name))
   eventsWithLocations.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
-  const storyArcs = extractStoryArcs(dataset).filter((arc) => arc.locationIds.length >= 2)
 
-  return { places, placeById, people, eventsWithLocations, storyArcs, nodeById }
+  return { places, placeById, people, eventsWithLocations, nodeById }
 }
 
 /** Filters geocoded biblical places by Era, Bible Book/Testament, and Feature Category. */
@@ -269,7 +259,7 @@ export function filterAtlasPlaces(
 
 /**
  * Collects all geocoded locations directly associated with a Person (participated events +
- * birth/death places) or an Event (direct locations + any sub-events in a story arc).
+ * birth/death places) or an Event.
  */
 export function buildAtlasEntityFocus(
   dataset: RawBibleGraphDataset,
@@ -281,14 +271,11 @@ export function buildAtlasEntityFocus(
   if (!targetNode) return null
 
   const byPlaceId = new Map<string, AtlasAssociatedLocation>()
-  const firstOrderByPlaceId = new Map<string, number>()
-  let orderCursor = 0
   const touchLocation = (place: AtlasPlace, event: RawBibleGraphNode | null, note?: string) => {
     let entry = byPlaceId.get(place.id)
     if (!entry) {
       entry = { place, events: [], note }
       byPlaceId.set(place.id, entry)
-      firstOrderByPlaceId.set(place.id, orderCursor++)
     }
     if (event && !entry.events.some((ev) => ev.id === event.id)) {
       entry.events.push(event)
@@ -308,9 +295,6 @@ export function buildAtlasEntityFocus(
     else eventLocations.set(e.s, [place])
   }
 
-  let isStoryArc = false
-  let arcEventCount = 0
-
   if (kind === 'person') {
     for (const e of dataset.edges) {
       if (e.k === 'ep' && e.t === targetId) {
@@ -326,49 +310,21 @@ export function buildAtlasEntityFocus(
       }
     }
   } else {
-    // Direct event locations
     for (const pl of eventLocations.get(targetId) ?? []) {
       touchLocation(pl, targetNode)
-    }
-    // If this event is a story arc (`partOf` parent), include sub-event locations in curated chronological order
-    const subEvents: RawBibleGraphNode[] = []
-    for (const e of dataset.edges) {
-      if (e.k === 'arc' && e.t === targetId) {
-        const subEv = index.nodeById.get(e.s)
-        if (subEv) subEvents.push(subEv)
-      }
-    }
-    if (subEvents.length > 0) {
-      isStoryArc = true
-      arcEventCount = subEvents.length
-      const orderedSubEvents = orderEventsChronologically(subEvents, dataset)
-      for (const subEv of orderedSubEvents) {
-        for (const pl of eventLocations.get(subEv.id) ?? []) {
-          touchLocation(pl, subEv)
-        }
-      }
     }
   }
 
   const locations = Array.from(byPlaceId.values())
-  if (isStoryArc) {
-    // Preserve chronological order of first appearance along the Story Arc
-    locations.sort(
-      (a, b) =>
-        (firstOrderByPlaceId.get(a.place.id) ?? 9999) -
-        (firstOrderByPlaceId.get(b.place.id) ?? 9999),
-    )
-  } else {
-    for (const loc of locations) {
-      loc.events.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
-    }
-    locations.sort(
-      (a, b) =>
-        b.events.length - a.events.length ||
-        b.place.refs - a.place.refs ||
-        a.place.name.localeCompare(b.place.name),
-    )
+  for (const loc of locations) {
+    loc.events.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
   }
+  locations.sort(
+    (a, b) =>
+      b.events.length - a.events.length ||
+      b.place.refs - a.place.refs ||
+      a.place.name.localeCompare(b.place.name),
+  )
 
   if (locations.length === 0) return null
 
@@ -379,23 +335,13 @@ export function buildAtlasEntityFocus(
     subtitle:
       kind === 'person'
         ? `${locations.length} ${locations.length === 1 ? 'location' : 'locations'} in Scripture`
-        : isStoryArc
-          ? [
-              targetNode.sub,
-              `${arcEventCount} ${arcEventCount === 1 ? 'event' : 'events'}`,
-              `${locations.length} ${locations.length === 1 ? 'location' : 'locations'}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : [
-              targetNode.sub,
-              `${locations.length} ${locations.length === 1 ? 'location' : 'locations'}`,
-            ]
-              .filter(Boolean)
-              .join(' · '),
+        : [
+            targetNode.sub,
+            `${locations.length} ${locations.length === 1 ? 'location' : 'locations'}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
     era: targetNode.era,
-    isStoryArc,
-    eventCount: isStoryArc ? arcEventCount : undefined,
     locations,
     locationIdSet: new Set(locations.map((l) => l.place.id)),
   }

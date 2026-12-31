@@ -27,6 +27,7 @@ import {
   Monitor,
   Moon,
   NotebookPen,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -43,6 +44,7 @@ import {
   Type,
   X,
 } from 'lucide-react'
+import { ColorPaletteSwatch } from '@/components/shared/PreferenceControls'
 import { Button } from '@/components/ui/button'
 import {
   CommandDialog,
@@ -60,7 +62,11 @@ import {
   usePassageAudio,
   usePassageAudioProgress,
 } from '@/contexts/passage-audio-context'
-import { usePreferences } from '@/contexts/preferences-context'
+import {
+  COLOR_PALETTE_LABELS,
+  type ColorTheme,
+  usePreferences,
+} from '@/contexts/preferences-context'
 import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
@@ -81,6 +87,15 @@ import { parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
 import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
+
+const QUICK_COLOR_THEMES: readonly ColorTheme[] = [
+  'parchment',
+  'sepia',
+  'sage',
+  'slate',
+  'midnight',
+  'random',
+]
 
 interface CommandPaletteAudioWidgetProps {
   onEnterAmbient: () => void
@@ -852,6 +867,77 @@ export function CommandPalette({
                 />
                 <span>Use System Theme</span>
               </CommandItem>
+            )}
+            {!isSearching ? (
+              <CommandItem
+                value="Color Palette Theme Switcher parchment sepia sage slate midnight random"
+                className={childItemClassName}
+                onSelect={() => {
+                  const idx = QUICK_COLOR_THEMES.indexOf(readingSettings.colorTheme)
+                  const next = QUICK_COLOR_THEMES[(idx + 1) % QUICK_COLOR_THEMES.length]!
+                  runToggle(() => void updateReadingSettings({ colorTheme: next }))
+                }}
+              >
+                <Palette
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  Color ·{' '}
+                  <span className="text-muted-foreground">
+                    {COLOR_PALETTE_LABELS[readingSettings.colorTheme]}
+                  </span>
+                </span>
+                <span
+                  role="group"
+                  aria-label="Quick color palette switcher"
+                  className="ml-auto flex shrink-0 items-center gap-1.5"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {QUICK_COLOR_THEMES.map((id) => {
+                    const active = readingSettings.colorTheme === id
+                    const label = COLOR_PALETTE_LABELS[id]
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-label={`Switch color palette to ${label}`}
+                        aria-pressed={active}
+                        title={label}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          runToggle(() => void updateReadingSettings({ colorTheme: id }))
+                        }}
+                        className={cn(
+                          'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          active && 'ring-2 ring-primary ring-offset-1 ring-offset-popover',
+                        )}
+                      >
+                        <ColorPaletteSwatch themeId={id} className="h-4 w-4" />
+                      </button>
+                    )
+                  })}
+                </span>
+              </CommandItem>
+            ) : (
+              QUICK_COLOR_THEMES.map((id) => {
+                const label = COLOR_PALETTE_LABELS[id]
+                const active = readingSettings.colorTheme === id
+                return (
+                  <CommandItem
+                    key={`color-theme:${id}`}
+                    value={`Color Palette Theme ${label} appearance`}
+                    onSelect={() =>
+                      runToggle(() => void updateReadingSettings({ colorTheme: id }))
+                    }
+                  >
+                    <ColorPaletteSwatch themeId={id} className="h-4 w-4" />
+                    <span>Color: {label}</span>
+                    {active && <CommandShortcut>Active</CommandShortcut>}
+                  </CommandItem>
+                )
+              })
             )}
             <CommandItem
               value="Check for Updates refresh app version reload pwa"

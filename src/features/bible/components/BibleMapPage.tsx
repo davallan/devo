@@ -153,7 +153,6 @@ export function BibleMapPage() {
   const [showModernOverlay, setShowModernOverlay] = useState(initialContext.showModernOverlay)
   const [terrain3d, setTerrain3d] = useState(initialContext.terrain3d)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [storyArcsOpen, setStoryArcsOpen] = useState(false)
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
   const [attribOpen, setAttribOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -298,10 +297,9 @@ export function BibleMapPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (document.querySelector('[role="dialog"]')) return
-      if (filtersOpen || storyArcsOpen || mobileControlsOpen || attribOpen) {
+      if (filtersOpen || mobileControlsOpen || attribOpen) {
         e.preventDefault()
         setFiltersOpen(false)
-        setStoryArcsOpen(false)
         setMobileControlsOpen(false)
         setAttribOpen(false)
       } else if (selectedPlaceId) {
@@ -329,7 +327,6 @@ export function BibleMapPage() {
   }, [
     bibleGraph.isActive,
     filtersOpen,
-    storyArcsOpen,
     mobileControlsOpen,
     attribOpen,
     selectedPlaceId,
@@ -439,14 +436,6 @@ export function BibleMapPage() {
     }
     return null
   }, [dataset, atlasIndex, focusedPersonId, focusedEventId])
-
-  const storyArcPath = useMemo<ReadonlyArray<[number, number]> | null>(() => {
-    if (!activeEntityFocus?.isStoryArc || activeEntityFocus.locations.length < 2) return null
-    return activeEntityFocus.locations.map((loc): [number, number] => [
-      loc.place.lng,
-      loc.place.lat,
-    ])
-  }, [activeEntityFocus])
 
   const selectedPlace = useMemo(() => {
     if (!selectedPlaceId) return null
@@ -648,7 +637,6 @@ export function BibleMapPage() {
     setFocusedEventId(null)
     setTerrain3d(false)
     setFiltersOpen(false)
-    setStoryArcsOpen(false)
     setMobileControlsOpen(false)
     setSearchQuery('')
     mapRef.current?.resetView()
@@ -690,8 +678,7 @@ export function BibleMapPage() {
 
   const activeFilterCount =
     (selectedEra !== 'all' ? 1 : 0) + (scopeBook || scopeTestament ? 1 : 0)
-  const mobileActiveControlCount =
-    activeFilterCount + (category !== 'all' ? 1 : 0) + (activeEntityFocus?.isStoryArc ? 1 : 0)
+  const mobileActiveControlCount = activeFilterCount + (category !== 'all' ? 1 : 0)
 
   const renderFilterPickers = () => (
     <div className="flex flex-wrap items-center gap-2">
@@ -1026,13 +1013,7 @@ export function BibleMapPage() {
               )}
             >
               <BibleEntityIcon type={focus.kind} className="h-3.5 w-3.5" />
-              <span>
-                {isPerson
-                  ? 'Person Locations'
-                  : focus.isStoryArc
-                    ? 'Story Arc'
-                    : 'Event Locations'}
-              </span>
+              <span>{isPerson ? 'Person Locations' : 'Event Locations'}</span>
             </div>
             <h2 className="font-serif text-lg font-semibold leading-snug text-foreground">
               {focus.title}
@@ -1069,23 +1050,6 @@ export function BibleMapPage() {
             <Scan className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Fit all</span>
           </Button>
-          {focus.isStoryArc && (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="h-9 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
-              onClick={() => {
-                hapticTap()
-                persistSnapshot()
-              }}
-            >
-              <Link to="/bible/graph" search={{ focus: focus.id, isolate: true }}>
-                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>In Graph</span>
-              </Link>
-            </Button>
-          )}
           <Button
             asChild
             variant="outline"
@@ -1111,12 +1075,7 @@ export function BibleMapPage() {
 
   const renderEntityFocusDetails = (focus: AtlasEntityFocus) => (
     <div className="space-y-1.5">
-      {focus.isStoryArc && (
-        <p className="px-0.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Locations in Chronological Order
-        </p>
-      )}
-      {focus.locations.map(({ place, events, note }, idx) => (
+      {focus.locations.map(({ place, events, note }) => (
         <button
           key={place.id}
           type="button"
@@ -1125,37 +1084,22 @@ export function BibleMapPage() {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
-              {focus.isStoryArc ? (
-                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-entity-event/14 text-[10px] font-semibold tabular-nums text-entity-event">
-                  {idx + 1}
-                </span>
-              ) : (
-                <span
-                  className={cn(
-                    'h-2.5 w-2.5 shrink-0 rounded-full',
-                    ATLAS_CATEGORY_DOT_CLASS[place.category],
-                  )}
-                  aria-hidden="true"
-                />
-              )}
+              <span
+                className={cn(
+                  'h-2.5 w-2.5 shrink-0 rounded-full',
+                  ATLAS_CATEGORY_DOT_CLASS[place.category],
+                )}
+                aria-hidden="true"
+              />
               <span className="truncate font-serif text-sm font-semibold text-foreground">
                 {place.name}
               </span>
             </span>
             <span className="shrink-0 text-[11px] text-muted-foreground">{place.featureType}</span>
           </div>
-          {note && (
-            <p className={cn('mt-0.5 text-[11px] font-medium text-primary', focus.isStoryArc ? 'pl-7' : 'pl-4.5')}>
-              {note}
-            </p>
-          )}
+          {note && <p className="mt-0.5 pl-4.5 text-[11px] font-medium text-primary">{note}</p>}
           {events.length > 0 && (
-            <p
-              className={cn(
-                'mt-1 line-clamp-2 text-[11px] text-muted-foreground',
-                focus.isStoryArc ? 'pl-7' : 'pl-4.5',
-              )}
-            >
+            <p className="mt-1 line-clamp-2 pl-4.5 text-[11px] text-muted-foreground">
               {events
                 .slice(0, 3)
                 .map((ev) => ev.name)
@@ -1191,10 +1135,7 @@ export function BibleMapPage() {
     : focusedPersonId
       ? { focus: focusedPersonId }
       : focusedEventId
-        ? {
-            focus: focusedEventId,
-            ...(activeEntityFocus?.isStoryArc ? { isolate: true } : {}),
-          }
+        ? { focus: focusedEventId }
         : {
             ...(selectedEra !== 'all' ? { era: selectedEra } : {}),
             ...(scopeBook ? { book: scopeBook } : {}),
@@ -1243,7 +1184,6 @@ export function BibleMapPage() {
           places={visiblePlaces}
           selectedPlaceId={selectedPlaceId}
           highlightedPlaceIds={activeEntityFocus?.locationIdSet ?? null}
-          storyArcPath={storyArcPath}
           showModernOverlay={showModernOverlay}
           terrain3d={terrain3d}
           hasRightOverlay={hasActiveInspector}
@@ -1267,7 +1207,7 @@ export function BibleMapPage() {
 
       {/* Minimal Floating Top Overlay */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:px-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="relative flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg">
             <Button
               type="button"
@@ -1284,7 +1224,7 @@ export function BibleMapPage() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
 
-            <div className="relative min-w-0 flex-1">
+            <div className="min-w-0 flex-1 sm:relative">
               <SearchInput
                 value={searchQuery}
                 onValueChange={setSearchQuery}
@@ -1297,7 +1237,7 @@ export function BibleMapPage() {
                 className="h-10 rounded-full border-border/80 bg-card/88 shadow-md backdrop-blur-md"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
                   {searchMatches.map((item) => (
                     <button
                       key={`${item.kind}:${item.id}`}
@@ -1310,13 +1250,15 @@ export function BibleMapPage() {
                           focusEntity(item.kind, item.id)
                         }
                       }}
-                      className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                      className="flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent sm:min-h-10 sm:items-center sm:py-1.5"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <BibleEntityIcon type={item.kind} className="h-3.5 w-3.5" />
+                      <BibleEntityIcon type={item.kind} className="mt-0.5 h-3.5 w-3.5 sm:mt-0" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                         <span className="truncate font-medium text-foreground">{item.name}</span>
+                        <span className="truncate text-[11px] text-muted-foreground sm:shrink-0">
+                          {item.sub}
+                        </span>
                       </span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{item.sub}</span>
                     </button>
                   ))}
                 </div>
@@ -1329,7 +1271,7 @@ export function BibleMapPage() {
               variant="ghost"
               size="icon"
               aria-expanded={mobileControlsOpen}
-              aria-label="Open map controls, filters, and story arcs"
+              aria-label="Open map controls and filters"
               onClick={() => {
                 hapticTap()
                 setMobileControlsOpen((prev) => !prev)
@@ -1361,7 +1303,6 @@ export function BibleMapPage() {
               aria-label="Toggle Era and Book filters"
               onClick={() => {
                 hapticTap()
-                setStoryArcsOpen(false)
                 setFiltersOpen((prev) => !prev)
               }}
               className={cn(
@@ -1377,30 +1318,6 @@ export function BibleMapPage() {
                 </span>
               )}
             </Button>
-
-            {atlasIndex && atlasIndex.storyArcs.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-expanded={storyArcsOpen}
-                aria-label="Browse biblical story arcs"
-                title="Story Arcs"
-                onClick={() => {
-                  hapticTap()
-                  setFiltersOpen(false)
-                  setStoryArcsOpen((prev) => !prev)
-                }}
-                className={cn(
-                  'hidden h-10 shrink-0 gap-1.5 rounded-full border border-border/80 bg-card/88 px-3 text-xs shadow-md backdrop-blur-md hover:bg-card sm:inline-flex',
-                  (storyArcsOpen || activeEntityFocus?.isStoryArc) &&
-                    'border-entity-event/50 text-entity-event',
-                )}
-              >
-                <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Story Arcs</span>
-              </Button>
-            )}
           </div>
 
           <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex">
@@ -1521,60 +1438,6 @@ export function BibleMapPage() {
               </div>
             </div>
 
-            {atlasIndex && atlasIndex.storyArcs.length > 0 && (
-              <div className="space-y-1.5 border-t border-border/65 pt-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Story Arcs
-                  </p>
-                  {activeEntityFocus?.isStoryArc && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        focusEntity('event', null)
-                        setMobileControlsOpen(false)
-                      }}
-                      className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="max-h-48 space-y-1 overflow-y-auto overscroll-contain">
-                  {atlasIndex.storyArcs.map((arc) => {
-                    const isActive = focusedEventId === arc.id
-                    return (
-                      <button
-                        key={arc.id}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          setMobileControlsOpen(false)
-                          focusEntity('event', arc.id)
-                        }}
-                        className={cn(
-                          'flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors',
-                          isActive
-                            ? 'border-entity-event/45 bg-entity-event/12 text-foreground'
-                            : 'border-transparent hover:bg-accent',
-                        )}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
-                          <span className="truncate font-medium text-foreground">{arc.name}</span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
-                          {[arc.dateLabel, `${arc.locationIds.length} sites`]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
             <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2.5">
               <Button
                 asChild
@@ -1642,61 +1505,6 @@ export function BibleMapPage() {
                 Clear
               </Button>
             )}
-          </div>
-        )}
-
-        {/* Desktop Collapsible Frosted Story Arcs Picker */}
-        {storyArcsOpen && atlasIndex && atlasIndex.storyArcs.length > 0 && (
-          <div className="pointer-events-auto mt-2 hidden max-w-md space-y-2 rounded-2xl border border-border/80 bg-card/94 p-2.5 shadow-xl backdrop-blur-md sm:block">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Story Arcs
-              </p>
-              {activeEntityFocus?.isStoryArc && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    focusEntity('event', null)
-                    setStoryArcsOpen(false)
-                  }}
-                  className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <div className="max-h-72 touch-pan-y space-y-1 overflow-y-auto overscroll-contain">
-              {atlasIndex.storyArcs.map((arc) => {
-                const isActive = focusedEventId === arc.id
-                return (
-                  <button
-                    key={arc.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => {
-                      setStoryArcsOpen(false)
-                      focusEntity('event', arc.id)
-                    }}
-                    className={cn(
-                      'flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors',
-                      isActive
-                        ? 'border-entity-event/45 bg-entity-event/12 text-foreground'
-                        : 'border-transparent hover:bg-accent',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <BibleEntityIcon type="event" className="h-3.5 w-3.5" />
-                      <span className="truncate font-medium text-foreground">{arc.name}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
-                      {[arc.dateLabel, `${arc.locationIds.length} sites`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
           </div>
         )}
 

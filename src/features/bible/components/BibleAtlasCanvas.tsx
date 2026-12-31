@@ -23,7 +23,6 @@ import type { AtlasFeatureCategory, AtlasPlace } from '@/features/bible/lib/bibl
 import {
   ATLAS_CATEGORY_DOT_CLASS,
   readAtlasCategoryCanvasColors,
-  readEntityCanvasColors,
 } from '@/features/bible/lib/bibleEntityTheme'
 import { cn } from '@/lib/utils'
 
@@ -47,8 +46,6 @@ interface BibleAtlasCanvasProps {
   places: readonly AtlasPlace[]
   selectedPlaceId: string | null
   highlightedPlaceIds?: ReadonlySet<string> | null
-  /** Ordered `[lng, lat]` coordinates for an active Story Arc to render curved directional lines. */
-  storyArcPath?: ReadonlyArray<[number, number]> | null
   showModernOverlay: boolean
   terrain3d: boolean
   /** True when the desktop right-side floating inspector overlay is open. */
@@ -86,7 +83,6 @@ interface AtlasThemeColors {
   modernText: string
   waterLabel: string
   primary: string
-  storyArc: string
   text: string
   textHalo: string
   strokeSurface: string
@@ -109,7 +105,6 @@ function readAtlasThemeColors(): AtlasThemeColors {
       modernText: '#52493F',
       waterLabel: '#2E5B78',
       primary: '#7C5338',
-      storyArc: readEntityCanvasColors(null, false).event,
       text: '#14110F',
       textHalo: '#FFFFFF',
       strokeSurface: '#FFFFFF',
@@ -122,7 +117,6 @@ function readAtlasThemeColors(): AtlasThemeColors {
   const isDark = root.classList.contains('dark') || theme === 'midnight'
   const styles = getComputedStyle(root)
   const primary = styles.getPropertyValue('--primary').trim() || (isDark ? '#E2B484' : '#7C5338')
-  const storyArc = readEntityCanvasColors(styles, isDark).event
 
   if (isDark) {
     // High-contrast nocturnal atlas: crisp lighter slate/charcoal land against deep ocean blue
@@ -154,7 +148,6 @@ function readAtlasThemeColors(): AtlasThemeColors {
       modernText: '#BDB6AD',
       waterLabel: '#7EB0D6',
       primary,
-      storyArc,
       text: '#FFFFFF',
       textHalo: '#0F0E0D',
       strokeSurface: '#121110',
@@ -189,133 +182,10 @@ function readAtlasThemeColors(): AtlasThemeColors {
     modernText: '#4F473E',
     waterLabel: '#2B5975',
     primary,
-    storyArc,
     text: '#14110F',
     textHalo: '#FFFFFF',
     strokeSurface: '#FFFFFF',
     categoryColors: readAtlasCategoryCanvasColors(styles, false),
-  }
-}
-
-interface StoryArcSegment {
-  a: [number, number]
-  c: [number, number]
-  b: [number, number]
-  dist: number
-  phaseOffset: number
-}
-
-const EMPTY_FEATURE_COLLECTION: FeatureCollection = {
-  type: 'FeatureCollection',
-  features: [],
-}
-
-/** Evaluates a quadratic Bézier curve at `t` in `[0, 1]`. */
-function evalQuadBezier(
-  a: [number, number],
-  c: [number, number],
-  b: [number, number],
-  t: number,
-): [number, number] {
-  const mt = 1 - t
-  return [
-    mt * mt * a[0] + 2 * mt * t * c[0] + t * t * b[0],
-    mt * mt * a[1] + 2 * mt * t * c[1] + t * t * b[1],
-  ]
-}
-
-/** Builds gentle right-hand curved segments between consecutive Story Arc stops so outbound/return legs stay visually separated. */
-function buildStoryArcSegments(
-  stops: ReadonlyArray<[number, number]> | null | undefined,
-): StoryArcSegment[] {
-  if (!stops || stops.length < 2) return []
-  const segments: StoryArcSegment[] = []
-  for (let i = 0; i < stops.length - 1; i += 1) {
-    const a = stops[i]!
-    const b = stops[i + 1]!
-    const dx = b[0] - a[0]
-    const dy = b[1] - a[1]
-    const dist = Math.hypot(dx, dy)
-    if (dist < 1e-4) continue
-
-    // Perpendicular bow to the right of travel direction (14% of chord length)
-    const bow = Math.min(2.4, dist * 0.14)
-    const nx = dy / dist
-    const ny = -dx / dist
-    const c: [number, number] = [(a[0] + b[0]) / 2 + nx * bow, (a[1] + b[1]) / 2 + ny * bow]
-
-    segments.push({
-      a,
-      c,
-      b,
-      dist,
-      phaseOffset: (i * 0.17) % 1,
-    })
-  }
-  return segments
-}
-
-function buildStoryArcLinesGeoJson(segments: readonly StoryArcSegment[]): FeatureCollection {
-  if (segments.length === 0) return EMPTY_FEATURE_COLLECTION
-  const steps = 28
-  return {
-    type: 'FeatureCollection',
-    features: segments.map((seg, idx) => {
-      const coords: Array<[number, number]> = []
-      for (let s = 0; s <= steps; s += 1) {
-        coords.push(evalQuadBezier(seg.a, seg.c, seg.b, s / steps))
-      }
-      return {
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: coords,
-        },
-        properties: { index: idx },
-      }
-    }),
-  }
-}
-
-/**
- * Generates traveling directional pulse beads (head + trailing tail dot) along each curved Story Arc leg,
- * inspired by the Bible Graph's directional traveling particles.
- */
-function buildStoryArcPulsesGeoJson(
-  segments: readonly StoryArcSegment[],
-  progress: number,
-): FeatureCollection {
-  if (segments.length === 0) return EMPTY_FEATURE_COLLECTION
-  const features: FeatureCollection['features'] = []
-
-  for (const seg of segments) {
-    const pulseCount = seg.dist > 3.2 ? 2 : 1
-    for (let p = 0; p < pulseCount; p += 1) {
-      const t = (progress - seg.phaseOffset + p / pulseCount + 10) % 1
-      // Soft fade-in / fade-out right at the endpoint pins
-      const edgeFade = Math.min(1, t / 0.08, (1 - t) / 0.08)
-      const headCoord = evalQuadBezier(seg.a, seg.c, seg.b, t)
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: headCoord },
-        properties: { kind: 'head', alpha: edgeFade },
-      })
-
-      const tailT = t - 0.045
-      if (tailT > 0.01) {
-        const tailCoord = evalQuadBezier(seg.a, seg.c, seg.b, tailT)
-        features.push({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: tailCoord },
-          properties: { kind: 'tail', alpha: edgeFade * 0.55 },
-        })
-      }
-    }
-  }
-
-  return {
-    type: 'FeatureCollection',
-    features,
   }
 }
 
@@ -608,8 +478,6 @@ function buildBiblicalAtlasStyle(
   colors: AtlasThemeColors,
   showModernOverlay: boolean,
   initialPlaces: FeatureCollection,
-  initialArcLines: FeatureCollection,
-  initialArcPulses: FeatureCollection,
 ): StyleSpecification {
   const modernVisibility = showModernOverlay ? 'visible' : 'none'
 
@@ -637,14 +505,6 @@ function buildBiblicalAtlasStyle(
       'biblical-places': {
         type: 'geojson',
         data: initialPlaces,
-      },
-      'story-arc-lines': {
-        type: 'geojson',
-        data: initialArcLines,
-      },
-      'story-arc-pulses': {
-        type: 'geojson',
-        data: initialArcPulses,
       },
     },
     layers: [
@@ -809,73 +669,6 @@ function buildBiblicalAtlasStyle(
           'text-opacity': 0.7,
         },
       },
-      // Story Arc Connecting Curves & Animated Directional Pulses
-      {
-        id: 'story-arc-halo',
-        type: 'line',
-        source: 'story-arc-lines',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': colors.textHalo,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 3, 4.0, 9, 5.6],
-          'line-opacity': colors.isDark ? 0.52 : 0.62,
-        },
-      },
-      {
-        id: 'story-arc-line',
-        type: 'line',
-        source: 'story-arc-lines',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': colors.storyArc,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1.9, 9, 3.0],
-          'line-dasharray': [2.2, 2.0],
-          'line-opacity': 0.85,
-        },
-      },
-      {
-        id: 'story-arc-pulse-glow',
-        type: 'circle',
-        source: 'story-arc-pulses',
-        filter: ['==', ['get', 'kind'], 'head'],
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 6.5, 9, 9.0],
-          'circle-color': colors.storyArc,
-          'circle-blur': 0.72,
-          'circle-opacity': ['*', ['get', 'alpha'], 0.45],
-        },
-      },
-      {
-        id: 'story-arc-pulse-tail',
-        type: 'circle',
-        source: 'story-arc-pulses',
-        filter: ['==', ['get', 'kind'], 'tail'],
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2.1, 9, 3.0],
-          'circle-color': colors.storyArc,
-          'circle-opacity': ['get', 'alpha'],
-        },
-      },
-      {
-        id: 'story-arc-pulse-core',
-        type: 'circle',
-        source: 'story-arc-pulses',
-        filter: ['==', ['get', 'kind'], 'head'],
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 3.3, 9, 4.4],
-          'circle-color': colors.storyArc,
-          'circle-stroke-width': 1.25,
-          'circle-stroke-color': colors.strokeSurface,
-          'circle-opacity': ['get', 'alpha'],
-          'circle-stroke-opacity': ['get', 'alpha'],
-        },
-      },
       // Halo for Person / Event Associated Locations
       {
         id: 'places-highlight-halo',
@@ -1033,7 +826,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       places,
       selectedPlaceId,
       highlightedPlaceIds,
-      storyArcPath,
       showModernOverlay,
       terrain3d,
       hasRightOverlay = false,
@@ -1050,8 +842,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
     const calloutPressRef = useRef<{ x: number; y: number } | null>(null)
     const onSelectPlaceRef = useRef(onSelectPlace)
     const onCameraChangeRef = useRef(onCameraChange)
-    const storyArcSegmentsRef = useRef<StoryArcSegment[]>(buildStoryArcSegments(storyArcPath))
-    const pulseProgressRef = useRef(0.5)
     const pinnedClusterIdsRef = useRef<Set<string>>(new Set())
     const calloutFilterKeyRef = useRef<string>('')
     const calloutRafRef = useRef<number>(0)
@@ -1060,7 +850,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       places,
       selectedPlaceId,
       highlightedPlaceIds,
-      storyArcPath,
       showModernOverlay,
       terrain3d,
       hasRightOverlay,
@@ -1124,7 +913,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         places,
         selectedPlaceId,
         highlightedPlaceIds,
-        storyArcPath,
         showModernOverlay,
         terrain3d,
         hasRightOverlay,
@@ -1133,7 +921,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       places,
       selectedPlaceId,
       highlightedPlaceIds,
-      storyArcPath,
       showModernOverlay,
       terrain3d,
       hasRightOverlay,
@@ -1163,16 +950,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       const placesSrc = map.getSource('biblical-places') as GeoJSONSource | undefined
       if (placesSrc) {
         placesSrc.setData(buildCurrentPlacesGeoJson())
-      }
-      const arcLinesSrc = map.getSource('story-arc-lines') as GeoJSONSource | undefined
-      if (arcLinesSrc) {
-        arcLinesSrc.setData(buildStoryArcLinesGeoJson(storyArcSegmentsRef.current))
-      }
-      const arcPulsesSrc = map.getSource('story-arc-pulses') as GeoJSONSource | undefined
-      if (arcPulsesSrc) {
-        arcPulsesSrc.setData(
-          buildStoryArcPulsesGeoJson(storyArcSegmentsRef.current, pulseProgressRef.current),
-        )
       }
     }
 
@@ -1264,8 +1041,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
           initialColors,
           latestDataRef.current.showModernOverlay,
           buildCurrentPlacesGeoJson(),
-          buildStoryArcLinesGeoJson(storyArcSegmentsRef.current),
-          buildStoryArcPulsesGeoJson(storyArcSegmentsRef.current, pulseProgressRef.current),
         ),
         center: startCam ? [startCam.lng, startCam.lat] : DEFAULT_CENTER,
         zoom: startCam ? startCam.zoom : DEFAULT_ZOOM,
@@ -1374,8 +1149,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
             nextColors,
             latestDataRef.current.showModernOverlay,
             buildCurrentPlacesGeoJson(),
-            buildStoryArcLinesGeoJson(storyArcSegmentsRef.current),
-            buildStoryArcPulsesGeoJson(storyArcSegmentsRef.current, pulseProgressRef.current),
           ),
         )
         if (map.isStyleLoaded()) {
@@ -1408,70 +1181,6 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       syncPlacesSource(map)
       scheduleRefreshCallouts()
     }, [places, selectedPlaceId, highlightedPlaceIds, hasRightOverlay, scheduleRefreshCallouts])
-
-    // Sync curved Story Arc connecting lines & animate directional traveling pulses while active
-    useEffect(() => {
-      const segments = buildStoryArcSegments(storyArcPath)
-      storyArcSegmentsRef.current = segments
-      const map = mapRef.current
-
-      const pushArcData = (progress: number) => {
-        if (!map) return
-        const linesSrc = map.getSource('story-arc-lines') as GeoJSONSource | undefined
-        if (linesSrc) {
-          linesSrc.setData(buildStoryArcLinesGeoJson(segments))
-        }
-        const pulsesSrc = map.getSource('story-arc-pulses') as GeoJSONSource | undefined
-        if (pulsesSrc) {
-          pulsesSrc.setData(buildStoryArcPulsesGeoJson(segments, progress))
-        }
-      }
-
-      if (segments.length === 0) {
-        pulseProgressRef.current = 0.5
-        pushArcData(0.5)
-        return
-      }
-
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-      pushArcData(0.5)
-      if (prefersReducedMotion) return
-
-      let rafId = 0
-      let lastFrameTime = performance.now()
-      let lastPushTime = 0
-      const CYCLE_MS = 3400
-
-      const tick = (now: number) => {
-        rafId = window.requestAnimationFrame(tick)
-        if (document.hidden) {
-          lastFrameTime = now
-          return
-        }
-        const dt = now - lastFrameTime
-        lastFrameTime = now
-        pulseProgressRef.current = (pulseProgressRef.current + dt / CYCLE_MS) % 1
-
-        // ~30fps GeoJSON updates keep traveling pulses silky with minimal mobile GPU/battery draw
-        if (now - lastPushTime >= 32) {
-          lastPushTime = now
-          const activeMap = mapRef.current
-          if (!activeMap) return
-          const pulsesSrc = activeMap.getSource('story-arc-pulses') as GeoJSONSource | undefined
-          if (pulsesSrc) {
-            pulsesSrc.setData(buildStoryArcPulsesGeoJson(segments, pulseProgressRef.current))
-          }
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick)
-      return () => {
-        window.cancelAnimationFrame(rafId)
-      }
-    }, [storyArcPath])
 
     // Toggle modern country borders & city labels cleanly without reloading style
     useEffect(() => {
