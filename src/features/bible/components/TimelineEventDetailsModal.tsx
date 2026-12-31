@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Link } from '@tanstack/react-router'
 import type { DatasetEntityRef } from 'free-use-bible-api'
-import { BookOpen, Calendar, ExternalLink, MapPin, User, Users, X } from 'lucide-react'
+import { BookOpen, ExternalLink, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Button } from '@/components/ui/button'
+import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
 import {
   BIBLICAL_ERAS,
@@ -42,9 +43,6 @@ function EntityPillsSection({
 }) {
   if (!items || items.length === 0) return null
 
-  const Icon =
-    type === 'people' ? User : type === 'places' ? MapPin : type === 'events' ? Calendar : Users
-
   return (
     <section className="space-y-2">
       <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -63,7 +61,7 @@ function EntityPillsSection({
                 }}
                 className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type={type} className="h-3.5 w-3.5" />
                 <span>{item.name ?? item.id}</span>
               </button>
             )
@@ -79,7 +77,7 @@ function EntityPillsSection({
               }}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <BibleEntityIcon type={type} className="h-3.5 w-3.5" />
               <span>{item.name ?? item.id}</span>
             </Link>
           )

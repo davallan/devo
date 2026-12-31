@@ -724,7 +724,17 @@ export function getFullNodeNeighborhood(
   }
 
   events.sort((a, b) => (a.node.year ?? 9999) - (b.node.year ?? 9999))
-  storyArcChildren.sort((a, b) => (a.node.year ?? 9999) - (b.node.year ?? 9999))
+  if (storyArcChildren.length > 1) {
+    const orderedIds = new Map(
+      orderEventsChronologically(
+        storyArcChildren.map((item) => item.node),
+        dataset,
+      ).map((ev, idx) => [ev.id, idx]),
+    )
+    storyArcChildren.sort(
+      (a, b) => (orderedIds.get(a.node.id) ?? 9999) - (orderedIds.get(b.node.id) ?? 9999),
+    )
+  }
   people.sort((a, b) => b.node.refs - a.node.refs || a.node.name.localeCompare(b.node.name))
   locations.sort((a, b) => b.node.refs - a.node.refs || a.node.name.localeCompare(b.node.name))
   groups.sort((a, b) => a.node.name.localeCompare(b.node.name))
@@ -743,4 +753,144 @@ export function getFullNodeNeighborhood(
     events,
     locations,
   }
+}
+
+export interface BibleStoryArc {
+  id: string
+  node: RawBibleGraphNode
+  name: string
+  era: Exclude<BiblicalEraId, 'all'>
+  dateLabel?: string
+  year: number
+  events: RawBibleGraphNode[]
+  locationIds: string[]
+}
+
+/**
+ * Sorts a set of events in curated biblical sequence using internal `seq` predecessor edges
+ * (Kahn's topological sort), breaking ties by astronomical year and name.
+ */
+export function orderEventsChronologically(
+  events: readonly RawBibleGraphNode[],
+  dataset: RawBibleGraphDataset,
+): RawBibleGraphNode[] {
+  if (events.length <= 1) return [...events]
+
+  const byId = new Map<string, RawBibleGraphNode>()
+  for (const ev of events) byId.set(ev.id, ev)
+
+  const inDegree = new Map<string, number>()
+  const nextIds = new Map<string, string[]>()
+  for (const ev of events) {
+    inDegree.set(ev.id, 0)
+    nextIds.set(ev.id, [])
+  }
+
+  for (const e of dataset.edges) {
+    if (e.k !== 'seq') continue
+    if (!byId.has(e.s) || !byId.has(e.t) || e.s === e.t) continue
+    nextIds.get(e.s)!.push(e.t)
+    inDegree.set(e.t, (inDegree.get(e.t) ?? 0) + 1)
+  }
+
+  const cmp = (a: RawBibleGraphNode, b: RawBibleGraphNode) =>
+    (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name)
+
+  const ready: RawBibleGraphNode[] = []
+  for (const ev of events) {
+    if ((inDegree.get(ev.id) ?? 0) === 0) ready.push(ev)
+  }
+  ready.sort(cmp)
+
+  const ordered: RawBibleGraphNode[] = []
+  const visited = new Set<string>()
+  while (ready.length > 0) {
+    const curr = ready.shift()!
+    if (visited.has(curr.id)) continue
+    visited.add(curr.id)
+    ordered.push(curr)
+    for (const nxtId of nextIds.get(curr.id) ?? []) {
+      const deg = (inDegree.get(nxtId) ?? 1) - 1
+      inDegree.set(nxtId, deg)
+      if (deg === 0 && !visited.has(nxtId)) {
+        const nxtNode = byId.get(nxtId)
+        if (nxtNode) {
+          ready.push(nxtNode)
+          ready.sort(cmp)
+        }
+      }
+    }
+  }
+
+  // Append any remaining nodes in case of a cycle in source metadata
+  if (ordered.length < events.length) {
+    const remaining = events.filter((ev) => !visited.has(ev.id)).sort(cmp)
+    ordered.push(...remaining)
+  }
+  return ordered
+}
+
+/**
+ * Extracts curated multi-event Story Arcs (`arc` / `partOf` parent events) from the
+ * Theographic graph dataset, ordered chronologically with topologically sequenced events
+ * and chronologically ordered geocoded locations.
+ */
+export function extractStoryArcs(dataset: RawBibleGraphDataset): BibleStoryArc[] {
+  const nodeById = new Map<string, RawBibleGraphNode>()
+  for (const n of dataset.nodes) nodeById.set(n.id, n)
+
+  const childrenByParent = new Map<string, RawBibleGraphNode[]>()
+  const eventLocIds = new Map<string, string[]>()
+
+  for (const e of dataset.edges) {
+    if (e.k === 'arc') {
+      const child = nodeById.get(e.s)
+      if (!child) continue
+      const list = childrenByParent.get(e.t)
+      if (list) list.push(child)
+      else childrenByParent.set(e.t, [child])
+    } else if (e.k === 'el') {
+      const loc = nodeById.get(e.t)
+      if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+        const list = eventLocIds.get(e.s)
+        if (list) list.push(loc.id)
+        else eventLocIds.set(e.s, [loc.id])
+      }
+    }
+  }
+
+  const arcs: BibleStoryArc[] = []
+  for (const [parentId, rawChildren] of childrenByParent.entries()) {
+    const parentNode = nodeById.get(parentId)
+    if (!parentNode) continue
+
+    const orderedEvents = orderEventsChronologically(rawChildren, dataset)
+    const locationIds: string[] = []
+    const seenLocs = new Set<string>()
+    for (const ev of [parentNode, ...orderedEvents]) {
+      for (const locId of eventLocIds.get(ev.id) ?? []) {
+        if (!seenLocs.has(locId)) {
+          seenLocs.add(locId)
+          locationIds.push(locId)
+        }
+      }
+    }
+
+    // Focus on substantive narrative arcs (skip trivial 2-event birth+death stubs)
+    if (orderedEvents.length < 3 && locationIds.length < 3) continue
+
+    arcs.push({
+      id: parentNode.id,
+      node: parentNode,
+      name: parentNode.name,
+      era: parentNode.era,
+      dateLabel: parentNode.sub,
+      year: parentNode.year ?? 9999,
+      events: orderedEvents,
+      locationIds,
+    })
+  }
+
+  arcs.sort((a, b) => a.year - b.year || a.name.localeCompare(b.name))
+  return arcs
 }

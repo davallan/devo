@@ -3,21 +3,19 @@ import { Link } from '@tanstack/react-router'
 import type { ApiDatasetEntityChapterData } from 'free-use-bible-api'
 import {
   ArrowLeft,
-  Calendar,
   ChevronRight,
   Clock,
   ExternalLink,
   GitBranch,
-  MapPin,
   PanelRightOpen,
-  User,
-  Users,
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
+import { getBibleEntityMeta } from '@/features/bible/lib/bibleEntityTheme'
 import {
   type BibleGraphEntityType,
   formatAstronomicalYear,
@@ -46,19 +44,6 @@ interface SelectedEntityRef {
   type: BibleGraphEntityType
   id: string
   name: string
-}
-
-function EntityIcon({ type, className }: { type: BibleGraphEntityType; className?: string }) {
-  switch (type) {
-    case 'people':
-      return <User className={className} aria-hidden="true" />
-    case 'places':
-      return <MapPin className={className} aria-hidden="true" />
-    case 'events':
-      return <Calendar className={className} aria-hidden="true" />
-    case 'groups':
-      return <Users className={className} aria-hidden="true" />
-  }
 }
 
 function InlineEntityDetail({
@@ -120,7 +105,7 @@ function InlineEntityDetail({
                 }}
                 className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <EntityIcon type={targetType} className="h-3 w-3 shrink-0 text-primary" />
+                <BibleEntityIcon type={targetType} className="h-3 w-3" />
                 <span className="truncate">{item.name ?? item.id}</span>
               </button>
             )
@@ -543,25 +528,31 @@ export function ChapterContextPanel({
                     ...(places.length > 0 ? [{ id: 'places', label: `Places (${places.length})` }] : []),
                     ...(events.length > 0 ? [{ id: 'events', label: `Events (${events.length})` }] : []),
                   ] as ReadonlyArray<{ id: CategoryFilter; label: string }>
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={filter === tab.id}
-                    onClick={() => {
-                      hapticTap()
-                      setFilter(tab.id)
-                    }}
-                    className={cn(
-                      'inline-flex min-h-8 cursor-pointer items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      filter === tab.id
-                        ? 'border-primary bg-primary/12 text-foreground'
-                        : 'border-border/80 bg-background/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                ).map((tab) => {
+                  const isActive = filter === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        hapticTap()
+                        setFilter(tab.id)
+                      }}
+                      className={cn(
+                        'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isActive
+                          ? tab.id === 'all'
+                            ? 'border-primary bg-primary/12 text-foreground'
+                            : getBibleEntityMeta(tab.id).activePillClass
+                          : 'border-border/80 bg-background/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      )}
+                    >
+                      {tab.id !== 'all' && <BibleEntityIcon type={tab.id} className="h-3 w-3" />}
+                      <span>{tab.label}</span>
+                    </button>
+                  )
+                })}
               </div>
 
               {(filter === 'all' || filter === 'people') && people.length > 0 && (
@@ -590,7 +581,7 @@ export function ChapterContextPanel({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
-                            <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                            <BibleEntityIcon type="people" className="h-3.5 w-3.5" />
                             <span className="truncate text-sm font-medium text-foreground">
                               {person.name}
                             </span>
@@ -630,10 +621,7 @@ export function ChapterContextPanel({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
-                            <MapPin
-                              className="h-3.5 w-3.5 shrink-0 text-primary"
-                              aria-hidden="true"
-                            />
+                            <BibleEntityIcon type="places" className="h-3.5 w-3.5" />
                             <span className="truncate text-sm font-medium text-foreground">
                               {place.name}
                             </span>
@@ -680,10 +668,7 @@ export function ChapterContextPanel({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2">
-                              <Calendar
-                                className="h-3.5 w-3.5 shrink-0 text-primary"
-                                aria-hidden="true"
-                              />
+                              <BibleEntityIcon type="events" className="h-3.5 w-3.5" />
                               <span className="truncate text-sm font-medium text-foreground">
                                 {ev.name}
                               </span>

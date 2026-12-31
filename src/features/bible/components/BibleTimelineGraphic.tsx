@@ -7,12 +7,11 @@ import {
   Calendar,
   ChevronDown,
   Loader2,
-  MapPin,
   Mountain,
-  User,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
 import {
   type BiblicalEra,
@@ -135,7 +134,7 @@ function InlineEventPreview({
                 }}
                 className="inline-flex min-h-7 items-center gap-1 rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <User className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type="people" className="h-3 w-3" />
                 <span>{p.name ?? p.id}</span>
               </Link>
             ))}
@@ -160,7 +159,7 @@ function InlineEventPreview({
                 }}
                 className="inline-flex min-h-7 items-center gap-1 rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type="places" className="h-3 w-3" />
                 <span>{loc.name ?? loc.id}</span>
               </Link>
             ))}

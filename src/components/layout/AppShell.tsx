@@ -227,7 +227,7 @@ export function AppShell() {
             key={isOnboardingRoute ? '/onboarding' : pathname}
             className={cn(
               isOnboardingRoute && 'flex flex-1 flex-col',
-              !isFormRoute && !isOnboardingRoute && 'animate-tab-enter',
+              !isFormRoute && !isOnboardingRoute && !isBibleGraphMapRoute && 'animate-tab-enter',
             )}
           >
             {!isFormRoute && !isOnboardingRoute && !isBibleRoute && !isWelcomeRoute && (

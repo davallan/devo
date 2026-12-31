@@ -4,12 +4,9 @@ import type { DatasetEntityRef, VerseRef } from 'free-use-bible-api'
 import {
   ArrowRight,
   BookOpen,
-  Calendar,
   Clock,
   GitBranch,
   MapPin,
-  User,
-  Users,
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -17,6 +14,7 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { useBibleGraph, useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
 import {
   type BibleGraphEntityType,
@@ -32,25 +30,6 @@ import {
 import { hapticTap } from '@/lib/haptics'
 
 const VALID_TYPES = new Set<BibleGraphEntityType>(['people', 'places', 'events', 'groups'])
-
-function EntityTypeIcon({
-  type,
-  className,
-}: {
-  type: BibleGraphEntityType
-  className?: string
-}) {
-  switch (type) {
-    case 'people':
-      return <User className={className} aria-hidden="true" />
-    case 'places':
-      return <MapPin className={className} aria-hidden="true" />
-    case 'events':
-      return <Calendar className={className} aria-hidden="true" />
-    case 'groups':
-      return <Users className={className} aria-hidden="true" />
-  }
-}
 
 function normalizeRefType(raw: string): BibleGraphEntityType {
   if (raw === 'people' || raw === 'places' || raw === 'events' || raw === 'groups') {
@@ -84,7 +63,7 @@ function EntityLinkPills({
                 onClick={() => hapticTap()}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
               >
-                <EntityTypeIcon type="events" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <BibleEntityIcon type="events" className="h-3.5 w-3.5" />
                 <span>{item.name ?? item.id}</span>
               </Link>
             )
@@ -100,7 +79,7 @@ function EntityLinkPills({
               }}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
             >
-              <EntityTypeIcon type={targetType} className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <BibleEntityIcon type={targetType} className="h-3.5 w-3.5" />
               <span>{item.name ?? item.id}</span>
             </Link>
           )
@@ -410,7 +389,7 @@ export function BibleEntityPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type="people" className="h-4 w-4" />
                 <span>Family &amp; Relationships</span>
               </CardTitle>
             </CardHeader>
@@ -437,7 +416,7 @@ export function BibleEntityPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type="events" className="h-4 w-4" />
                 <span>Events ({person.events.length})</span>
               </CardTitle>
             </CardHeader>
@@ -508,7 +487,7 @@ export function BibleEntityPage() {
               {coordsLabel && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <BibleEntityIcon type="places" className="h-3.5 w-3.5" />
                     <span className="tabular-nums">{coordsLabel}</span>
                   </span>
                   {hasCoords && (
@@ -536,7 +515,7 @@ export function BibleEntityPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+                <BibleEntityIcon type="events" className="h-4 w-4" />
                 <span>Events Here ({place.events.length})</span>
               </CardTitle>
             </CardHeader>
@@ -673,7 +652,7 @@ export function BibleEntityPage() {
                   className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/60 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <User className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    <BibleEntityIcon type="people" className="h-3.5 w-3.5" />
                     <span className="truncate">{member.name ?? member.id}</span>
                   </span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

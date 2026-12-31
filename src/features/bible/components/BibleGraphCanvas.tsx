@@ -7,6 +7,10 @@ import {
 import { forceCollide, forceX, forceY } from 'd3-force'
 import ForceGraph from 'force-graph'
 import {
+  hexToRgba,
+  readEntityCanvasColors,
+} from '@/features/bible/lib/bibleEntityTheme'
+import {
   type ConnectionPathResult,
   getEdgeEndpointId,
   getUndirectedPairKey,
@@ -69,22 +73,9 @@ interface CanvasThemePalette {
   labelPillBorder: string
 }
 
-const GRAPH_NODE_COLORS_LIGHT: Record<GraphNodeType, string> = {
-  person: '#B45309',
-  event: '#4F46E5',
-  location: '#0F766E',
-  group: '#BE185D',
-}
-
-const GRAPH_NODE_COLORS_DARK: Record<GraphNodeType, string> = {
-  person: '#F59E0B',
-  event: '#818CF8',
-  location: '#2DD4BF',
-  group: '#F472B6',
-}
-
 function readCanvasPalette(): CanvasThemePalette {
   if (typeof window === 'undefined') {
+    const nodeColors = readEntityCanvasColors(null, false)
     return {
       isDark: false,
       surface: '#FFFFFF',
@@ -92,17 +83,17 @@ function readCanvasPalette(): CanvasThemePalette {
       mutedForeground: '#78716C',
       border: '#E7E0D6',
       primary: '#7C5338',
-      nodeColors: GRAPH_NODE_COLORS_LIGHT,
-      familyEdgeColor: 'rgba(180, 83, 9, 0.56)',
-      bioEdgeColor: 'rgba(15, 118, 110, 0.55)',
-      seqEdgeColor: 'rgba(79, 70, 229, 0.42)',
-      arcEdgeColor: 'rgba(99, 102, 241, 0.34)',
-      groupEdgeColor: 'rgba(190, 24, 93, 0.36)',
-      locEdgeColor: 'rgba(15, 118, 110, 0.44)',
+      nodeColors,
+      familyEdgeColor: hexToRgba(nodeColors.person, 0.54),
+      bioEdgeColor: hexToRgba(nodeColors.location, 0.54),
+      seqEdgeColor: hexToRgba(nodeColors.event, 0.42),
+      arcEdgeColor: hexToRgba(nodeColors.event, 0.48),
+      groupEdgeColor: hexToRgba(nodeColors.group, 0.36),
+      locEdgeColor: hexToRgba(nodeColors.location, 0.44),
       pathEdgeColor: '#7C5338',
       activeEdgeColor: 'rgba(28, 25, 23, 0.58)',
       defaultEdgeColor: 'rgba(120, 113, 108, 0.2)',
-      whisperEdgeColor: 'rgba(79, 70, 229, 0.1)',
+      whisperEdgeColor: hexToRgba(nodeColors.event, 0.1),
       dimEdgeColor: 'rgba(120, 113, 108, 0.04)',
       backdropGridColor: 'rgba(120, 113, 108, 0.11)',
       backdropBandTint: 'rgba(120, 113, 108, 0.045)',
@@ -123,6 +114,7 @@ function readCanvasPalette(): CanvasThemePalette {
   const mutedForeground = getVar('--muted-foreground', isDark ? '#A8A29E' : '#78716C')
   const border = getVar('--border', isDark ? '#2E2A24' : '#E7E0D6')
   const primary = getVar('--primary', isDark ? '#D4A373' : '#7C5338')
+  const nodeColors = readEntityCanvasColors(styles, isDark)
 
   return {
     isDark,
@@ -131,17 +123,17 @@ function readCanvasPalette(): CanvasThemePalette {
     mutedForeground,
     border,
     primary,
-    nodeColors: isDark ? GRAPH_NODE_COLORS_DARK : GRAPH_NODE_COLORS_LIGHT,
-    familyEdgeColor: isDark ? 'rgba(245, 158, 11, 0.58)' : 'rgba(180, 83, 9, 0.54)',
-    bioEdgeColor: isDark ? 'rgba(45, 212, 191, 0.55)' : 'rgba(15, 118, 110, 0.52)',
-    seqEdgeColor: isDark ? 'rgba(129, 140, 248, 0.44)' : 'rgba(79, 70, 229, 0.38)',
-    arcEdgeColor: isDark ? 'rgba(165, 180, 252, 0.34)' : 'rgba(99, 102, 241, 0.3)',
-    groupEdgeColor: isDark ? 'rgba(244, 114, 182, 0.38)' : 'rgba(190, 24, 93, 0.34)',
-    locEdgeColor: isDark ? 'rgba(45, 212, 191, 0.42)' : 'rgba(15, 118, 110, 0.42)',
+    nodeColors,
+    familyEdgeColor: hexToRgba(nodeColors.person, isDark ? 0.58 : 0.54),
+    bioEdgeColor: hexToRgba(nodeColors.location, isDark ? 0.55 : 0.52),
+    seqEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.44 : 0.38),
+    arcEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.5 : 0.46),
+    groupEdgeColor: hexToRgba(nodeColors.group, isDark ? 0.38 : 0.34),
+    locEdgeColor: hexToRgba(nodeColors.location, 0.42),
     pathEdgeColor: primary,
     activeEdgeColor: isDark ? 'rgba(245, 242, 236, 0.68)' : 'rgba(28, 25, 23, 0.56)',
     defaultEdgeColor: isDark ? 'rgba(168, 162, 158, 0.19)' : 'rgba(120, 113, 108, 0.2)',
-    whisperEdgeColor: isDark ? 'rgba(129, 140, 248, 0.1)' : 'rgba(79, 70, 229, 0.09)',
+    whisperEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.1 : 0.09),
     dimEdgeColor: isDark ? 'rgba(168, 162, 158, 0.04)' : 'rgba(120, 113, 108, 0.045)',
     backdropGridColor: isDark ? 'rgba(168, 162, 158, 0.1)' : 'rgba(120, 113, 108, 0.11)',
     backdropBandTint: isDark ? 'rgba(245, 242, 236, 0.025)' : 'rgba(28, 25, 23, 0.028)',
@@ -474,11 +466,13 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               ? 1.35
               : link.kind === 'bio'
                 ? 1.25
-                : link.kind === 'seq' || link.kind === 'arc'
-                  ? layoutModeRef.current === 'timeline' || isEventsOnlyOverview()
-                    ? 1.15
-                    : 0.65
-                  : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
+                : link.kind === 'arc'
+                  ? 1.15
+                  : link.kind === 'seq'
+                    ? layoutModeRef.current === 'timeline' || isEventsOnlyOverview()
+                      ? 1.15
+                      : 0.65
+                    : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
           if (!focusId) return base
           return isLinkConnectedTo(focusId, link) ? Math.max(1.55, base * 1.45) : 0.4
         })
@@ -508,10 +502,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
             return palette.whisperEdgeColor
           }
           if (link.kind === 'arc') {
-            if (isHighlighted || layoutModeRef.current === 'timeline' || isEventsOnlyOverview()) {
-              return palette.arcEdgeColor
-            }
-            return palette.whisperEdgeColor
+            return palette.arcEdgeColor
           }
           return isHighlighted ? palette.activeEdgeColor : palette.defaultEdgeColor
         })

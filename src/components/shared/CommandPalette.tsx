@@ -9,7 +9,6 @@ import {
   Bookmark,
   BookMarked,
   BookOpen,
-  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -42,8 +41,6 @@ import {
   Sun,
   Sunrise,
   Type,
-  User,
-  Users,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -64,6 +61,7 @@ import {
   usePassageAudioProgress,
 } from '@/contexts/passage-audio-context'
 import { usePreferences } from '@/contexts/preferences-context'
+import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
 import { getDailyReading } from '@/features/bible/data/readingPlan'
@@ -1151,7 +1149,7 @@ export function CommandPalette({
                             })
                           }
                         >
-                          <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          <BibleEntityIcon type="events" className="h-4 w-4" />
                           <span className="truncate font-medium">{ev.name}</span>
                           {ev.dateLabel && <CommandShortcut>{ev.dateLabel}</CommandShortcut>}
                         </CommandItem>
@@ -1185,18 +1183,7 @@ export function CommandPalette({
                             })
                           }
                         >
-                          {match.type === 'people' ? (
-                            <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                          ) : match.type === 'places' ? (
-                            <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                          ) : match.type === 'events' ? (
-                            <Calendar
-                              className="h-4 w-4 shrink-0 text-primary"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                          )}
+                          <BibleEntityIcon type={match.type} className="h-4 w-4" />
                           <span className="truncate font-medium">{match.name}</span>
                           {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
                         </CommandItem>
@@ -1340,15 +1327,7 @@ export function CommandPalette({
                         })
                       }
                     >
-                      {match.type === 'people' ? (
-                        <User className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      ) : match.type === 'places' ? (
-                        <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      ) : match.type === 'events' ? (
-                        <Calendar className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      ) : (
-                        <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      )}
+                      <BibleEntityIcon type={match.type} className="h-4 w-4" />
                       <span className="truncate font-medium">{match.name}</span>
                       {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
                     </CommandItem>

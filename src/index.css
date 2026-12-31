@@ -22,6 +22,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-entity-person: var(--entity-person);
+  --color-entity-event: var(--entity-event);
+  --color-entity-place: var(--entity-place);
+  --color-entity-group: var(--entity-group);
+  --color-atlas-city: var(--atlas-city);
+  --color-atlas-region: var(--atlas-region);
+  --color-atlas-mountain: var(--atlas-mountain);
+  --color-atlas-water: var(--atlas-water);
+  --color-atlas-landmark: var(--atlas-landmark);
+  --color-atlas-island: var(--atlas-island);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -53,6 +63,18 @@
   --input: #E7E0D6;
   --ring: #7C5338;
   --words-of-christ: #9E2A2B;
+  /* Semantic study entity tokens (Parchment light) */
+  --entity-person: #A85D14;
+  --entity-event: #4B539B;
+  --entity-place: #1D6F6A;
+  --entity-group: #9E3B63;
+  /* Editorial atlas feature tokens (Parchment light) */
+  --atlas-city: #B35221;
+  --atlas-region: #4B539B;
+  --atlas-mountain: #4F6B2F;
+  --atlas-water: #256A91;
+  --atlas-landmark: #9E3B63;
+  --atlas-island: #1D6F6A;
 }
 
 .dark {
@@ -77,6 +99,18 @@
   --input: #2E2A24;
   --ring: #D4A373;
   --words-of-christ: #E68A82;
+  /* Semantic study entity tokens (Parchment dark) */
+  --entity-person: #E5A952;
+  --entity-event: #9BA4E8;
+  --entity-place: #5CC5BA;
+  --entity-group: #E089AB;
+  /* Editorial atlas feature tokens (Parchment dark) */
+  --atlas-city: #E5975E;
+  --atlas-region: #9BA4E8;
+  --atlas-mountain: #9FC470;
+  --atlas-water: #69B5DC;
+  --atlas-landmark: #E089AB;
+  --atlas-island: #5CC5BA;
 }
 
 /* Sepia theme */
@@ -99,6 +133,16 @@
   --input: #DFD3BA;
   --ring: #6B4423;
   --words-of-christ: #943026;
+  --entity-person: #9C5613;
+  --entity-event: #4C508A;
+  --entity-place: #1F6962;
+  --entity-group: #943B5C;
+  --atlas-city: #A84E22;
+  --atlas-region: #4C508A;
+  --atlas-mountain: #536932;
+  --atlas-water: #2B6584;
+  --atlas-landmark: #943B5C;
+  --atlas-island: #1F6962;
 }
 
 .dark[data-color-theme="sepia"] {
@@ -120,6 +164,16 @@
   --input: #382F26;
   --ring: #E09F67;
   --words-of-christ: #E58D7A;
+  --entity-person: #E4A85B;
+  --entity-event: #A0A6E0;
+  --entity-place: #63C2B4;
+  --entity-group: #DD8CA8;
+  --atlas-city: #E59862;
+  --atlas-region: #A0A6E0;
+  --atlas-mountain: #A3C276;
+  --atlas-water: #70B3D4;
+  --atlas-landmark: #DD8CA8;
+  --atlas-island: #63C2B4;
 }
 
 /* Sage theme */
@@ -142,6 +196,16 @@
   --input: #D8E2DA;
   --ring: #3B6248;
   --words-of-christ: #9B3135;
+  --entity-person: #9E631D;
+  --entity-event: #4A5692;
+  --entity-place: #176E73;
+  --entity-group: #9B3F65;
+  --atlas-city: #B0572A;
+  --atlas-region: #4A5692;
+  --atlas-mountain: #4B6E34;
+  --atlas-water: #236B8E;
+  --atlas-landmark: #9B3F65;
+  --atlas-island: #176E73;
 }
 
 .dark[data-color-theme="sage"] {
@@ -163,6 +227,16 @@
   --input: #28352D;
   --ring: #7FB693;
   --words-of-christ: #E58C8E;
+  --entity-person: #DFAD62;
+  --entity-event: #9BA8E4;
+  --entity-place: #56C7CB;
+  --entity-group: #DF8DAE;
+  --atlas-city: #E29968;
+  --atlas-region: #9BA8E4;
+  --atlas-mountain: #99C676;
+  --atlas-water: #69B8DC;
+  --atlas-landmark: #DF8DAE;
+  --atlas-island: #56C7CB;
 }
 
 /* Slate theme */
@@ -185,6 +259,16 @@
   --input: #DCE2EC;
   --ring: #36537A;
   --words-of-christ: #9F2B3C;
+  --entity-person: #A6631B;
+  --entity-event: #4E4A9E;
+  --entity-place: #1B726D;
+  --entity-group: #9C3B69;
+  --atlas-city: #B85525;
+  --atlas-region: #4E4A9E;
+  --atlas-mountain: #4C6D33;
+  --atlas-water: #206B97;
+  --atlas-landmark: #9C3B69;
+  --atlas-island: #1B726D;
 }
 
 .dark[data-color-theme="slate"] {
@@ -206,6 +290,16 @@
   --input: #263142;
   --ring: #7FA6DC;
   --words-of-christ: #EC8D9A;
+  --entity-person: #E2AD5E;
+  --entity-event: #A39EEB;
+  --entity-place: #57C7BD;
+  --entity-group: #E28BB4;
+  --atlas-city: #E59864;
+  --atlas-region: #A39EEB;
+  --atlas-mountain: #9BC472;
+  --atlas-water: #68B7E2;
+  --atlas-landmark: #E28BB4;
+  --atlas-island: #57C7BD;
 }
 
 /* Midnight theme (AMOLED true black) */
@@ -232,6 +326,16 @@
   --input: #1F1F26;
   --ring: #9BB5E0;
   --words-of-christ: #EC8B93;
+  --entity-person: #E6B060;
+  --entity-event: #A5A2F0;
+  --entity-place: #58CCC2;
+  --entity-group: #E58FB8;
+  --atlas-city: #EA9C66;
+  --atlas-region: #A5A2F0;
+  --atlas-mountain: #A0CA76;
+  --atlas-water: #6BBCE6;
+  --atlas-landmark: #E58FB8;
+  --atlas-island: #58CCC2;
 }
 
 @layer base {
