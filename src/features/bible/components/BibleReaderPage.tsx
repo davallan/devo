@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 import { BookMarked, Settings } from 'lucide-react'
 import { DateNavigator } from '@/components/shared/DateNavigator'
 import { ReflectionCalendarDialog } from '@/components/shared/ReflectionCalendarDialog'
@@ -44,6 +44,11 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import {
+  type DailyReadingSnapshot,
+  readDailyReadingSnapshot,
+  writeDailyReadingSnapshot,
+} from '@/features/bible/lib/readingPositionMemory'
 import { getEntitiesForVerses } from '@/features/bible/lib/theographicApi'
 import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
@@ -57,21 +62,44 @@ import { markWelcomeSeen } from '@/lib/welcomeVisit'
 export function BibleReaderPage() {
   const search = useSearch({ from: '/read' })
   const navigate = useNavigate({ from: '/read' })
+  const historyKey = useLocation({
+    select: (loc) => {
+      const state = loc.state as { __TSR_key?: string; key?: string } | undefined
+      return state?.__TSR_key ?? state?.key ?? loc.href
+    },
+  })
   const todayKey = useTodayDateKey()
   const yesterdayKey = shiftDateKey(todayKey, -1)
   const tomorrowKey = shiftDateKey(todayKey, 1)
   const { activeDateKey, setActiveDateKey } = useActiveDate()
   const [calendarOpen, setCalendarOpen] = useState(false)
 
-  const rawDateKey = search.date ?? activeDateKey
+  // Snapshot stored for this exact router history entry (present when returning via Back/Forward)
+  const [snapshotState, setSnapshotState] = useState<{
+    key: string
+    snapshot: DailyReadingSnapshot | null
+  }>(() => ({
+    key: historyKey,
+    snapshot: readDailyReadingSnapshot(historyKey),
+  }))
+  if (snapshotState.key !== historyKey) {
+    setSnapshotState({
+      key: historyKey,
+      snapshot: readDailyReadingSnapshot(historyKey),
+    })
+  }
+  const restoredSnapshot = snapshotState.snapshot
+
+  const rawDateKey = search.date ?? restoredSnapshot?.dateKey ?? activeDateKey
   const dateKey = rawDateKey > tomorrowKey ? tomorrowKey : rawDateKey
   const selectedDate = parseDateKey(dateKey)
 
   useEffect(() => {
-    if (search.date) {
-      setActiveDateKey(search.date > tomorrowKey ? tomorrowKey : search.date)
+    const targetDate = search.date ?? restoredSnapshot?.dateKey
+    if (targetDate) {
+      setActiveDateKey(targetDate > tomorrowKey ? tomorrowKey : targetDate)
     }
-  }, [search.date, tomorrowKey, setActiveDateKey])
+  }, [search.date, restoredSnapshot?.dateKey, tomorrowKey, setActiveDateKey])
 
   const { isPublicMode } = useAuth()
   const { readingSettings } = usePreferences()
@@ -139,7 +167,8 @@ export function BibleReaderPage() {
   )
   const queryClient = useQueryClient()
 
-  const currentPassage = passages.find((p) => p.id === search.passage) ?? passages[0]
+  const requestedPassageId = search.passage ?? restoredSnapshot?.passageId
+  const currentPassage = passages.find((p) => p.id === requestedPassageId) ?? passages[0]
   const activePassageId = currentPassage?.id ?? 'ot'
   const isBonusDevotional = activePassageId === 'spurgeon-devotional'
 
@@ -233,9 +262,137 @@ export function BibleReaderPage() {
     [highlightTags],
   )
 
-  const [devotionalTime, setDevotionalTime] = useState<DevotionalTime>(() =>
+  const [defaultDevotionalTime] = useState<DevotionalTime>(() =>
     new Date().getHours() >= 12 ? 'pm' : 'am',
   )
+  const [devotionalTimeState, setDevotionalTimeState] = useState<{
+    key: string
+    time: DevotionalTime
+  }>(() => ({
+    key: historyKey,
+    time: restoredSnapshot?.devotionalTime ?? defaultDevotionalTime,
+  }))
+  if (devotionalTimeState.key !== historyKey) {
+    setDevotionalTimeState({
+      key: historyKey,
+      time: restoredSnapshot?.devotionalTime ?? defaultDevotionalTime,
+    })
+  }
+  const devotionalTime = devotionalTimeState.time
+  const setDevotionalTime = (next: DevotionalTime) => {
+    setDevotionalTimeState({ key: historyKey, time: next })
+  }
+
+  const restoredForKeyRef = useRef<string | null>(null)
+  const shouldRestoreSavedScroll = Boolean(
+    restoredSnapshot &&
+      restoredSnapshot.dateKey === dateKey &&
+      restoredSnapshot.passageId === activePassageId,
+  )
+  const latestScrollYRef = useRef<number>(
+    shouldRestoreSavedScroll && restoredSnapshot ? restoredSnapshot.scrollY : 0,
+  )
+  const positionRef = useRef({
+    historyKey,
+    dateKey,
+    passageId: activePassageId,
+    devotionalTime,
+    pendingRestore: shouldRestoreSavedScroll,
+  })
+  useEffect(() => {
+    positionRef.current = {
+      historyKey,
+      dateKey,
+      passageId: activePassageId,
+      devotionalTime,
+      pendingRestore: shouldRestoreSavedScroll && restoredForKeyRef.current !== historyKey,
+    }
+  }, [historyKey, dateKey, activePassageId, devotionalTime, shouldRestoreSavedScroll])
+
+  const isPassageContentReady = isBonusDevotional
+    ? !loadingDevotional && Boolean(devotionalData)
+    : !loadingPassage && Boolean(passageData)
+
+  // Restore saved scroll position once the active daily passage finishes rendering on Back/Forward
+  useEffect(() => {
+    if (!shouldRestoreSavedScroll || !restoredSnapshot) return
+    if (restoredForKeyRef.current === historyKey) return
+    if (!isPassageContentReady) return
+
+    const targetY = restoredSnapshot.scrollY
+    let raf2 = 0
+    let settleTimer = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' })
+      raf2 = window.requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - targetY) > 2) {
+          window.scrollTo({ top: targetY, behavior: 'instant' })
+        }
+        settleTimer = window.setTimeout(() => {
+          if (Math.abs(window.scrollY - targetY) > 2) {
+            window.scrollTo({ top: targetY, behavior: 'instant' })
+          }
+          restoredForKeyRef.current = historyKey
+          latestScrollYRef.current = window.scrollY
+          positionRef.current.pendingRestore = false
+        }, 60)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+      if (settleTimer) window.clearTimeout(settleTimer)
+    }
+  }, [shouldRestoreSavedScroll, restoredSnapshot, historyKey, isPassageContentReady])
+
+  // Record active daily passage & scroll position under this history key for Back navigation
+  useEffect(() => {
+    const isPendingRestore = shouldRestoreSavedScroll && restoredForKeyRef.current !== historyKey
+    if (!isPendingRestore && !readDailyReadingSnapshot(historyKey)) {
+      latestScrollYRef.current = 0
+      writeDailyReadingSnapshot(historyKey, {
+        dateKey,
+        passageId: activePassageId,
+        devotionalTime,
+        scrollY: 0,
+      })
+    }
+
+    let rafId: number | null = null
+    const handleScroll = () => {
+      if (positionRef.current.pendingRestore) return
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        const y = window.scrollY
+        latestScrollYRef.current = y
+        const current = positionRef.current
+        writeDailyReadingSnapshot(current.historyKey, {
+          dateKey: current.dateKey,
+          passageId: current.passageId,
+          devotionalTime: current.devotionalTime,
+          scrollY: y,
+        })
+      })
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
+      const current = positionRef.current
+      if (!current.pendingRestore) {
+        writeDailyReadingSnapshot(historyKey, {
+          dateKey,
+          passageId: activePassageId,
+          devotionalTime,
+          scrollY: latestScrollYRef.current,
+        })
+      }
+    }
+  }, [historyKey, dateKey, activePassageId, devotionalTime, shouldRestoreSavedScroll])
 
   const {
     passageContainerRef,
@@ -393,6 +550,13 @@ export function BibleReaderPage() {
   }
 
   const selectPassage = (id: string) => {
+    setSnapshotState({ key: historyKey, snapshot: null })
+    writeDailyReadingSnapshot(historyKey, {
+      dateKey,
+      passageId: id,
+      devotionalTime,
+      scrollY: 0,
+    })
     void navigate({
       search: (prev) => ({
         ...prev,

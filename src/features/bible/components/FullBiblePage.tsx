@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
@@ -60,6 +60,11 @@ import {
   makeBibleHighlightKey,
   resolveBibleSelectionHighlightSummary,
 } from '@/features/bible/lib/highlights'
+import {
+  type BiblePassageSnapshot,
+  readBiblePassageSnapshot,
+  writeBiblePassageSnapshot,
+} from '@/features/bible/lib/readingPositionMemory'
 import { getEntitiesForVerses } from '@/features/bible/lib/theographicApi'
 import { saveVerseImageDraft } from '@/features/bible/lib/verseImageConfig'
 import { saveNewPrayerDraft } from '@/features/prayers/lib/prayerDraft'
@@ -123,11 +128,33 @@ function saveDesktopStudyTab(tab: StudyPanelTab): void {
 export function FullBiblePage() {
   const search = useSearch({ from: '/bible/' })
   const navigate = useNavigate()
+  const historyKey = useLocation({
+    select: (loc) => {
+      const state = loc.state as { __TSR_key?: string; key?: string } | undefined
+      return state?.__TSR_key ?? state?.key ?? loc.href
+    },
+  })
   const queryClient = useQueryClient()
   const { isPublicMode } = useAuth()
   const { readingSettings, biblePosition, setBiblePosition } = usePreferences()
   const { showToast } = useToast()
   useIdleWakeLock(true)
+
+  // Snapshot stored for this exact router history entry (present when returning via Back/Forward)
+  const [snapshotState, setSnapshotState] = useState<{
+    key: string
+    snapshot: BiblePassageSnapshot | null
+  }>(() => ({
+    key: historyKey,
+    snapshot: readBiblePassageSnapshot(historyKey),
+  }))
+  if (snapshotState.key !== historyKey) {
+    setSnapshotState({
+      key: historyKey,
+      snapshot: readBiblePassageSnapshot(historyKey),
+    })
+  }
+  const restoredSnapshot = snapshotState.snapshot
 
   useEffect(() => {
     if (isPublicMode) {
@@ -144,10 +171,43 @@ export function FullBiblePage() {
   } = usePassageAudio()
 
   const searchBook = getBibleBook(search.book)
-  const book = searchBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
-  const chapter = clampChapter(book, searchBook ? search.chapter : biblePosition.chapter)
+  const restoredBook = !searchBook && restoredSnapshot ? getBibleBook(restoredSnapshot.bookId) : undefined
+  const book = searchBook ?? restoredBook ?? getBibleBook(biblePosition.bookId) ?? BIBLE_BOOKS[0]
+  const chapter = clampChapter(
+    book,
+    searchBook
+      ? search.chapter
+      : restoredBook && restoredSnapshot
+        ? restoredSnapshot.chapter
+        : biblePosition.chapter,
+  )
   const marginPassageKey = `${book.bookId}:${chapter}`
   const currentAudioKey = `bible:${book.bookId}:${chapter}`
+
+  const restoredForKeyRef = useRef<string | null>(null)
+  const shouldRestoreSavedScroll = Boolean(
+    restoredSnapshot &&
+      restoredSnapshot.bookId === book.bookId &&
+      restoredSnapshot.chapter === chapter,
+  )
+  const hasSavedScrollOffset = Boolean(shouldRestoreSavedScroll && restoredSnapshot && restoredSnapshot.scrollY > 0)
+  const latestScrollYRef = useRef<number>(
+    shouldRestoreSavedScroll && restoredSnapshot ? restoredSnapshot.scrollY : 0,
+  )
+  const positionRef = useRef({
+    historyKey,
+    bookId: book.bookId,
+    chapter,
+    pendingRestore: shouldRestoreSavedScroll,
+  })
+  useEffect(() => {
+    positionRef.current = {
+      historyKey,
+      bookId: book.bookId,
+      chapter,
+      pendingRestore: shouldRestoreSavedScroll && restoredForKeyRef.current !== historyKey,
+    }
+  }, [historyKey, book.bookId, chapter, shouldRestoreSavedScroll])
 
   const {
     noteBody,
@@ -366,6 +426,91 @@ export function FullBiblePage() {
     error: chapterError,
     refetch: refetchChapter,
   } = useBibleChapterQuery(book, chapter)
+
+  const chapterMatchesCurrent = Boolean(
+    chapterData &&
+      chapterData.chapters.some(
+        (ch) => ch.bookId === book.bookId && ch.chapterNumber === chapter,
+      ),
+  )
+
+  // Restore saved scroll offset once the matching chapter finishes rendering on Back/Forward
+  useEffect(() => {
+    if (!shouldRestoreSavedScroll || !restoredSnapshot) return
+    if (restoredForKeyRef.current === historyKey) return
+    if (loadingChapter || !chapterMatchesCurrent) return
+
+    const targetY = restoredSnapshot.scrollY
+    let raf2 = 0
+    let settleTimer = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' })
+      raf2 = window.requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - targetY) > 2) {
+          window.scrollTo({ top: targetY, behavior: 'instant' })
+        }
+        settleTimer = window.setTimeout(() => {
+          if (Math.abs(window.scrollY - targetY) > 2) {
+            window.scrollTo({ top: targetY, behavior: 'instant' })
+          }
+          restoredForKeyRef.current = historyKey
+          latestScrollYRef.current = window.scrollY
+          positionRef.current.pendingRestore = false
+        }, 60)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+      if (settleTimer) window.clearTimeout(settleTimer)
+    }
+  }, [shouldRestoreSavedScroll, restoredSnapshot, historyKey, loadingChapter, chapterMatchesCurrent])
+
+  // Record active passage & scroll position under this history key so Back restores where the user left off
+  useEffect(() => {
+    const isPendingRestore = shouldRestoreSavedScroll && restoredForKeyRef.current !== historyKey
+    if (!isPendingRestore && !readBiblePassageSnapshot(historyKey)) {
+      latestScrollYRef.current = 0
+      writeBiblePassageSnapshot(historyKey, {
+        bookId: book.bookId,
+        chapter,
+        scrollY: 0,
+      })
+    }
+
+    let rafId: number | null = null
+    const handleScroll = () => {
+      if (positionRef.current.pendingRestore) return
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        const y = window.scrollY
+        latestScrollYRef.current = y
+        const current = positionRef.current
+        writeBiblePassageSnapshot(current.historyKey, {
+          bookId: current.bookId,
+          chapter: current.chapter,
+          scrollY: y,
+        })
+      })
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
+      const current = positionRef.current
+      if (!current.pendingRestore) {
+        writeBiblePassageSnapshot(historyKey, {
+          bookId: book.bookId,
+          chapter,
+          scrollY: latestScrollYRef.current,
+        })
+      }
+    }
+  }, [historyKey, book.bookId, chapter, shouldRestoreSavedScroll])
 
   useEffect(() => {
     if (isPublicMode || !chapterData) return
@@ -606,6 +751,7 @@ export function FullBiblePage() {
 
   useEffect(() => {
     if (!referencedNavKey || !chapterData || referencedVerseStart === undefined) return
+    if (hasSavedScrollOffset) return
     if (isMobile && mobileNotesOpen) return
     if (lastAppliedNavKeyRef.current === referencedNavKey) return
 
@@ -623,6 +769,7 @@ export function FullBiblePage() {
     book.name,
     chapter,
     chapterData,
+    hasSavedScrollOffset,
     isMobile,
     mobileNotesOpen,
     referencedNavKey,
@@ -712,6 +859,13 @@ export function FullBiblePage() {
       )
       requestAutoplayForPassage(targetKey, cached)
     }
+
+    setSnapshotState({ key: historyKey, snapshot: null })
+    writeBiblePassageSnapshot(historyKey, {
+      bookId: targetBook.bookId,
+      chapter: targetChapter,
+      scrollY: 0,
+    })
 
     void navigate({
       to: '/bible',
