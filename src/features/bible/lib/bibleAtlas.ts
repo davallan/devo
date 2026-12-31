@@ -1,3 +1,4 @@
+import type { ApiDatasetPlaceSummary } from 'free-use-bible-api'
 import { getBibleBook, type Testament } from '@/features/bible/data/bibleBooks'
 import type { RawBibleGraphDataset, RawBibleGraphNode } from '@/features/bible/lib/bibleGraphMap'
 import type { BiblicalEraId } from '@/features/bible/lib/theographicApi'
@@ -28,6 +29,8 @@ export interface AtlasPlace {
   groupsActive: RawBibleGraphNode[]
   parentPlaces: RawBibleGraphNode[]
   childPlaces: RawBibleGraphNode[]
+  /** True for geocoded places merged from the full offline Theographic directory (outside the core graph). */
+  isDirectoryOnly?: boolean
 }
 
 export interface AtlasAssociatedLocation {
@@ -90,8 +93,14 @@ export interface AtlasIndex {
   nodeById: Map<string, RawBibleGraphNode>
 }
 
-/** Builds a fast indexed atlas of all geocoded biblical places and their linked events and people. */
-export function buildBibleAtlasIndex(dataset: RawBibleGraphDataset): AtlasIndex {
+/**
+ * Builds a fast indexed atlas of all geocoded biblical places (combining the rich graph
+ * dataset with the complete offline Theographic places directory) and their linked events and people.
+ */
+export function buildBibleAtlasIndex(
+  dataset: RawBibleGraphDataset,
+  directoryPlaces?: readonly ApiDatasetPlaceSummary[] | null,
+): AtlasIndex {
   const nodeById = new Map<string, RawBibleGraphNode>()
   for (const n of dataset.nodes) nodeById.set(n.id, n)
 
@@ -214,6 +223,42 @@ export function buildBibleAtlasIndex(dataset: RawBibleGraphDataset): AtlasIndex 
     placeById.set(place.id, place)
   }
 
+  // Merge all remaining geocoded biblical places from the full offline Theographic directory
+  if (directoryPlaces && directoryPlaces.length > 0) {
+    for (const summary of directoryPlaces) {
+      if (placeById.has(summary.id)) continue
+      if (
+        typeof summary.latitude !== 'number' ||
+        typeof summary.longitude !== 'number' ||
+        !Number.isFinite(summary.latitude) ||
+        !Number.isFinite(summary.longitude)
+      ) {
+        continue
+      }
+      const dirPlace: AtlasPlace = {
+        id: summary.id,
+        name: summary.name,
+        lat: summary.latitude,
+        lng: summary.longitude,
+        era: 'divided-kingdom',
+        refs: summary.numberOfReferences ?? 0,
+        featureType: summary.featureType ?? 'Biblical Site',
+        category: classifyFeatureCategory(summary.featureType),
+        books: [],
+        events: [],
+        peopleBorn: [],
+        peopleDied: [],
+        peopleActive: [],
+        groupsActive: [],
+        parentPlaces: [],
+        childPlaces: [],
+        isDirectoryOnly: true,
+      }
+      places.push(dirPlace)
+      placeById.set(dirPlace.id, dirPlace)
+    }
+  }
+
   places.sort((a, b) => b.events.length - a.events.length || b.refs - a.refs)
   people.sort((a, b) => b.refs - a.refs || a.name.localeCompare(b.name))
   eventsWithLocations.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
@@ -237,15 +282,18 @@ export function filterAtlasPlaces(
     if (category !== 'all' && place.category !== category) return false
 
     if (selectedEra !== 'all') {
+      if (place.isDirectoryOnly) return false
       const hasEraEvent = place.events.some((ev) => ev.era === selectedEra)
       if (!hasEraEvent && place.era !== selectedEra) return false
     }
 
     if (book) {
+      if (place.isDirectoryOnly) return false
       const inPlaceBooks = place.books.includes(book)
       const inEventBooks = place.events.some((ev) => ev.books?.includes(book))
       if (!inPlaceBooks && !inEventBooks) return false
     } else if (testament) {
+      if (place.isDirectoryOnly) return false
       const matchesTestament = (codes?: string[]) =>
         Boolean(codes?.some((c) => getBibleBook(c)?.testament === testament))
       if (!matchesTestament(place.books) && !place.events.some((ev) => matchesTestament(ev.books))) {

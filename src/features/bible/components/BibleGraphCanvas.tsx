@@ -39,6 +39,8 @@ interface BibleGraphCanvasProps {
   graph: ProjectedBibleGraph
   layoutMode: GraphLayoutMode
   selectedNodeId: string | null
+  /** Active neighborhood isolation depth (`1` or `2`), or `null` when showing the full graph. */
+  isolateDepth?: 1 | 2 | null
   highlightedPath?: ConnectionPathResult | null
   /** True when the desktop right-side floating inspector overlay is open. */
   hasRightOverlay?: boolean
@@ -76,6 +78,13 @@ interface CanvasThemePalette {
   pathEdgeColor: string
   activeEdgeColor: string
   defaultEdgeColor: string
+  secondHopEdgeColor: string
+  secondHopFamilyEdgeColor: string
+  secondHopBioEdgeColor: string
+  secondHopSeqEdgeColor: string
+  secondHopGroupEdgeColor: string
+  secondHopLocEdgeColor: string
+  intraFirstHopEdgeColor: string
   whisperEdgeColor: string
   dimEdgeColor: string
   backdropGridColor: string
@@ -105,6 +114,13 @@ function readCanvasPalette(): CanvasThemePalette {
       pathEdgeColor: '#7C5338',
       activeEdgeColor: 'rgba(28, 25, 23, 0.58)',
       defaultEdgeColor: 'rgba(120, 113, 108, 0.2)',
+      secondHopEdgeColor: 'rgba(120, 113, 108, 0.28)',
+      secondHopFamilyEdgeColor: hexToRgba(nodeColors.person, 0.29),
+      secondHopBioEdgeColor: hexToRgba(nodeColors.location, 0.28),
+      secondHopSeqEdgeColor: hexToRgba(nodeColors.event, 0.23),
+      secondHopGroupEdgeColor: hexToRgba(nodeColors.group, 0.23),
+      secondHopLocEdgeColor: hexToRgba(nodeColors.location, 0.25),
+      intraFirstHopEdgeColor: 'rgba(120, 113, 108, 0.14)',
       whisperEdgeColor: hexToRgba(nodeColors.event, 0.1),
       dimEdgeColor: 'rgba(120, 113, 108, 0.04)',
       backdropGridColor: 'rgba(120, 113, 108, 0.11)',
@@ -145,6 +161,13 @@ function readCanvasPalette(): CanvasThemePalette {
     pathEdgeColor: primary,
     activeEdgeColor: isDark ? 'rgba(245, 242, 236, 0.68)' : 'rgba(28, 25, 23, 0.56)',
     defaultEdgeColor: isDark ? 'rgba(168, 162, 158, 0.19)' : 'rgba(120, 113, 108, 0.2)',
+    secondHopEdgeColor: isDark ? 'rgba(168, 162, 158, 0.28)' : 'rgba(120, 113, 108, 0.28)',
+    secondHopFamilyEdgeColor: hexToRgba(nodeColors.person, isDark ? 0.31 : 0.29),
+    secondHopBioEdgeColor: hexToRgba(nodeColors.location, isDark ? 0.3 : 0.28),
+    secondHopSeqEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.25 : 0.22),
+    secondHopGroupEdgeColor: hexToRgba(nodeColors.group, isDark ? 0.25 : 0.22),
+    secondHopLocEdgeColor: hexToRgba(nodeColors.location, isDark ? 0.27 : 0.25),
+    intraFirstHopEdgeColor: isDark ? 'rgba(168, 162, 158, 0.14)' : 'rgba(120, 113, 108, 0.14)',
     whisperEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.1 : 0.09),
     dimEdgeColor: isDark ? 'rgba(168, 162, 158, 0.04)' : 'rgba(120, 113, 108, 0.045)',
     backdropGridColor: isDark ? 'rgba(168, 162, 158, 0.1)' : 'rgba(120, 113, 108, 0.11)',
@@ -262,6 +285,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       graph,
       layoutMode,
       selectedNodeId,
+      isolateDepth = null,
       highlightedPath,
       hasRightOverlay = false,
       initialViewport,
@@ -277,6 +301,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     const paletteRef = useRef<CanvasThemePalette>(readCanvasPalette())
     const hoveredNodeIdRef = useRef<string | null>(null)
     const selectedNodeIdRef = useRef<string | null>(selectedNodeId)
+    const isolateDepthRef = useRef<1 | 2 | null>(isolateDepth)
     const highlightedPathRef = useRef<ConnectionPathResult | null>(highlightedPath ?? null)
     const hasRightOverlayRef = useRef<boolean>(hasRightOverlay)
     const layoutModeRef = useRef<GraphLayoutMode>(layoutMode)
@@ -317,6 +342,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
     useEffect(() => {
       selectedNodeIdRef.current = selectedNodeId
+      isolateDepthRef.current = isolateDepth
       highlightedPathRef.current = highlightedPath ?? null
       hasRightOverlayRef.current = hasRightOverlay
       layoutModeRef.current = layoutMode
@@ -329,6 +355,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       }
     }, [
       selectedNodeId,
+      isolateDepth,
       highlightedPath,
       hasRightOverlay,
       layoutMode,
@@ -522,6 +549,169 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         return c.event > 0 && c.person === 0 && c.location === 0 && c.group === 0
       }
 
+      const isTwoHopIsolated = () =>
+        isolateDepthRef.current === 2 &&
+        Boolean(selectedNodeIdRef.current) &&
+        !highlightedPathRef.current
+
+      type TwoHopLinkTier = 'hop1' | 'hover-branch' | 'hop2-bridge' | 'hop1-peer' | 'hop2-peer'
+
+      const getTwoHopLinkTier = (sel: string, link: VisibleGraphEdge): TwoHopLinkTier => {
+        const s = getEdgeEndpointId(link.source)
+        const t = getEdgeEndpointId(link.target)
+        if (s === sel || t === sel) return 'hop1'
+        const hoveredId = hoveredNodeIdRef.current
+        if (hoveredId && hoveredId !== sel && (s === hoveredId || t === hoveredId)) {
+          return 'hover-branch'
+        }
+        const adj = graphRef.current.adjacency.get(sel)
+        const sIn1 = Boolean(adj?.has(s))
+        const tIn1 = Boolean(adj?.has(t))
+        if (sIn1 !== tIn1) return 'hop2-bridge'
+        if (sIn1 && tIn1) return 'hop1-peer'
+        return 'hop2-peer'
+      }
+
+      type DeferredLabel = {
+        node: VisibleGraphNode
+        x: number
+        y: number
+        r: number
+        alpha: number
+        color: string
+        isSelected: boolean
+        isHovered: boolean
+        isInPath: boolean
+        pillLabel: boolean
+        mutedSecondHopLabel: boolean
+      }
+
+      type DeferredHeroNode = {
+        node: VisibleGraphNode
+        x: number
+        y: number
+        r: number
+        color: string
+        isSelected: boolean
+        isHovered: boolean
+        isInPath: boolean
+      }
+
+      const baseLabels: DeferredLabel[] = []
+      const focusLabels: DeferredLabel[] = []
+      let deferredSelectedNode: DeferredHeroNode | null = null
+      let deferredHoveredNode: DeferredHeroNode | null = null
+
+      const drawDeferredLabel = (
+        ctx: CanvasRenderingContext2D,
+        item: DeferredLabel,
+        globalScale: number,
+        palette: CanvasThemePalette,
+      ) => {
+        ctx.save()
+        ctx.globalAlpha = item.alpha
+        // Keep label text consistently crisp in screen pixels (~10.5–13.5px) across all zoom levels
+        const screenFontPx =
+          item.isSelected || item.isInPath
+            ? 13.5
+            : item.isHovered
+              ? 13
+              : item.mutedSecondHopLabel
+                ? 10.5
+                : 11.5
+        const safeScale = Math.max(0.32, globalScale)
+        const fontSize = Math.max(2.6, Math.min(34, screenFontPx / safeScale))
+        const weight =
+          item.isSelected ||
+          item.isHovered ||
+          item.isInPath ||
+          (!item.mutedSecondHopLabel && item.node.degree >= 10)
+            ? 600
+            : 500
+        ctx.font = `${weight} ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+
+        const textY = item.y + item.r * 1.25 + 4 / safeScale
+        const labelText =
+          item.node.name.length > 34 && !item.isSelected && !item.isHovered && !item.isInPath
+            ? `${item.node.name.slice(0, 32)}…`
+            : item.node.name
+
+        if (item.pillLabel) {
+          const metrics = ctx.measureText(labelText)
+          const padX = fontSize * 0.48
+          const padY = fontSize * 0.24
+          const boxW = metrics.width + padX * 2
+          const boxH = fontSize + padY * 2
+          drawRoundedRect(ctx, item.x - boxW / 2, textY - padY, boxW, boxH, boxH * 0.42)
+          ctx.fillStyle = palette.labelPillBg
+          ctx.fill()
+          ctx.lineWidth = Math.max(0.45, 1 / safeScale)
+          ctx.strokeStyle =
+            item.isSelected || item.isInPath ? item.color : palette.labelPillBorder
+          ctx.stroke()
+          ctx.fillStyle = palette.foreground
+          ctx.fillText(labelText, item.x, textY)
+        } else {
+          ctx.lineJoin = 'round'
+          ctx.lineWidth = Math.max(1.2, 3.2 / safeScale)
+          ctx.strokeStyle = palette.surface
+          ctx.strokeText(labelText, item.x, textY)
+          ctx.fillStyle = item.mutedSecondHopLabel ? palette.mutedForeground : palette.foreground
+          ctx.fillText(labelText, item.x, textY)
+        }
+        ctx.restore()
+      }
+
+      const drawHeroNode = (
+        ctx: CanvasRenderingContext2D,
+        hero: DeferredHeroNode,
+        globalScale: number,
+        palette: CanvasThemePalette,
+      ) => {
+        ctx.save()
+        drawNodeShape(
+          ctx,
+          hero.node.type,
+          hero.x,
+          hero.y,
+          hero.r + 3.4 / Math.sqrt(Math.max(0.5, globalScale)),
+        )
+        ctx.fillStyle = hero.isInPath && !hero.isSelected ? palette.pathEdgeColor : hero.color
+        ctx.globalAlpha = hero.isSelected || hero.isInPath ? 0.26 : 0.18
+        ctx.fill()
+
+        ctx.globalAlpha = 1
+        drawNodeShape(ctx, hero.node.type, hero.x, hero.y, hero.r)
+        ctx.fillStyle = hero.color
+        ctx.fill()
+        ctx.lineWidth =
+          (hero.isSelected || hero.isInPath ? 2 : 1.15) / Math.sqrt(Math.max(0.6, globalScale))
+        ctx.strokeStyle = hero.isSelected || hero.isInPath ? palette.foreground : palette.surface
+        ctx.stroke()
+        ctx.restore()
+
+        drawDeferredLabel(
+          ctx,
+          {
+            node: hero.node,
+            x: hero.x,
+            y: hero.y,
+            r: hero.r,
+            alpha: 1,
+            color: hero.color,
+            isSelected: hero.isSelected,
+            isHovered: hero.isHovered,
+            isInPath: hero.isInPath,
+            pillLabel: true,
+            mutedSecondHopLabel: false,
+          },
+          globalScale,
+          palette,
+        )
+      }
+
       fg.backgroundColor('rgba(0,0,0,0)')
         .nodeId('id')
         .autoPauseRedraw(true)
@@ -535,6 +725,10 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         .cooldownTicks(140)
         .nodeLabel('')
         .onRenderFramePre((ctx, globalScale) => {
+          baseLabels.length = 0
+          focusLabels.length = 0
+          deferredSelectedNode = null
+          deferredHoveredNode = null
           if (layoutModeRef.current === 'timeline') {
             drawTimelineBackdrop(ctx, globalScale, paletteRef.current)
           }
@@ -544,7 +738,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           if (path) {
             return isLinkInPath(path, link) ? 2.8 : 0.35
           }
-          const focusId = getActiveFocusId()
           const base =
             link.kind === 'fam'
               ? 1.35
@@ -557,6 +750,15 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
                       ? 1.15
                       : 0.65
                     : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
+          if (isTwoHopIsolated() && selectedNodeIdRef.current) {
+            const tier = getTwoHopLinkTier(selectedNodeIdRef.current, link)
+            if (tier === 'hop1') return Math.max(1.7, base * 1.5)
+            if (tier === 'hover-branch') return Math.max(1.35, base * 1.25)
+            if (tier === 'hop2-bridge') return Math.max(0.8, Math.min(1.15, base * 0.72))
+            if (tier === 'hop1-peer') return 0.7
+            return 0.45
+          }
+          const focusId = getActiveFocusId()
           if (!focusId) return base
           return isLinkConnectedTo(focusId, link) ? Math.max(1.55, base * 1.45) : 0.4
         })
@@ -565,6 +767,28 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           const path = highlightedPathRef.current
           if (path) {
             return isLinkInPath(path, link) ? palette.pathEdgeColor : palette.dimEdgeColor
+          }
+          if (isTwoHopIsolated() && selectedNodeIdRef.current) {
+            const tier = getTwoHopLinkTier(selectedNodeIdRef.current, link)
+            if (tier === 'hop1' || tier === 'hover-branch') {
+              if (link.kind === 'fam') return palette.familyEdgeColor
+              if (link.kind === 'bio') return palette.bioEdgeColor
+              if (link.kind === 'loc') return palette.locEdgeColor
+              if (link.kind === 'gm' || link.kind === 'eg') return palette.groupEdgeColor
+              if (link.kind === 'seq') return palette.seqEdgeColor
+              if (link.kind === 'arc') return palette.arcEdgeColor
+              return palette.activeEdgeColor
+            }
+            if (tier === 'hop2-bridge') {
+              if (link.kind === 'fam') return palette.secondHopFamilyEdgeColor
+              if (link.kind === 'bio') return palette.secondHopBioEdgeColor
+              if (link.kind === 'loc') return palette.secondHopLocEdgeColor
+              if (link.kind === 'gm' || link.kind === 'eg') return palette.secondHopGroupEdgeColor
+              if (link.kind === 'seq' || link.kind === 'arc') return palette.secondHopSeqEdgeColor
+              return palette.secondHopEdgeColor
+            }
+            if (tier === 'hop1-peer') return palette.intraFirstHopEdgeColor
+            return palette.dimEdgeColor
           }
           const focusId = getActiveFocusId()
           const isHighlighted = focusId ? isLinkConnectedTo(focusId, link) : false
@@ -624,15 +848,63 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           const isConnected = path
             ? isInPath
             : !focusId || isNeighborOf(focusId, node.id)
+          const twoHopMode = isTwoHopIsolated()
+          const isSecondHopNode = twoHopMode && !isConnected
+          const hoveredId = hoveredNodeIdRef.current
+          const isHoveredBranchNode =
+            isSecondHopNode &&
+            Boolean(hoveredId && hoveredId !== selectedNodeIdRef.current) &&
+            isNeighborOf(hoveredId!, node.id)
 
           const color = palette.nodeColors[node.type]
-          const r = isInPath ? Math.max(node.radius, 6.2) : node.radius
+          const baseRadius = isInPath ? Math.max(node.radius, 6.2) : node.radius
+          const r =
+            isSecondHopNode && !isHovered
+              ? baseRadius * (isHoveredBranchNode ? 0.94 : 0.86)
+              : baseRadius
+
+          // Defer selected & hovered nodes + their labels to `onRenderFramePost` so they
+          // always render strictly above every other node and label on the canvas.
+          if (isHovered) {
+            deferredHoveredNode = {
+              node,
+              x: node.x,
+              y: node.y,
+              r,
+              color,
+              isSelected,
+              isHovered: true,
+              isInPath,
+            }
+            return
+          }
+          if (isSelected) {
+            deferredSelectedNode = {
+              node,
+              x: node.x,
+              y: node.y,
+              r,
+              color,
+              isSelected: true,
+              isHovered: false,
+              isInPath,
+            }
+            return
+          }
+
+          const nodeAlpha = isConnected
+            ? 1
+            : isHoveredBranchNode
+              ? 0.94
+              : isSecondHopNode
+                ? 0.62
+                : 0.12
 
           ctx.save()
-          ctx.globalAlpha = isConnected ? 1 : 0.12
+          ctx.globalAlpha = nodeAlpha
 
-          // Outer glow ring on selected / hovered / traced-path nodes
-          if (isSelected || isHovered || isInPath) {
+          // Outer glow ring on traced-path nodes
+          if (isInPath) {
             drawNodeShape(
               ctx,
               node.type,
@@ -640,8 +912,8 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               node.y,
               r + 3.4 / Math.sqrt(Math.max(0.5, globalScale)),
             )
-            ctx.fillStyle = isInPath && !isSelected ? palette.pathEdgeColor : color
-            ctx.globalAlpha = isSelected || isInPath ? 0.26 : 0.18
+            ctx.fillStyle = palette.pathEdgeColor
+            ctx.globalAlpha = 0.26
             ctx.fill()
             ctx.globalAlpha = 1
           }
@@ -650,15 +922,18 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           ctx.fillStyle = color
           ctx.fill()
 
-          ctx.lineWidth = (isSelected || isInPath ? 2 : 1.15) / Math.sqrt(Math.max(0.6, globalScale))
-          ctx.strokeStyle = isSelected || isInPath ? palette.foreground : palette.surface
+          ctx.lineWidth =
+            (isInPath ? 2 : isSecondHopNode ? 0.95 : 1.15) /
+            Math.sqrt(Math.max(0.6, globalScale))
+          ctx.strokeStyle = isInPath ? palette.foreground : palette.surface
           ctx.stroke()
 
-          // Level-of-detail text labels
+          // Level-of-detail text labels (deferred to `onRenderFramePost` so labels always sit above nodes)
           let showLabel = false
           let pillLabel = false
+          let mutedSecondHopLabel = false
 
-          if (isSelected || isHovered || isInPath) {
+          if (isInPath) {
             showLabel = true
             pillLabel = true
           } else if (path) {
@@ -674,6 +949,19 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               ) {
                 showLabel = true
                 pillLabel = neighborCount <= 22 || globalScale >= 1.5
+              }
+            } else if (isHoveredBranchNode) {
+              showLabel = true
+              pillLabel = false
+            } else if (isSecondHopNode) {
+              const totalVisible = graphRef.current.nodes.length
+              if (
+                globalScale >= 1.65 ||
+                (globalScale >= 1.15 && (node.degree >= 8 || totalVisible <= 45))
+              ) {
+                showLabel = true
+                pillLabel = false
+                mutedSecondHopLabel = true
               }
             }
           } else if (hoveredNodeIdRef.current) {
@@ -697,47 +985,46 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           }
 
           if (showLabel) {
-            // Keep label text consistently crisp in screen pixels (~11.5–13.5px) across all zoom levels
-            const screenFontPx = isSelected || isInPath ? 13.5 : isHovered ? 13 : 11.5
-            const safeScale = Math.max(0.32, globalScale)
-            const fontSize = Math.max(2.6, Math.min(34, screenFontPx / safeScale))
-            const weight = isSelected || isHovered || isInPath || node.degree >= 10 ? 600 : 500
-            ctx.font = `${weight} ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
-            ctx.textAlign = 'center'
-            ctx.textBaseline = 'top'
-
-            const textY = node.y + r * 1.25 + 4 / safeScale
-            const labelText =
-              node.name.length > 34 && !isSelected && !isHovered && !isInPath
-                ? `${node.name.slice(0, 32)}…`
-                : node.name
-
-            if (pillLabel) {
-              const metrics = ctx.measureText(labelText)
-              const padX = fontSize * 0.48
-              const padY = fontSize * 0.24
-              const boxW = metrics.width + padX * 2
-              const boxH = fontSize + padY * 2
-              drawRoundedRect(ctx, node.x - boxW / 2, textY - padY, boxW, boxH, boxH * 0.42)
-              ctx.fillStyle = palette.labelPillBg
-              ctx.fill()
-              ctx.lineWidth = Math.max(0.45, 1 / safeScale)
-              ctx.strokeStyle =
-                isSelected || isInPath ? color : palette.labelPillBorder
-              ctx.stroke()
-              ctx.fillStyle = palette.foreground
-              ctx.fillText(labelText, node.x, textY)
+            const labelItem: DeferredLabel = {
+              node,
+              x: node.x,
+              y: node.y,
+              r,
+              alpha: nodeAlpha,
+              color,
+              isSelected: false,
+              isHovered: false,
+              isInPath,
+              pillLabel,
+              mutedSecondHopLabel,
+            }
+            if (isInPath || pillLabel || isHoveredBranchNode) {
+              focusLabels.push(labelItem)
             } else {
-              ctx.lineJoin = 'round'
-              ctx.lineWidth = Math.max(1.2, 3.2 / safeScale)
-              ctx.strokeStyle = palette.surface
-              ctx.strokeText(labelText, node.x, textY)
-              ctx.fillStyle = palette.foreground
-              ctx.fillText(labelText, node.x, textY)
+              baseLabels.push(labelItem)
             }
           }
 
           ctx.restore()
+        })
+        .onRenderFramePost((ctx, globalScale) => {
+          const palette = paletteRef.current
+          for (let i = 0; i < baseLabels.length; i++) {
+            drawDeferredLabel(ctx, baseLabels[i]!, globalScale, palette)
+          }
+          for (let i = 0; i < focusLabels.length; i++) {
+            drawDeferredLabel(ctx, focusLabels[i]!, globalScale, palette)
+          }
+          if (deferredSelectedNode) {
+            drawHeroNode(ctx, deferredSelectedNode, globalScale, palette)
+          }
+          if (deferredHoveredNode) {
+            drawHeroNode(ctx, deferredHoveredNode, globalScale, palette)
+          }
+          baseLabels.length = 0
+          focusLabels.length = 0
+          deferredSelectedNode = null
+          deferredHoveredNode = null
         })
         .onZoomEnd(() => {
           const vp = readCurrentViewport()

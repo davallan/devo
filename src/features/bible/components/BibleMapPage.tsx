@@ -365,19 +365,20 @@ export function BibleMapPage() {
 
   const atlasIndex = useMemo(() => {
     if (!dataset) return null
-    return buildBibleAtlasIndex(dataset)
-  }, [dataset])
+    return buildBibleAtlasIndex(dataset, bibleGraph.directory?.places)
+  }, [dataset, bibleGraph.directory?.places])
 
-  // Support deep-linking from any geocoded biblical place in BibleEntityPage even if it's outside the top atlas index
-  const missingSelectedPlaceId =
-    atlasIndex && selectedPlaceId && !atlasIndex.placeById.has(selectedPlaceId)
-      ? selectedPlaceId
-      : null
+  // Hydrate full details on demand for directory-only places (or deep-linked places outside the core graph)
+  const indexedSelectedPlace =
+    atlasIndex && selectedPlaceId ? (atlasIndex.placeById.get(selectedPlaceId) ?? null) : null
+  const needsPlaceHydration = Boolean(
+    selectedPlaceId && (!indexedSelectedPlace || indexedSelectedPlace.isDirectoryOnly),
+  )
 
   const fallbackPlaceQuery = useTheographicEntity(
     'places',
-    missingSelectedPlaceId ?? '',
-    Boolean(missingSelectedPlaceId) && bibleGraph.isActive,
+    needsPlaceHydration && selectedPlaceId ? selectedPlaceId : '',
+    needsPlaceHydration && bibleGraph.isActive,
   )
 
   const fallbackSelectedPlace = useMemo<AtlasPlace | null>(() => {
@@ -388,6 +389,11 @@ export function BibleMapPage() {
     const books = Array.from(
       new Set((place.references ?? []).map((ref) => ref.book).filter(Boolean)),
     )
+    const featureLabel = place.featureType
+      ? place.featureSubType
+        ? `${place.featureType} · ${place.featureSubType}`
+        : place.featureType
+      : 'Biblical Site'
     return {
       id: place.id,
       name: place.name,
@@ -395,7 +401,7 @@ export function BibleMapPage() {
       lng: place.longitude,
       era: 'divided-kingdom',
       refs: place.references?.length ?? 0,
-      featureType: place.featureType ?? 'Biblical Site',
+      featureType: featureLabel,
       category: classifyFeatureCategory(place.featureType),
       books,
       events: (place.events ?? []).map((ev) => ({
@@ -439,12 +445,10 @@ export function BibleMapPage() {
 
   const selectedPlace = useMemo(() => {
     if (!selectedPlaceId) return null
-    const indexed = atlasIndex?.placeById.get(selectedPlaceId)
-    if (indexed) return indexed
     if (fallbackSelectedPlace && fallbackSelectedPlace.id === selectedPlaceId) {
       return fallbackSelectedPlace
     }
-    return null
+    return atlasIndex?.placeById.get(selectedPlaceId) ?? null
   }, [atlasIndex, selectedPlaceId, fallbackSelectedPlace])
 
   const visiblePlaces = useMemo(() => {
@@ -542,7 +546,10 @@ export function BibleMapPage() {
     }
 
     for (const person of atlasIndex.people) {
-      const s = scoreName(person.name, person.refs)
+      const s = Math.max(
+        scoreName(person.name, person.refs),
+        person.sub ? Math.round(scoreName(person.sub, person.refs) * 0.85) : 0,
+      )
       if (s > 0) {
         scored.push({
           score: s + 15,

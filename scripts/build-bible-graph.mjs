@@ -30,6 +30,10 @@ const OUTPUT_PATH = path.join(OUTPUT_DIR, 'bible-graph-v2.json')
 
 const THEOGRAPHIC_API_BASE = 'https://bible.helloao.org/api/d/theographic'
 const FETCH_CONCURRENCY = 16
+/** Minimum scripture references to include non-event canonical people directly in the graph dataset. */
+const MIN_NOTABLE_PERSON_REFS = 4
+/** Minimum scripture references to include non-event canonical geocoded places in the graph dataset. */
+const MIN_NOTABLE_PLACE_REFS = 5
 
 function parseEventStartYear(startDate) {
   if (!startDate) return null
@@ -55,6 +59,31 @@ function getBiblicalEraForYear(year) {
   if (year < -9) return 'exile-return'
   if (year <= 30) return 'life-of-jesus'
   return 'early-church'
+}
+
+function getBiblicalEraForBook(book) {
+  if (!book) return 'patriarchs'
+  const b = String(book).toUpperCase()
+  if (b === 'GEN' || b === 'JOB') return 'patriarchs'
+  if (b === 'EXO' || b === 'LEV' || b === 'NUM' || b === 'DEU' || b === 'JOS') return 'exodus'
+  if (b === 'JDG' || b === 'RUT') return 'judges'
+  if (b === '1SA' || b === '2SA' || b === 'PSA' || b === 'PRO' || b === 'ECC' || b === 'SNG') {
+    return 'united-kingdom'
+  }
+  if (b === 'EZR' || b === 'NEH' || b === 'EST' || b === 'HAG' || b === 'ZEC' || b === 'MAL') {
+    return 'exile-return'
+  }
+  if (b === 'MAT' || b === 'MRK' || b === 'LUK' || b === 'JHN') return 'life-of-jesus'
+  if (
+    [
+      'ACT', 'ROM', '1CO', '2CO', 'GAL', 'EPH', 'PHP', 'COL',
+      '1TH', '2TH', '1TI', '2TI', 'TIT', 'PHM', 'HEB', 'JAS',
+      '1PE', '2PE', '1JN', '2JN', '3JN', 'JUD', 'REV',
+    ].includes(b)
+  ) {
+    return 'early-church'
+  }
+  return 'divided-kingdom'
 }
 
 async function fetchJsonWithRetry(url, attempts = 3) {
@@ -92,6 +121,21 @@ async function readCacheJson(filePath) {
   } catch {
     return null
   }
+}
+
+async function loadDirectoryList(kind) {
+  const cachePath = path.join(CACHE_DIR, `theographic-${kind}-list.json`)
+  const cached = await readCacheJson(cachePath)
+  if (Array.isArray(cached) && cached.length > 0) {
+    console.log(`Loaded ${cached.length} ${kind} summaries from cache.`)
+    return cached
+  }
+  console.log(`Fetching ${kind}.json directory from Theographic API…`)
+  const res = await fetchJsonWithRetry(`${THEOGRAPHIC_API_BASE}/${kind}.json`)
+  const list = Array.isArray(res?.[kind]) ? res[kind] : []
+  await fs.mkdir(CACHE_DIR, { recursive: true })
+  await fs.writeFile(cachePath, JSON.stringify(list), 'utf8')
+  return list
 }
 
 async function loadAllEvents() {
@@ -167,7 +211,12 @@ function extractUniqueBooks(references) {
 }
 
 async function main() {
-  const events = await loadAllEvents()
+  const [events, peopleList, placesList, groupsList] = await Promise.all([
+    loadAllEvents(),
+    loadDirectoryList('people'),
+    loadDirectoryList('places'),
+    loadDirectoryList('groups'),
+  ])
 
   const eventIdSet = new Set(events.map((e) => e.id))
   const personMeta = new Map()
@@ -202,15 +251,77 @@ async function main() {
     }
   }
 
-  const personIds = [...personMeta.keys()]
-  const personIdSet = new Set(personIds)
+  // Expand beyond event-only seeding with strictly canonical Theographic entities:
+  // all notable People (bringing in Ruth, Esther, Samuel, Nehemiah, Ezra, Timothy, Titus, etc.),
+  // all notable geocoded Places, and all canonical People Groups.
+  const peopleRefCount = new Map()
+  for (const p of peopleList) {
+    if (!p?.id) continue
+    const refs = p.numberOfReferences ?? 0
+    peopleRefCount.set(p.id, refs)
+    if (refs >= MIN_NOTABLE_PERSON_REFS) {
+      touchMeta(personMeta, p.id, p.name, null)
+    }
+  }
+  for (const pl of placesList) {
+    if (
+      pl?.id &&
+      (pl.numberOfReferences ?? 0) >= MIN_NOTABLE_PLACE_REFS &&
+      typeof pl.latitude === 'number' &&
+      typeof pl.longitude === 'number'
+    ) {
+      touchMeta(placeMeta, pl.id, pl.name, null)
+    }
+  }
+  for (const gr of groupsList) {
+    if (gr?.id) {
+      touchMeta(groupMeta, gr.id, gr.name, null)
+    }
+  }
 
-  // Fetch people details first so we can also discover any birthPlace/deathPlace & memberOf groups
-  const peopleDetails = await loadEntityDetails('people', personIds)
+  // Fetch people details first and perform a 1-pass family bridge for notable relatives (>= 2 refs)
+  let personIds = [...personMeta.keys()]
+  let peopleDetails = await loadEntityDetails('people', personIds)
+
+  const extraFamilyIds = []
+  for (const pId of personIds) {
+    const detail = peopleDetails[pId]
+    if (!detail) continue
+    const familyRefs = [
+      ...(detail.father ?? []),
+      ...(detail.mother ?? []),
+      ...(detail.children ?? []),
+      ...(detail.partners ?? []),
+    ]
+    for (const rel of familyRefs) {
+      if (rel?.id && !personMeta.has(rel.id) && (peopleRefCount.get(rel.id) ?? 0) >= 2) {
+        touchMeta(personMeta, rel.id, rel.name, null)
+        extraFamilyIds.push(rel.id)
+      }
+    }
+  }
+  if (extraFamilyIds.length > 0) {
+    personIds = [...personMeta.keys()]
+    peopleDetails = await loadEntityDetails('people', personIds)
+  }
+
+  const personIdSet = new Set(personIds)
 
   for (const [pId, detail] of Object.entries(peopleDetails)) {
     if (!detail || !personIdSet.has(pId)) continue
-    const pEra = pickDominantEra(personMeta.get(pId).eraCounts)
+    const pMeta = personMeta.get(pId)
+    const fallbackYear =
+      typeof detail.birthYear === 'number'
+        ? detail.birthYear
+        : typeof detail.minYear === 'number'
+          ? detail.minYear
+          : null
+    const pEra =
+      pMeta.eraCounts.size > 0
+        ? pickDominantEra(pMeta.eraCounts)
+        : fallbackYear !== null
+          ? getBiblicalEraForYear(fallbackYear)
+          : getBiblicalEraForBook(extractUniqueBooks(detail.references)[0])
     for (const locRef of [detail.birthPlace, detail.deathPlace]) {
       if (locRef?.id && !placeMeta.has(locRef.id)) {
         touchMeta(placeMeta, locRef.id, locRef.name, pEra)
@@ -223,7 +334,7 @@ async function main() {
     }
   }
 
-  // Fetch place details and discover any missing rootPlace parents (one pass)
+  // Fetch place details and discover any missing rootPlace anchor sites (one pass)
   let placeIds = [...placeMeta.keys()]
   let placesDetails = await loadEntityDetails('places', placeIds)
   const extraRootPlaceIds = []
@@ -231,7 +342,11 @@ async function main() {
     if (!detail || !placeMeta.has(plId)) continue
     const rootRef = detail.rootPlace
     if (rootRef?.id && !placeMeta.has(rootRef.id)) {
-      const plEra = pickDominantEra(placeMeta.get(plId).eraCounts)
+      const plMeta = placeMeta.get(plId)
+      const plEra =
+        plMeta.eraCounts.size > 0
+          ? pickDominantEra(plMeta.eraCounts)
+          : getBiblicalEraForBook(extractUniqueBooks(detail.references)[0])
       touchMeta(placeMeta, rootRef.id, rootRef.name, plEra)
       extraRootPlaceIds.push(rootRef.id)
     }
@@ -315,11 +430,17 @@ async function main() {
         : typeof detail?.minYear === 'number'
           ? detail.minYear
           : undefined
+    const era =
+      meta.eraCounts.size > 0
+        ? pickDominantEra(meta.eraCounts)
+        : year !== undefined
+          ? getBiblicalEraForYear(year)
+          : getBiblicalEraForBook(books[0])
     const node = {
       id,
       type: 'person',
       name: detail?.name ?? meta.name,
-      era: pickDominantEra(meta.eraCounts),
+      era,
       refs: Array.isArray(detail?.references) ? detail.references.length : meta.eventCount,
     }
     if (year !== undefined) node.year = year
@@ -359,18 +480,26 @@ async function main() {
     }
   }
 
-  // 3. Location nodes (with real GPS lat/lng + rootPlace hierarchy edges)
+  // 3. Location nodes (with real GPS lat/lng + rootPlace representative-anchor edges)
   for (const [id, meta] of placeMeta.entries()) {
     const detail = placesDetails[id]
     const books = extractUniqueBooks(detail?.references)
+    const era =
+      meta.eraCounts.size > 0
+        ? pickDominantEra(meta.eraCounts)
+        : getBiblicalEraForBook(books[0])
     const node = {
       id,
       type: 'location',
       name: detail?.name ?? meta.name,
-      era: pickDominantEra(meta.eraCounts),
+      era,
       refs: Array.isArray(detail?.references) ? detail.references.length : meta.eventCount,
     }
-    if (detail?.featureType) node.sub = detail.featureType
+    if (detail?.featureType) {
+      node.sub = detail.featureSubType
+        ? `${detail.featureType} · ${detail.featureSubType}`
+        : detail.featureType
+    }
     if (
       typeof detail?.latitude === 'number' &&
       typeof detail?.longitude === 'number' &&
@@ -384,7 +513,7 @@ async function main() {
     nodes.push(node)
 
     if (detail?.rootPlace?.id && placeIdSet.has(detail.rootPlace.id)) {
-      addEdge(id, detail.rootPlace.id, 'loc', 'in')
+      addEdge(id, detail.rootPlace.id, 'loc', 'anchor')
     }
   }
 
@@ -392,18 +521,22 @@ async function main() {
   for (const [id, meta] of groupMeta.entries()) {
     const detail = groupDetails[id]
     const members = Array.isArray(detail?.members) ? detail.members : []
-    const bookSet = new Set()
+    const bookSet = new Set(extractUniqueBooks(detail?.references))
     for (const ev of events) {
       if ((ev.groups ?? []).some((g) => g?.id === id)) {
         for (const b of extractUniqueBooks(ev.references)) bookSet.add(b)
       }
     }
     const books = [...bookSet]
+    const era =
+      meta.eraCounts.size > 0
+        ? pickDominantEra(meta.eraCounts)
+        : getBiblicalEraForBook(books[0])
     const node = {
       id,
       type: 'group',
       name: detail?.name ?? meta.name,
-      era: pickDominantEra(meta.eraCounts),
+      era,
       refs: members.length > 0 ? members.length : meta.eventCount,
       sub: members.length > 0 ? `${members.length} members` : 'Biblical Group',
     }

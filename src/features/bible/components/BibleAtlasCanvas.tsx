@@ -315,7 +315,9 @@ function computeOverlapCallouts(
   }
 
   if (!hasHighlight && zoom >= 7.0) {
-    const autoClusters = buildClusters(projected, 26).filter((c) => c.length <= 8)
+    const autoItems =
+      zoom >= 9.0 ? projected : projected.filter((p) => !p.place.isDirectoryOnly || p.isSelected)
+    const autoClusters = buildClusters(autoItems, 26).filter((c) => c.length <= 8)
     const alreadyIds = new Set(candidateClusters.flat().map((p) => p.place.id))
     for (const c of autoClusters) {
       if (!c.some((p) => alreadyIds.has(p.place.id))) {
@@ -457,7 +459,14 @@ function buildPlacesGeoJson(
           eventCount: place.events.length,
           refs: place.refs,
           prominence,
-          sortKey: isSelected ? -100000 : isHighlighted ? -50000 - prominence : -prominence,
+          isMinor: place.isDirectoryOnly ? 1 : 0,
+          sortKey: isSelected
+            ? -100000
+            : isHighlighted
+              ? -50000 - prominence
+              : place.isDirectoryOnly
+                ? 5000 - prominence
+                : -prominence,
           isSelected: isSelected ? 1 : 0,
           isHighlighted: isHighlighted ? 1 : 0,
           dimmed: hasHighlight && !isHighlighted && !isSelected ? 1 : 0,
@@ -720,6 +729,8 @@ function buildBiblicalAtlasStyle(
               6.6,
               ['>=', ['get', 'prominence'], 70],
               5.2,
+              ['==', ['get', 'isMinor'], 1],
+              2.6,
               4.0,
             ],
             8,
@@ -733,6 +744,8 @@ function buildBiblicalAtlasStyle(
               8.4,
               ['>=', ['get', 'prominence'], 70],
               6.8,
+              ['==', ['get', 'isMinor'], 1],
+              4.4,
               5.4,
             ],
           ],
@@ -753,13 +766,41 @@ function buildBiblicalAtlasStyle(
             colors.categoryColors.island,
             colors.categoryColors.other,
           ],
-          'circle-opacity': ['case', ['==', ['get', 'dimmed'], 1], 0.2, 1],
+          'circle-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            5,
+            [
+              'case',
+              ['==', ['get', 'dimmed'], 1],
+              0.18,
+              ['==', ['get', 'isSelected'], 1],
+              1,
+              ['==', ['get', 'isHighlighted'], 1],
+              1,
+              ['==', ['get', 'isMinor'], 1],
+              0.38,
+              1,
+            ],
+            7.5,
+            [
+              'case',
+              ['==', ['get', 'dimmed'], 1],
+              0.2,
+              ['==', ['get', 'isMinor'], 1],
+              0.88,
+              1,
+            ],
+          ],
           'circle-stroke-width': [
             'case',
             ['==', ['get', 'isSelected'], 1],
             2.6,
             ['==', ['get', 'isHighlighted'], 1],
             2.2,
+            ['==', ['get', 'isMinor'], 1],
+            1.1,
             1.8,
           ],
           'circle-stroke-color': [

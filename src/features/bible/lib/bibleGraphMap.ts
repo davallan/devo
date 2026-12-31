@@ -130,9 +130,9 @@ export interface ConnectionPathResult {
   steps: ConnectionPathStep[]
 }
 
-export const BIBLE_GRAPH_MAP_QUERY_KEY = ['bible-graph-map-dataset', 'v2'] as const
+export const BIBLE_GRAPH_MAP_QUERY_KEY = ['bible-graph-map-dataset', 'v5'] as const
 
-const BIBLE_GRAPH_DATASET_URL = '/graph/bible-graph-v2.json'
+const BIBLE_GRAPH_DATASET_URL = '/graph/bible-graph-v2.json?v=5'
 
 /** Loads the enriched v2 Bible Graph Explorer dataset (`public/graph/bible-graph-v2.json`). */
 export async function fetchBibleGraphMapDataset(): Promise<RawBibleGraphDataset> {
@@ -541,7 +541,7 @@ function describeEdgeStep(from: RawBibleGraphNode, edge: RawBibleGraphEdge): str
       if (edge.l === 'died') return forward ? 'died in' : 'place of death of'
       return 'connected to'
     case 'loc':
-      return forward ? 'located in' : 'contains'
+      return forward ? 'anchored at' : 'anchor site for'
     case 'gm':
       return from.type === 'person' ? 'member of' : 'includes member'
     case 'eg':
@@ -703,7 +703,7 @@ export function getFullNodeNeighborhood(
       placeHierarchy.push({
         node: other,
         kind: e.k,
-        detailLabel: isSource ? 'in' : 'contains',
+        detailLabel: isSource ? 'anchor site' : 'region',
       })
     } else if (e.k === 'gm' || e.k === 'eg') {
       if (other.type === 'group') groups.push({ node: other, kind: e.k })
@@ -735,4 +735,104 @@ export function getFullNodeNeighborhood(
     events,
     locations,
   }
+}
+
+export interface EventGraphInverseLinks {
+  nextEvents: RawBibleGraphNode[]
+  subEvents: RawBibleGraphNode[]
+}
+
+/**
+ * Extracts inverse chronological (`seq` successors) and hierarchical (`arc` sub-events) links
+ * for an Event from the canonical graph dataset (fields only stored one-way on DatasetEvent).
+ */
+export function getEventGraphInverseLinks(
+  dataset: RawBibleGraphDataset | null | undefined,
+  eventId: string,
+): EventGraphInverseLinks {
+  if (!dataset || !eventId) return { nextEvents: [], subEvents: [] }
+  const nodeById = new Map<string, RawBibleGraphNode>()
+  for (const n of dataset.nodes) nodeById.set(n.id, n)
+
+  const nextEvents: RawBibleGraphNode[] = []
+  const subEvents: RawBibleGraphNode[] = []
+  const seenNext = new Set<string>()
+  const seenSub = new Set<string>()
+
+  for (const e of dataset.edges) {
+    if (e.k === 'seq' && e.s === eventId && !seenNext.has(e.t)) {
+      const target = nodeById.get(e.t)
+      if (target && target.type === 'event') {
+        seenNext.add(e.t)
+        nextEvents.push(target)
+      }
+    } else if (e.k === 'arc' && e.t === eventId && !seenSub.has(e.s)) {
+      const child = nodeById.get(e.s)
+      if (child && child.type === 'event') {
+        seenSub.add(e.s)
+        subEvents.push(child)
+      }
+    }
+  }
+
+  nextEvents.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
+  subEvents.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name))
+  return { nextEvents, subEvents }
+}
+
+/**
+ * Collects unique locations associated with a Person (across participated events + birth/death)
+ * or unique people associated with a Place (across events + birth/death) from the canonical graph.
+ */
+export function getAssociatedEntitiesFromGraph(
+  dataset: RawBibleGraphDataset | null | undefined,
+  kind: 'person' | 'location',
+  entityId: string,
+): {
+  inGraph: boolean
+  associatedPlaces: RawBibleGraphNode[]
+  associatedPeople: RawBibleGraphNode[]
+} {
+  if (!dataset || !entityId) {
+    return { inGraph: false, associatedPlaces: [], associatedPeople: [] }
+  }
+  const nodeById = new Map<string, RawBibleGraphNode>()
+  for (const n of dataset.nodes) nodeById.set(n.id, n)
+
+  const inGraph = nodeById.has(entityId)
+  if (!inGraph) {
+    return { inGraph: false, associatedPlaces: [], associatedPeople: [] }
+  }
+
+  if (kind === 'person') {
+    const eventIds = new Set<string>()
+    const placeIds = new Set<string>()
+    for (const e of dataset.edges) {
+      if (e.k === 'ep' && e.t === entityId) eventIds.add(e.s)
+      else if (e.k === 'bio' && e.s === entityId) placeIds.add(e.t)
+    }
+    for (const e of dataset.edges) {
+      if (e.k === 'el' && eventIds.has(e.s)) placeIds.add(e.t)
+    }
+    const associatedPlaces = Array.from(placeIds)
+      .map((id) => nodeById.get(id))
+      .filter((n): n is RawBibleGraphNode => Boolean(n && n.type === 'location'))
+      .sort((a, b) => b.refs - a.refs || a.name.localeCompare(b.name))
+    return { inGraph: true, associatedPlaces, associatedPeople: [] }
+  }
+
+  const eventIds = new Set<string>()
+  const personIds = new Set<string>()
+  for (const e of dataset.edges) {
+    if (e.k === 'el' && e.t === entityId) eventIds.add(e.s)
+    else if (e.k === 'bio' && e.t === entityId) personIds.add(e.s)
+  }
+  for (const e of dataset.edges) {
+    if (e.k === 'ep' && eventIds.has(e.s)) personIds.add(e.t)
+  }
+  const associatedPeople = Array.from(personIds)
+    .map((id) => nodeById.get(id))
+    .filter((n): n is RawBibleGraphNode => Boolean(n && n.type === 'person'))
+    .sort((a, b) => b.refs - a.refs || a.name.localeCompare(b.name))
+  return { inGraph: true, associatedPlaces: [], associatedPeople }
 }

@@ -526,11 +526,13 @@ export function BibleGraphMapPage() {
       for (const node of dataset.nodes) {
         if (excludeId && node.id === excludeId) continue
         const lower = node.name.toLowerCase()
+        const subLower = node.sub?.toLowerCase() ?? ''
         let score = 0
         if (lower === q) score = 1000
         else if (lower.startsWith(q)) score = 600
         else if (lower.includes(` ${q}`)) score = 380
         else if (lower.includes(q)) score = 180
+        else if (subLower.includes(q)) score = 140
         if (score === 0) continue
 
         if (visibility[node.type]) score += 40
@@ -1028,7 +1030,7 @@ export function BibleGraphMapPage() {
               onSelect={jumpToNode}
             />
             <NeighborSection
-              title="Region & Sites"
+              title="Related Geography"
               items={selectedNeighborhood.placeHierarchy}
               visibility={visibility}
               onSelect={jumpToNode}
@@ -1249,6 +1251,7 @@ export function BibleGraphMapPage() {
           graph={projectedGraph}
           layoutMode={layoutMode}
           selectedNodeId={selectedNodeId}
+          isolateDepth={effectiveIsolateNodeId ? isolateDepth : null}
           highlightedPath={connectionPath}
           hasRightOverlay={Boolean(activeInspectorNode)}
           initialViewport={initialContext.viewport}

@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useCanGoBack, useNavigate, useParams, useRouter } from '@tanstack/react-router'
 import type { DatasetEntityRef, VerseRef } from 'free-use-bible-api'
 import {
@@ -15,7 +16,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
+import { getBibleBook } from '@/features/bible/data/bibleBooks'
 import { useBibleGraph, useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
+import {
+  BIBLE_GRAPH_MAP_QUERY_KEY,
+  fetchBibleGraphMapDataset,
+  getAssociatedEntitiesFromGraph,
+  getEventGraphInverseLinks,
+} from '@/features/bible/lib/bibleGraphMap'
 import {
   type BibleGraphEntityType,
   BIBLICAL_ERAS,
@@ -28,6 +36,7 @@ import {
   parseEastonParagraphs,
 } from '@/features/bible/lib/theographicApi'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 const VALID_TYPES = new Set<BibleGraphEntityType>(['people', 'places', 'events', 'groups'])
 
@@ -75,12 +84,46 @@ function EntityLinkPills({
   )
 }
 
+function formatPrecisionLabel(precision?: string): string | null {
+  if (!precision) return null
+  const map: Record<string, string> = {
+    Precise: 'Precise location',
+    Center: 'Approximate center',
+    Rough: 'Approximate location',
+    'Related-Within': 'Within region',
+    'Related-Surrounding': 'Surrounding region',
+    Unlocated: 'Location uncertain',
+  }
+  return map[precision] ?? precision
+}
+
 function ReferencesCard({ references }: { references: readonly VerseRef[] }) {
   const [showAll, setShowAll] = useState(false)
+  const [selectedBook, setSelectedBook] = useState<string>('all')
+
+  const bookCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const ref of references) {
+      counts.set(ref.book, (counts.get(ref.book) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([code, count]) => ({
+      code,
+      name: getBibleBook(code)?.name ?? code,
+      count,
+    }))
+  }, [references])
+
   if (references.length === 0) return null
 
   const INITIAL_LIMIT = 24
-  const displayed = showAll ? references : references.slice(0, INITIAL_LIMIT)
+  const showBookFilters = references.length > INITIAL_LIMIT && bookCounts.length > 1
+  const activeBook =
+    selectedBook !== 'all' && bookCounts.some((b) => b.code === selectedBook)
+      ? selectedBook
+      : 'all'
+  const filtered =
+    activeBook === 'all' ? references : references.filter((ref) => ref.book === activeBook)
+  const displayed = showAll ? filtered : filtered.slice(0, INITIAL_LIMIT)
 
   return (
     <Card>
@@ -91,11 +134,55 @@ function ReferencesCard({ references }: { references: readonly VerseRef[] }) {
             <span>Scripture Appearances</span>
           </CardTitle>
           <span className="text-xs tabular-nums text-muted-foreground">
-            {references.length} {references.length === 1 ? 'reference' : 'references'}
+            {filtered.length.toLocaleString()}{' '}
+            {filtered.length === 1 ? 'reference' : 'references'}
           </span>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {showBookFilters && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              type="button"
+              aria-pressed={activeBook === 'all'}
+              onClick={() => {
+                hapticTap()
+                setSelectedBook('all')
+                setShowAll(false)
+              }}
+              className={cn(
+                'inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors',
+                activeBook === 'all'
+                  ? 'border-primary/50 bg-primary/12 text-primary'
+                  : 'border-border/80 bg-background/60 text-muted-foreground hover:text-foreground',
+              )}
+            >
+              All ({references.length})
+            </button>
+            {bookCounts.map((b) => (
+              <button
+                key={b.code}
+                type="button"
+                aria-pressed={activeBook === b.code}
+                onClick={() => {
+                  hapticTap()
+                  setSelectedBook(b.code)
+                  setShowAll(false)
+                }}
+                className={cn(
+                  'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
+                  activeBook === b.code
+                    ? 'border-primary/50 bg-primary/12 text-primary'
+                    : 'border-border/80 bg-background/60 text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span>{b.name}</span>
+                <span className="tabular-nums opacity-75">{b.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-1.5">
           {displayed.map((ref, idx) => (
             <Link
@@ -118,7 +205,7 @@ function ReferencesCard({ references }: { references: readonly VerseRef[] }) {
           ))}
         </div>
 
-        {references.length > INITIAL_LIMIT && (
+        {filtered.length > INITIAL_LIMIT && (
           <Button
             type="button"
             variant="outline"
@@ -130,7 +217,7 @@ function ReferencesCard({ references }: { references: readonly VerseRef[] }) {
           >
             {showAll
               ? 'Show fewer references'
-              : `Show all ${references.length.toLocaleString()} references`}
+              : `Show all ${filtered.length.toLocaleString()} references`}
           </Button>
         )}
       </CardContent>
@@ -240,6 +327,45 @@ export function BibleEntityPage() {
     bibleGraph.isActive,
   )
 
+  const graphDatasetQuery = useQuery({
+    queryKey: BIBLE_GRAPH_MAP_QUERY_KEY,
+    queryFn: fetchBibleGraphMapDataset,
+    enabled: bibleGraph.isActive,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+  const graphDataset = graphDatasetQuery.data ?? null
+
+  const personGraphInfo = useMemo(
+    () =>
+      entityType === 'people'
+        ? getAssociatedEntitiesFromGraph(graphDataset, 'person', params.id)
+        : null,
+    [graphDataset, entityType, params.id],
+  )
+
+  const placeGraphInfo = useMemo(
+    () =>
+      entityType === 'places'
+        ? getAssociatedEntitiesFromGraph(graphDataset, 'location', params.id)
+        : null,
+    [graphDataset, entityType, params.id],
+  )
+
+  const eventInverseLinks = useMemo(
+    () =>
+      entityType === 'events' ? getEventGraphInverseLinks(graphDataset, params.id) : null,
+    [graphDataset, entityType, params.id],
+  )
+
+  const isGroupInGraph = useMemo(
+    () =>
+      entityType === 'groups' && graphDataset
+        ? graphDataset.nodes.some((n) => n.id === params.id && n.type === 'group')
+        : true,
+    [graphDataset, entityType, params.id],
+  )
+
   const handleBack = () => {
     if (canGoBack) {
       router.history.back()
@@ -321,6 +447,15 @@ export function BibleEntityPage() {
         person.halfSiblingsSameMother?.length,
     )
 
+    const associatedPlaces: DatasetEntityRef[] = (personGraphInfo?.associatedPlaces ?? []).map(
+      (pl) => ({ id: pl.id, type: 'places', name: pl.name }),
+    )
+    const hasGeocodedPlaces =
+      (personGraphInfo?.associatedPlaces.some((pl) => typeof pl.lat === 'number') ?? false) ||
+      Boolean(person.events && person.events.length > 0)
+    const showGraphButton =
+      Boolean(personGraphInfo?.inGraph) || Boolean(person.events && person.events.length > 0)
+
     return (
       <div className="space-y-4 pb-6">
         <EntityPageHeader
@@ -336,20 +471,24 @@ export function BibleEntityPage() {
           }
           onBack={handleBack}
           resourceLinks={
-            person.events && person.events.length > 0 ? (
+            hasGeocodedPlaces || showGraphButton ? (
               <>
-                <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
-                  <Link to="/bible/map" search={{ person: person.id }}>
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>Map</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
-                  <Link to="/bible/graph" search={{ focus: person.id }}>
-                    <GitBranch className="h-3.5 w-3.5" />
-                    <span>Graph</span>
-                  </Link>
-                </Button>
+                {hasGeocodedPlaces && (
+                  <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
+                    <Link to="/bible/map" search={{ person: person.id }}>
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>Map</span>
+                    </Link>
+                  </Button>
+                )}
+                {showGraphButton && (
+                  <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
+                    <Link to="/bible/graph" search={{ focus: person.id }}>
+                      <GitBranch className="h-3.5 w-3.5" />
+                      <span>Graph</span>
+                    </Link>
+                  </Button>
+                )}
               </>
             ) : undefined
           }
@@ -428,6 +567,20 @@ export function BibleEntityPage() {
           </Card>
         )}
 
+        {associatedPlaces.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <BibleEntityIcon type="places" className="h-4 w-4" />
+                <span>Associated Places ({associatedPlaces.length})</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <EntityLinkPills title="Places in Scripture" items={associatedPlaces} />
+            </CardContent>
+          </Card>
+        )}
+
         {person.events && person.events.length > 0 && (
           <Card>
             <CardHeader className="pb-3">
@@ -442,7 +595,7 @@ export function BibleEntityPage() {
           </Card>
         )}
 
-        <ReferencesCard references={person.references} />
+        <ReferencesCard key={`person:${person.id}`} references={person.references} />
 
         {lifespan && (
           <p className="px-1 text-center text-[11px] text-muted-foreground">
@@ -456,18 +609,63 @@ export function BibleEntityPage() {
   if (payload.type === 'places') {
     const place = payload.data
     const coordsLabel = formatCoordinates(place.latitude, place.longitude)
+    const precisionLabel = formatPrecisionLabel(place.precision)
     const hasCoords =
       typeof place.latitude === 'number' && typeof place.longitude === 'number'
-    const hasEvents = Boolean(place.events && place.events.length > 0)
+    const showGraphButton =
+      Boolean(placeGraphInfo?.inGraph) || Boolean(place.events && place.events.length > 0)
+
+    const alternateNames = Array.from(
+      new Set(
+        [
+          ...(place.aliases ?? []),
+          place.kjvName,
+          place.esvName,
+        ]
+          .map((n) => n?.trim())
+          .filter(
+            (n): n is string =>
+              Boolean(n) && n!.toLowerCase() !== place.name.trim().toLowerCase(),
+          ),
+      ),
+    )
+
+    const bornOrDiedIds = new Set([
+      ...(place.peopleBorn ?? []).map((p) => p.id),
+      ...(place.peopleDied ?? []).map((p) => p.id),
+    ])
+    const associatedPeople: DatasetEntityRef[] = (placeGraphInfo?.associatedPeople ?? [])
+      .filter((p) => !bornOrDiedIds.has(p.id))
+      .map((p) => ({ id: p.id, type: 'people', name: p.name }))
+
+    const placeSubtitle = [
+      'Biblical Place',
+      place.featureType,
+      place.featureSubType && place.featureSubType !== place.featureType
+        ? place.featureSubType
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
+    const hasMetadataCard = Boolean(
+      coordsLabel ||
+        alternateNames.length > 0 ||
+        place.duplicateOf ||
+        place.rootPlace ||
+        place.peopleBorn?.length ||
+        place.peopleDied?.length ||
+        associatedPeople.length > 0,
+    )
 
     return (
       <div className="space-y-4 pb-6">
         <EntityPageHeader
           title={place.name}
-          subtitle={place.featureType ? `Biblical Place · ${place.featureType}` : 'Biblical Place'}
+          subtitle={placeSubtitle}
           onBack={handleBack}
           resourceLinks={
-            hasCoords || hasEvents ? (
+            hasCoords || showGraphButton ? (
               <>
                 {hasCoords && (
                   <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
@@ -477,7 +675,7 @@ export function BibleEntityPage() {
                     </Link>
                   </Button>
                 )}
-                {hasEvents && (
+                {showGraphButton && (
                   <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
                     <Link to="/bible/graph" search={{ focus: place.id }}>
                       <GitBranch className="h-3.5 w-3.5" />
@@ -490,21 +688,64 @@ export function BibleEntityPage() {
           }
         />
 
-        {(coordsLabel || place.aliases?.length || place.peopleBorn?.length || place.peopleDied?.length) && (
+        {hasMetadataCard && (
           <Card>
             <CardContent className="space-y-3 p-4 sm:p-5">
-              {place.aliases && place.aliases.length > 0 && (
+              {alternateNames.length > 0 && (
                 <p className="text-sm text-muted-foreground">
                   Also known as:{' '}
-                  <span className="font-medium text-foreground">{place.aliases.join(', ')}</span>
+                  <span className="font-medium text-foreground">{alternateNames.join(', ')}</span>
                 </p>
+              )}
+              {(place.duplicateOf || place.rootPlace) && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  {place.duplicateOf && (
+                    <span>
+                      Same location as:{' '}
+                      <Link
+                        to="/bible/graph/$type/$id"
+                        params={{ type: 'places', id: place.duplicateOf.id }}
+                        onClick={() => {
+                          hapticTap()
+                          window.scrollTo({ top: 0 })
+                        }}
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        {place.duplicateOf.name ?? place.duplicateOf.id}
+                      </Link>
+                    </span>
+                  )}
+                  {place.rootPlace && (
+                    <span>
+                      Representative site:{' '}
+                      <Link
+                        to="/bible/graph/$type/$id"
+                        params={{ type: 'places', id: place.rootPlace.id }}
+                        onClick={() => {
+                          hapticTap()
+                          window.scrollTo({ top: 0 })
+                        }}
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        {place.rootPlace.name ?? place.rootPlace.id}
+                      </Link>
+                    </span>
+                  )}
+                </div>
               )}
               {coordsLabel && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <BibleEntityIcon type="places" className="h-3.5 w-3.5" />
-                    <span className="tabular-nums">{coordsLabel}</span>
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <BibleEntityIcon type="places" className="h-3.5 w-3.5" />
+                      <span className="tabular-nums">{coordsLabel}</span>
+                    </span>
+                    {precisionLabel && (
+                      <Badge variant="outline" className="px-2 py-0 text-[10px] font-normal text-muted-foreground">
+                        {precisionLabel}
+                      </Badge>
+                    )}
+                  </div>
                   {hasCoords && (
                     <Link
                       to="/bible/map"
@@ -520,6 +761,7 @@ export function BibleEntityPage() {
               )}
               <EntityLinkPills title="People Born Here" items={place.peopleBorn} />
               <EntityLinkPills title="People Who Died Here" items={place.peopleDied} />
+              <EntityLinkPills title="People Associated Here" items={associatedPeople} />
             </CardContent>
           </Card>
         )}
@@ -540,7 +782,7 @@ export function BibleEntityPage() {
           </Card>
         )}
 
-        <ReferencesCard references={place.references} />
+        <ReferencesCard key={`place:${place.id}`} references={place.references} />
       </div>
     )
   }
@@ -551,6 +793,16 @@ export function BibleEntityPage() {
     const durationLabel = formatEventDuration(ev.duration)
     const eraId = getBiblicalEraForDate(ev.startDate)
     const era = BIBLICAL_ERAS.find((item) => item.id === eraId)
+    const nextEventRefs: DatasetEntityRef[] = (eventInverseLinks?.nextEvents ?? []).map((n) => ({
+      id: n.id,
+      type: 'events',
+      name: n.name,
+    }))
+    const subEventRefs: DatasetEntityRef[] = (eventInverseLinks?.subEvents ?? []).map((n) => ({
+      id: n.id,
+      type: 'events',
+      name: n.name,
+    }))
 
     return (
       <div className="space-y-4 pb-6">
@@ -584,21 +836,29 @@ export function BibleEntityPage() {
           }
         />
 
-        {(ev.participants?.length || ev.locations?.length || ev.groups?.length || ev.predecessor || ev.partOf) && (
+        {(ev.participants?.length ||
+          ev.locations?.length ||
+          ev.groups?.length ||
+          ev.predecessor ||
+          nextEventRefs.length > 0 ||
+          ev.partOf ||
+          subEventRefs.length > 0) && (
           <Card>
             <CardContent className="space-y-4 p-4 sm:p-5">
               <EntityLinkPills title="Participants" items={ev.participants} />
               <EntityLinkPills title="Locations" items={ev.locations} />
               <EntityLinkPills title="People Groups" items={ev.groups} />
               {ev.partOf && <EntityLinkPills title="Part Of" items={[ev.partOf]} />}
+              <EntityLinkPills title="Included Events" items={subEventRefs} />
               {ev.predecessor && (
                 <EntityLinkPills title="Preceded By" items={[ev.predecessor]} />
               )}
+              <EntityLinkPills title="Followed By" items={nextEventRefs} />
             </CardContent>
           </Card>
         )}
 
-        <ReferencesCard references={ev.references} />
+        <ReferencesCard key={`event:${ev.id}`} references={ev.references} />
 
         {dateLabel && (
           <p className="px-1 text-center text-[11px] text-muted-foreground">
@@ -625,14 +885,30 @@ export function BibleEntityPage() {
         }`}
         onBack={handleBack}
         resourceLinks={
-          <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
-            <Link to="/bible/graph" search={{ focus: group.id }}>
-              <GitBranch className="h-3.5 w-3.5" />
-              <span>Graph</span>
-            </Link>
-          </Button>
+          isGroupInGraph ? (
+            <Button asChild variant="outline" size="sm" className="h-9 sm:h-8" onClick={() => hapticTap()}>
+              <Link to="/bible/graph" search={{ focus: group.id }}>
+                <GitBranch className="h-3.5 w-3.5" />
+                <span>Graph</span>
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
+
+      {group.events && group.events.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BibleEntityIcon type="events" className="h-4 w-4" />
+              <span>Events ({group.events.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <EntityLinkPills title="Related Events" items={group.events} />
+          </CardContent>
+        </Card>
+      )}
 
       {members.length > 10 && (
         <SearchInput
@@ -683,6 +959,8 @@ export function BibleEntityPage() {
           </Badge>
         </div>
       )}
+
+      <ReferencesCard key={`group:${group.id}`} references={group.references} />
     </div>
   )
 }
