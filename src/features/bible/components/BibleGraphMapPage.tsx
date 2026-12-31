@@ -13,7 +13,6 @@ import {
   Info,
   MapPin,
   Minus,
-  Network,
   Plus,
   RotateCcw,
   Route,
@@ -27,7 +26,6 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import {
   BibleEntityIcon,
   BibleEntityShapeGlyph,
@@ -53,7 +51,6 @@ import {
   fetchBibleGraphMapDataset,
   findShortestConnectionPath,
   getFullNodeNeighborhood,
-  type GraphLayoutMode,
   type GraphNodeType,
   type NodeNeighborSummary,
   type NodeTypeVisibility,
@@ -74,11 +71,6 @@ import { lockBodyScroll } from '@/lib/scrollLock'
 import { cn } from '@/lib/utils'
 
 const ERA_LABEL_BY_ID = new Map(BIBLICAL_ERAS.map((era) => [era.id, era.label]))
-
-const LAYOUT_OPTIONS: ReadonlyArray<SegmentedControlOption<GraphLayoutMode>> = [
-  { value: 'web', label: 'Web', icon: Network },
-  { value: 'timeline', label: 'Era', icon: Clock },
-]
 
 const STARTER_HUBS: ReadonlyArray<{ id: string; label: string; type: GraphNodeType }> = [
   { id: 'jesus_905', label: 'Jesus Christ', type: 'person' },
@@ -177,7 +169,6 @@ export function BibleGraphMapPage() {
   const [initialContext] = useState(() => {
     const hasUrlParams = Boolean(
       search.era ||
-        search.layout ||
         search.testament ||
         search.book ||
         search.focus ||
@@ -191,7 +182,6 @@ export function BibleGraphMapPage() {
 
     const visibility = parseGraphLayersParam(search.layers) ??
       snapshot?.visibility ?? { ...DEFAULT_VISIBILITY }
-    const layoutMode: GraphLayoutMode = search.layout ?? snapshot?.layoutMode ?? 'web'
     const selectedEra: BiblicalEraId = search.era ?? snapshot?.selectedEra ?? 'all'
     const book = search.book ?? (hasUrlParams ? undefined : snapshot?.book)
     const testament = book
@@ -200,15 +190,21 @@ export function BibleGraphMapPage() {
     const selectedNodeId: string | null = search.focus ?? snapshot?.selectedNodeId ?? null
     const pathTargetId: string | null =
       search.pathTo ?? (hasUrlParams ? null : (snapshot?.pathTargetId ?? null))
+    // Default to neighborhood isolation when navigating directly to a specific node (e.g. from a standalone entry page),
+    // while preserving the user's explicit choice on Back-navigation or traced-path links.
     const isolateNeighborhood =
-      search.isolate ?? (hasUrlParams ? false : (snapshot?.isolateNeighborhood ?? false))
+      search.isolate ??
+      (historySnapshot
+        ? historySnapshot.isolateNeighborhood
+        : hasUrlParams
+          ? Boolean(search.focus && !search.pathTo)
+          : (snapshot?.isolateNeighborhood ?? false))
     const isolateDepth: 1 | 2 =
       search.depth ?? (hasUrlParams ? 1 : (snapshot?.isolateDepth ?? 1))
     const viewport: GraphViewport | null = snapshot?.viewport ?? null
 
     return {
       visibility,
-      layoutMode,
       selectedEra,
       testament,
       book,
@@ -222,7 +218,6 @@ export function BibleGraphMapPage() {
   })
 
   const [visibility, setVisibility] = useState<NodeTypeVisibility>(initialContext.visibility)
-  const [layoutMode, setLayoutMode] = useState<GraphLayoutMode>(initialContext.layoutMode)
   const [selectedEra, setSelectedEra] = useState<BiblicalEraId>(initialContext.selectedEra)
   const [scopeTestament, setScopeTestament] = useState<Testament | undefined>(
     initialContext.testament,
@@ -251,7 +246,6 @@ export function BibleGraphMapPage() {
   const latestStateRef = useRef({
     historyKey,
     visibility,
-    layoutMode,
     selectedEra,
     testament: scopeTestament,
     book: scopeBook,
@@ -272,7 +266,6 @@ export function BibleGraphMapPage() {
       if (vp) latestViewportRef.current = vp
       writeGraphMapSnapshot(historyKey, {
         visibility,
-        layoutMode,
         selectedEra,
         testament: scopeTestament,
         book: scopeBook,
@@ -286,7 +279,6 @@ export function BibleGraphMapPage() {
     [
       historyKey,
       visibility,
-      layoutMode,
       selectedEra,
       scopeTestament,
       scopeBook,
@@ -302,7 +294,6 @@ export function BibleGraphMapPage() {
     latestStateRef.current = {
       historyKey,
       visibility,
-      layoutMode,
       selectedEra,
       testament: scopeTestament,
       book: scopeBook,
@@ -314,7 +305,6 @@ export function BibleGraphMapPage() {
     persistSnapshot()
 
     const nextEra = selectedEra === 'all' ? undefined : selectedEra
-    const nextLayout = layoutMode === 'web' ? undefined : layoutMode
     const nextBook = scopeBook
     const nextTestament = scopeBook ? undefined : scopeTestament
     const nextFocus = selectedNodeId ?? undefined
@@ -325,7 +315,6 @@ export function BibleGraphMapPage() {
 
     if (
       search.era !== nextEra ||
-      search.layout !== nextLayout ||
       search.testament !== nextTestament ||
       search.book !== nextBook ||
       search.focus !== nextFocus ||
@@ -338,7 +327,6 @@ export function BibleGraphMapPage() {
         to: '/bible/graph',
         search: {
           era: nextEra,
-          layout: nextLayout,
           testament: nextTestament,
           book: nextBook,
           focus: nextFocus,
@@ -353,7 +341,6 @@ export function BibleGraphMapPage() {
   }, [
     historyKey,
     visibility,
-    layoutMode,
     selectedEra,
     scopeTestament,
     scopeBook,
@@ -362,7 +349,6 @@ export function BibleGraphMapPage() {
     isolateNeighborhood,
     isolateDepth,
     search.era,
-    search.layout,
     search.testament,
     search.book,
     search.focus,
@@ -427,7 +413,6 @@ export function BibleGraphMapPage() {
       const snap = latestStateRef.current
       writeGraphMapSnapshot(snap.historyKey, {
         visibility: snap.visibility,
-        layoutMode: snap.layoutMode,
         selectedEra: snap.selectedEra,
         testament: snap.testament,
         book: snap.book,
@@ -510,11 +495,15 @@ export function BibleGraphMapPage() {
     const targetId = pendingFocusIdRef.current
     if (!targetId || !projectedGraph.nodeById.has(targetId)) return
     const timer = window.setTimeout(() => {
-      canvasRef.current?.focusNode(targetId)
+      if (effectiveIsolateNodeId === targetId) {
+        canvasRef.current?.zoomToFit()
+      } else {
+        canvasRef.current?.focusNode(targetId)
+      }
       pendingFocusIdRef.current = null
     }, 340)
     return () => window.clearTimeout(timer)
-  }, [projectedGraph, connectionPath])
+  }, [projectedGraph, connectionPath, effectiveIsolateNodeId])
 
   const rankNodes = useCallback(
     (rawQuery: string, excludeId?: string | null) => {
@@ -612,7 +601,6 @@ export function BibleGraphMapPage() {
     latestViewportRef.current = null
     clearLatestGraphMapSnapshot(historyKey)
     setVisibility({ ...DEFAULT_VISIBILITY })
-    setLayoutMode('web')
     setSelectedEra('all')
     setScopeBook(undefined)
     setScopeTestament(undefined)
@@ -1115,7 +1103,6 @@ export function BibleGraphMapPage() {
     !visibility.event ||
     !visibility.location ||
     !visibility.group ||
-    layoutMode !== 'web' ||
     selectedEra !== 'all' ||
     Boolean(scopeBook || scopeTestament) ||
     Boolean(pathTargetId) ||
@@ -1249,7 +1236,6 @@ export function BibleGraphMapPage() {
         <BibleGraphCanvas
           ref={canvasRef}
           graph={projectedGraph}
-          layoutMode={layoutMode}
           selectedNodeId={selectedNodeId}
           isolateDepth={effectiveIsolateNodeId ? isolateDepth : null}
           highlightedPath={connectionPath}
@@ -1451,21 +1437,7 @@ export function BibleGraphMapPage() {
         {/* Mobile Consolidated Controls Panel */}
         {mobileControlsOpen && (
           <div className="pointer-events-auto mt-2 max-h-[calc(100dvh-6rem)] touch-pan-y space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card/95 p-3 shadow-xl backdrop-blur-md sm:hidden">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Layout
-              </p>
-              <SegmentedControl
-                layout="inline"
-                size="sm"
-                ariaLabel="Graph layout mode"
-                options={LAYOUT_OPTIONS}
-                value={layoutMode}
-                onChange={setLayoutMode}
-              />
-            </div>
-
-            <div className="space-y-1.5 border-t border-border/65 pt-2.5">
+            <div className="space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Node Types
               </p>
@@ -1605,15 +1577,6 @@ export function BibleGraphMapPage() {
         {/* Desktop Collapsible Frosted Settings & Filter Panel */}
         {filtersOpen && (
           <div className="pointer-events-auto mt-2 hidden max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/92 p-2 shadow-lg backdrop-blur-md sm:inline-flex">
-            <SegmentedControl
-              layout="inline"
-              size="sm"
-              ariaLabel="Graph layout mode"
-              options={LAYOUT_OPTIONS}
-              value={layoutMode}
-              onChange={setLayoutMode}
-            />
-            <span className="h-5 w-px bg-border/80" aria-hidden="true" />
             {renderFilterPickers()}
             {activeFilterCount > 0 && (
               <Button
@@ -1723,7 +1686,10 @@ export function BibleGraphMapPage() {
       {/* Bottom-Right Floating Zoom, Fit, Key & Reset Controls */}
       <div
         ref={keyContainerRef}
-        className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 z-10 sm:right-4"
+        className={cn(
+          'absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 sm:right-4',
+          keyOpen ? 'z-30' : 'z-10',
+        )}
       >
         {keyOpen && (
           <div

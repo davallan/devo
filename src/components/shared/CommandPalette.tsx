@@ -4,7 +4,6 @@ import { defaultFilter } from 'cmdk'
 import {
   Archive,
   ArrowRight,
-  Asterisk,
   AudioWaveform,
   Bookmark,
   BookMarked,
@@ -17,17 +16,13 @@ import {
   Command as CommandIcon,
   Feather,
   GitBranch,
-  Hash,
   HeartHandshake,
   Highlighter,
   History,
   Library,
   Loader2,
   MapPin,
-  Monitor,
-  Moon,
   NotebookPen,
-  Palette,
   Pause,
   Play,
   Plus,
@@ -36,15 +31,18 @@ import {
   ScrollText,
   Search,
   SearchSparkles,
-  Settings,
+  SlidersHorizontal,
   Sparkles,
   Square,
-  Sun,
   Sunrise,
-  Type,
   X,
 } from 'lucide-react'
-import { ColorPaletteSwatch } from '@/components/shared/PreferenceControls'
+import {
+  QuickPreferencesRootItems,
+  QuickPreferencesView,
+  SearchablePreferenceItems,
+  TIER_PREFERENCE,
+} from '@/components/shared/CommandPalettePreferences'
 import { Button } from '@/components/ui/button'
 import {
   CommandDialog,
@@ -62,11 +60,7 @@ import {
   usePassageAudio,
   usePassageAudioProgress,
 } from '@/contexts/passage-audio-context'
-import {
-  COLOR_PALETTE_LABELS,
-  type ColorTheme,
-  usePreferences,
-} from '@/contexts/preferences-context'
+import { usePreferences } from '@/contexts/preferences-context'
 import { BibleEntityIcon } from '@/features/bible/components/BibleEntityIcon'
 import { AudioScrubberBar } from '@/features/bible/components/AudioScrubberBar'
 import { parseBibleReferenceQuery } from '@/features/bible/data/bibleBooks'
@@ -79,23 +73,12 @@ import {
   formatEventStartDate,
   searchBibleGraphDirectory,
 } from '@/features/bible/lib/theographicApi'
-import { useAppUpdateStatus } from '@/hooks/useAppUpdateStatus'
 import { useDisableMobileBackNav } from '@/hooks/useDisableMobileBackNav'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useTodayDateKey } from '@/hooks/useTodayDateKey'
 import { parseDateKey } from '@/lib/date'
 import { hapticTap } from '@/lib/haptics'
-import { checkForAppUpdate } from '@/lib/pwaUpdate'
 import { cn } from '@/lib/utils'
-
-const QUICK_COLOR_THEMES: readonly ColorTheme[] = [
-  'parchment',
-  'sepia',
-  'sage',
-  'slate',
-  'midnight',
-  'random',
-]
 
 interface CommandPaletteAudioWidgetProps {
   onEnterAmbient: () => void
@@ -370,15 +353,15 @@ function TodayReadingSubItems({
   )
 }
 
-type PaletteMode = 'commands' | 'search'
+type PaletteMode = 'commands' | 'search' | 'preferences'
 
 const TIER_DIRECT_JUMP = '__tier_jump'
 const TIER_GRAPH_MATCH = '__tier_graph'
 const TIER_FALLBACK_SEARCH = '__tier_search'
 
 /**
- * Tiered cmdk filter for Command Mode so matching palette commands and links always
- * outrank secondary Bible Graph matches and fallback search shortcuts when typing.
+ * Tiered cmdk filter for Command Mode so primary navigation and direct Scripture jumps
+ * always outrank secondary Bible Graph matches, search-revealed preferences, and fallback search.
  */
 function paletteCommandFilter(value: string, search: string, keywords?: string[]): number {
   const normalizedSearch = search.trim().replace(/\s+/g, ' ')
@@ -388,16 +371,21 @@ function paletteCommandFilter(value: string, search: string, keywords?: string[]
     return value.includes('meaning') ? 0.15 : 0.1
   }
   if (keywords?.includes(TIER_DIRECT_JUMP)) {
-    return 0.42
+    return 0.56
   }
   if (keywords?.includes(TIER_GRAPH_MATCH)) {
     const cleanKeywords = keywords.filter((k) => k !== TIER_GRAPH_MATCH)
     const base = defaultFilter(value, normalizedSearch, cleanKeywords)
-    return 0.3 + base * 0.1
+    return base > 0 ? 0.44 + base * 0.1 : 0
+  }
+  if (keywords?.includes(TIER_PREFERENCE)) {
+    const cleanKeywords = keywords.filter((k) => k !== TIER_PREFERENCE)
+    const base = defaultFilter(value, normalizedSearch, cleanKeywords)
+    return base > 0 ? 0.25 + base * 0.22 : 0
   }
 
   const base = defaultFilter(value, normalizedSearch, keywords)
-  return base > 0 ? 0.5 + base * 0.5 : 0
+  return base > 0 ? 0.6 + base * 0.4 : 0
 }
 
 interface CommandPaletteProps {
@@ -416,18 +404,16 @@ export function CommandPalette({
   const { isPublicMode } = useAuth()
   const { activeDateKey, setActiveDateKey } = useActiveDate()
   const todayKey = useTodayDateKey()
-  const { theme, setTheme, readingSettings, updateReadingSettings } = usePreferences()
   const audio = usePassageAudio()
   const bibleGraph = useBibleGraph()
   const semantic = useSemanticBible()
-  const updateStatus = useAppUpdateStatus()
-  const isCheckingUpdate = updateStatus === 'checking' || updateStatus === 'update-ready'
   const bibleGraphActive = !isPublicMode && bibleGraph.isActive
   const isMobile = useIsMobile()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<PaletteMode>('commands')
   const isSearchMode = mode === 'search'
+  const isPreferencesMode = mode === 'preferences'
 
   const dateSearch = activeDateKey !== todayKey ? { date: activeDateKey } : {}
   const normalizedQuery = query.trim().replace(/\s+/g, ' ')
@@ -524,10 +510,16 @@ export function CommandPalette({
     onOpenChange(false)
   }
 
-  const switchMode = (nextMode: PaletteMode, focusInput = false) => {
+  const switchMode = (
+    nextMode: PaletteMode,
+    options?: { focusInput?: boolean; clearQuery?: boolean },
+  ) => {
     hapticTap()
     setMode(nextMode)
-    if (focusInput) {
+    if (options?.clearQuery) {
+      setQuery('')
+    }
+    if (options?.focusInput) {
       window.requestAnimationFrame(() => {
         inputRef.current?.focus()
       })
@@ -553,10 +545,8 @@ export function CommandPalette({
     onOpenChange(nextOpen)
   }
 
-  const nextThemeLabel =
-    theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'
-
-  const showAudioWidget = !isSearchMode && audio.isOpen && Boolean(audio.activeTrack) && !isSearching
+  const showAudioWidget =
+    !isSearchMode && !isPreferencesMode && audio.isOpen && Boolean(audio.activeTrack) && !isSearching
   const childItemClassName = !isSearching
     ? 'min-h-[38px] py-2 text-foreground/90 sm:min-h-0 sm:py-1.5'
     : undefined
@@ -788,183 +778,19 @@ export function CommandPalette({
       )}
       {!isPublicMode && (
         <>
-          <CommandItem
-            value="Settings preferences appearance audio addons offline meaning search"
-            onSelect={() => runAction(() => void navigate({ to: '/settings' }))}
-          >
-            <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="font-medium">Settings</span>
-          </CommandItem>
-          <CommandSubGroup nested={!isSearching}>
-            <CommandItem
-              value="Toggle Red Letters words of Christ Jesus"
-              className={childItemClassName}
-              onSelect={() =>
-                runToggle(
-                  () => void updateReadingSettings({ redLetters: !readingSettings.redLetters }),
-                )
-              }
-            >
-              <Type className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>{readingSettings.redLetters ? 'Hide Red Letters' : 'Show Red Letters'}</span>
-              <CommandShortcut>{readingSettings.redLetters ? 'On' : 'Off'}</CommandShortcut>
-            </CommandItem>
-            <CommandItem
-              value="Toggle Verse Numbers chapter numbers"
-              className={childItemClassName}
-              onSelect={() =>
-                runToggle(
-                  () =>
-                    void updateReadingSettings({
-                      showVerseNumbers: !readingSettings.showVerseNumbers,
-                    }),
-                )
-              }
-            >
-              <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>
-                {readingSettings.showVerseNumbers ? 'Hide Verse Numbers' : 'Show Verse Numbers'}
-              </span>
-              <CommandShortcut>{readingSettings.showVerseNumbers ? 'On' : 'Off'}</CommandShortcut>
-            </CommandItem>
-            <CommandItem
-              value="Toggle Footnotes markers cross references study notes"
-              className={childItemClassName}
-              onSelect={() =>
-                runToggle(
-                  () =>
-                    void updateReadingSettings({
-                      showFootnotes: !readingSettings.showFootnotes,
-                    }),
-                )
-              }
-            >
-              <Asterisk className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>{readingSettings.showFootnotes ? 'Hide Footnotes' : 'Show Footnotes'}</span>
-              <CommandShortcut>{readingSettings.showFootnotes ? 'On' : 'Off'}</CommandShortcut>
-            </CommandItem>
-            <CommandItem
-              value="Switch Theme appearance dark light mode"
-              className={childItemClassName}
-              onSelect={() => runToggle(() => setTheme(theme === 'dark' ? 'light' : 'dark'))}
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <Moon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span>{nextThemeLabel}</span>
-            </CommandItem>
-            {theme !== 'system' && (
-              <CommandItem
-                value="Use System Theme auto appearance"
-                className={childItemClassName}
-                onSelect={() => runToggle(() => setTheme('system'))}
-              >
-                <Monitor
-                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span>Use System Theme</span>
-              </CommandItem>
-            )}
-            {!isSearching ? (
-              <CommandItem
-                value="Color Palette Theme Switcher parchment sepia sage slate midnight random"
-                className={childItemClassName}
-                onSelect={() => {
-                  const idx = QUICK_COLOR_THEMES.indexOf(readingSettings.colorTheme)
-                  const next = QUICK_COLOR_THEMES[(idx + 1) % QUICK_COLOR_THEMES.length]!
-                  runToggle(() => void updateReadingSettings({ colorTheme: next }))
-                }}
-              >
-                <Palette
-                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="truncate">
-                  Color ·{' '}
-                  <span className="text-muted-foreground">
-                    {COLOR_PALETTE_LABELS[readingSettings.colorTheme]}
-                  </span>
-                </span>
-                <span
-                  role="group"
-                  aria-label="Quick color palette switcher"
-                  className="ml-auto flex shrink-0 items-center gap-1.5"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {QUICK_COLOR_THEMES.map((id) => {
-                    const active = readingSettings.colorTheme === id
-                    const label = COLOR_PALETTE_LABELS[id]
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-label={`Switch color palette to ${label}`}
-                        aria-pressed={active}
-                        title={label}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          runToggle(() => void updateReadingSettings({ colorTheme: id }))
-                        }}
-                        className={cn(
-                          'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          active && 'ring-2 ring-primary ring-offset-1 ring-offset-popover',
-                        )}
-                      >
-                        <ColorPaletteSwatch themeId={id} className="h-4 w-4" />
-                      </button>
-                    )
-                  })}
-                </span>
-              </CommandItem>
-            ) : (
-              QUICK_COLOR_THEMES.map((id) => {
-                const label = COLOR_PALETTE_LABELS[id]
-                const active = readingSettings.colorTheme === id
-                return (
-                  <CommandItem
-                    key={`color-theme:${id}`}
-                    value={`Color Palette Theme ${label} appearance`}
-                    onSelect={() =>
-                      runToggle(() => void updateReadingSettings({ colorTheme: id }))
-                    }
-                  >
-                    <ColorPaletteSwatch themeId={id} className="h-4 w-4" />
-                    <span>Color: {label}</span>
-                    {active && <CommandShortcut>Active</CommandShortcut>}
-                  </CommandItem>
-                )
-              })
-            )}
-            <CommandItem
-              value="Check for Updates refresh app version reload pwa"
-              className={childItemClassName}
-              onSelect={() =>
-                runAction(() => {
-                  if (!isCheckingUpdate) {
-                    void checkForAppUpdate()
-                  }
-                })
-              }
-            >
-              <RefreshCw
-                className={cn(
-                  'h-3.5 w-3.5 shrink-0 text-muted-foreground',
-                  isCheckingUpdate && 'animate-spin text-primary',
-                )}
-                aria-hidden="true"
-              />
-              <span>Check for Updates</span>
-              {isCheckingUpdate && (
-                <CommandShortcut>
-                  {updateStatus === 'update-ready' ? 'Updating…' : 'Checking…'}
-                </CommandShortcut>
-              )}
-            </CommandItem>
-          </CommandSubGroup>
+          <QuickPreferencesRootItems
+            onOpenQuickPreferences={() =>
+              switchMode('preferences', { clearQuery: true, focusInput: !isMobile })
+            }
+            onOpenFullSettings={() => runAction(() => void navigate({ to: '/settings' }))}
+          />
+          {isSearching && (
+            <SearchablePreferenceItems
+              usePreferenceTier
+              onRunToggle={runToggle}
+              onRunAction={runAction}
+            />
+          )}
         </>
       )}
     </CommandGroup>
@@ -977,22 +803,30 @@ export function CommandPalette({
       commandProps={{
         loop: true,
         shouldFilter: !isSearchMode,
-        filter: paletteCommandFilter,
+        filter: isPreferencesMode ? undefined : paletteCommandFilter,
       }}
       mobileFooterAction={
         <button
           type="button"
-          aria-pressed={isSearchMode}
-          aria-label={isSearchMode ? 'Switch back to commands' : 'Switch to search mode'}
-          onClick={() => switchMode(isSearchMode ? 'commands' : 'search', !isSearchMode)}
+          aria-pressed={isSearchMode || isPreferencesMode}
+          aria-label={
+            isSearchMode || isPreferencesMode
+              ? 'Switch back to commands'
+              : 'Switch to search mode'
+          }
+          onClick={() =>
+            isSearchMode || isPreferencesMode
+              ? switchMode('commands', { clearQuery: isPreferencesMode })
+              : switchMode('search', { focusInput: true })
+          }
           className={cn(
             'flex h-12 w-12 cursor-pointer items-center justify-center rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            isSearchMode
+            isSearchMode || isPreferencesMode
               ? 'border-primary/50 bg-primary text-primary-foreground hover:bg-primary/90'
               : 'border-border/80 bg-popover/95 text-primary hover:bg-accent dark:border-foreground/15',
           )}
         >
-          {isSearchMode ? (
+          {isSearchMode || isPreferencesMode ? (
             <CommandIcon className="h-5 w-5" aria-hidden="true" />
           ) : (
             <SearchSparkles className="h-5 w-5" aria-hidden="true" />
@@ -1008,35 +842,45 @@ export function CommandPalette({
         onKeyDown={(e) => {
           if (e.key === 'Tab') {
             e.preventDefault()
-            switchMode(isSearchMode ? 'commands' : 'search')
-          } else if (e.key === 'Backspace' && isSearchMode && query.length === 0) {
+            if (isPreferencesMode) {
+              switchMode('commands', { clearQuery: true })
+            } else {
+              switchMode(isSearchMode ? 'commands' : 'search')
+            }
+          } else if (
+            e.key === 'Backspace' &&
+            (isSearchMode || isPreferencesMode) &&
+            query.length === 0
+          ) {
             e.preventDefault()
-            switchMode('commands')
+            switchMode('commands', { clearQuery: isPreferencesMode })
           }
         }}
         leading={
           isSearchMode ? (
             <SearchSparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          ) : isPreferencesMode ? (
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           ) : undefined
         }
         trailing={
-          isSearchMode ? (
+          isSearchMode || isPreferencesMode ? (
             <button
               type="button"
-              onClick={() => switchMode('commands')}
+              onClick={() => switchMode('commands', { clearQuery: isPreferencesMode })}
               aria-label="Back to commands"
               className="hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
             >
               <CommandIcon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Commands</span>
               <kbd className="rounded border border-primary/25 bg-background/70 px-1 py-px font-sans text-[10px] font-medium text-primary/80">
-                Tab
+                {isPreferencesMode ? '⌫' : 'Tab'}
               </kbd>
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => switchMode('search', true)}
+              onClick={() => switchMode('search', { focusInput: true })}
               aria-label="Switch to semantic search mode"
               className="hidden h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-muted/55 px-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
             >
@@ -1053,12 +897,30 @@ export function CommandPalette({
             ? bibleGraphActive
               ? 'Search Scripture, timeline & people…'
               : 'Search Scripture by meaning or reference…'
-            : 'Jump to a verse, page, or action…'
+            : isPreferencesMode
+              ? 'Filter quick preferences…'
+              : 'Jump to a verse, page, or action…'
         }
-        aria-label={isSearchMode ? 'Semantic Scripture and timeline search' : 'Command palette search'}
+        aria-label={
+          isSearchMode
+            ? 'Semantic Scripture and timeline search'
+            : isPreferencesMode
+              ? 'Filter quick preferences'
+              : 'Command palette search'
+        }
       />
       <CommandList>
-        {isSearchMode ? (
+        {isPreferencesMode ? (
+          <>
+            <CommandEmpty>No matching preferences.</CommandEmpty>
+            <QuickPreferencesView
+              isSearching={isSearching}
+              onRunToggle={runToggle}
+              onRunAction={runAction}
+              onOpenFullSettings={() => runAction(() => void navigate({ to: '/settings' }))}
+            />
+          </>
+        ) : isSearchMode ? (
           <>
             {/* Dedicated Search Mode: clean empty state & quick links */}
             {!isSearching ? (
@@ -1443,7 +1305,7 @@ export function CommandPalette({
                       <CommandItem
                         value={`${normalizedQuery} search mode meaning`}
                         keywords={[TIER_FALLBACK_SEARCH, 'search', 'bible', 'semantic', 'timeline']}
-                        onSelect={() => switchMode('search', true)}
+                        onSelect={() => switchMode('search', { focusInput: true })}
                       >
                         <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                         <span className="truncate">Search “{normalizedQuery}” in Search Mode</span>

@@ -1,5 +1,4 @@
 import type {
-  GraphLayoutMode,
   GraphNodeType,
   NodeTypeVisibility,
 } from '@/features/bible/lib/bibleGraphMap'
@@ -13,7 +12,6 @@ export interface GraphViewport {
 
 export interface GraphMapSnapshot {
   visibility: NodeTypeVisibility
-  layoutMode: GraphLayoutMode
   selectedEra: BiblicalEraId
   testament?: 'OT' | 'NT'
   book?: string
@@ -41,7 +39,6 @@ const VALID_ERAS = new Set<BiblicalEraId>([
   'early-church',
 ])
 
-const VALID_LAYOUTS = new Set<GraphLayoutMode>(['web', 'timeline'])
 const VALID_LAYERS: readonly GraphNodeType[] = ['person', 'event', 'location', 'group']
 
 const snapshotCache = new Map<string, GraphMapSnapshot>()
@@ -101,8 +98,6 @@ function hydrateCache(): void {
       const item = value as Record<string, unknown>
       if (
         isValidVisibility(item.visibility) &&
-        typeof item.layoutMode === 'string' &&
-        VALID_LAYOUTS.has(item.layoutMode as GraphLayoutMode) &&
         typeof item.selectedEra === 'string' &&
         VALID_ERAS.has(item.selectedEra as BiblicalEraId) &&
         (item.selectedNodeId === null || typeof item.selectedNodeId === 'string') &&
@@ -115,7 +110,6 @@ function hydrateCache(): void {
       ) {
         snapshotCache.set(key, {
           visibility: item.visibility,
-          layoutMode: item.layoutMode as GraphLayoutMode,
           selectedEra: item.selectedEra as BiblicalEraId,
           testament:
             item.testament === 'OT' || item.testament === 'NT' ? item.testament : undefined,

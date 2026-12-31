@@ -1,9 +1,7 @@
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
-import { BIBLICAL_ERAS, type BiblicalEraId } from '@/features/bible/lib/theographicApi'
+import type { BiblicalEraId } from '@/features/bible/lib/theographicApi'
 
 export type GraphNodeType = 'person' | 'event' | 'location' | 'group'
-
-export type GraphLayoutMode = 'web' | 'timeline'
 
 export type RawGraphEdgeKind =
   | 'ep'
@@ -56,8 +54,6 @@ export interface VisibleGraphNode extends RawBibleGraphNode {
   totalDegree: number
   /** Visual radius in canvas coordinates. */
   radius: number
-  /** Precomputed chronological X in canvas coordinates. */
-  timelineX: number
   x?: number
   y?: number
   vx?: number
@@ -150,55 +146,6 @@ export function getEdgeEndpointId(endpoint: string | VisibleGraphNode): string {
 
 export function getUndirectedPairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
-}
-
-export const TIMELINE_ERA_BANDS: ReadonlyArray<{
-  id: Exclude<BiblicalEraId, 'all'>
-  label: string
-  shortLabel: string
-  rangeLabel: string
-  xStart: number
-  xEnd: number
-  xCenter: number
-}> = BIBLICAL_ERAS.map((era, idx) => {
-  const totalWidth = 1120
-  const bandWidth = totalWidth / BIBLICAL_ERAS.length
-  const xStart = -totalWidth / 2 + idx * bandWidth
-  const xEnd = xStart + bandWidth
-  return {
-    id: era.id,
-    label: era.label,
-    shortLabel: era.shortLabel,
-    rangeLabel: era.rangeLabel,
-    xStart,
-    xEnd,
-    xCenter: xStart + bandWidth / 2,
-  }
-})
-
-const ERA_BAND_BY_ID = new Map(TIMELINE_ERA_BANDS.map((b) => [b.id, b]))
-
-const ERA_YEAR_BOUNDS: Record<Exclude<BiblicalEraId, 'all'>, [number, number]> = {
-  patriarchs: [-4004, -1500],
-  exodus: [-1499, -1380],
-  judges: [-1379, -1055],
-  'united-kingdom': [-1054, -974],
-  'divided-kingdom': [-973, -586],
-  'exile-return': [-585, -10],
-  'life-of-jesus': [-9, 30],
-  'early-church': [31, 100],
-}
-
-/** Maps a node cleanly to an X coordinate inside its Biblical Era's horizontal band. */
-export function projectTimelineX(node: RawBibleGraphNode): number {
-  const band = ERA_BAND_BY_ID.get(node.era) ?? TIMELINE_ERA_BANDS[0]!
-  if (typeof node.year === 'number' && Number.isFinite(node.year)) {
-    const [minY, maxY] = ERA_YEAR_BOUNDS[node.era]
-    const span = Math.max(1, maxY - minY)
-    const t = Math.max(0.08, Math.min(0.92, (node.year - minY) / span))
-    return Number((band.xStart + t * (band.xEnd - band.xStart)).toFixed(1))
-  }
-  return band.xCenter
 }
 
 function computeNodeRadius(type: GraphNodeType, degree: number, refs: number): number {
@@ -507,7 +454,6 @@ export function buildVisibleBibleGraph(
       degree,
       totalDegree: totDeg,
       radius: computeNodeRadius(raw.type, degree, raw.refs),
-      timelineX: projectTimelineX(raw),
     }
     nodes.push(visibleNode)
     nodeById.set(id, visibleNode)

@@ -375,7 +375,6 @@ const bibleTimelineRoute = createRoute({
 })
 
 const VALID_GRAPH_LAYERS = new Set(['person', 'event', 'location', 'group'])
-const VALID_GRAPH_LAYOUTS = new Set(['web', 'timeline'])
 
 const bibleGraphMapRoute = createRoute({
   getParentRoute: () => bibleRoute,
@@ -392,7 +391,6 @@ const bibleGraphMapRoute = createRoute({
       | 'exile-return'
       | 'life-of-jesus'
       | 'early-church'
-    layout?: 'web' | 'timeline'
     testament?: 'OT' | 'NT'
     book?: string
     focus?: string
@@ -426,12 +424,6 @@ const bibleGraphMapRoute = createRoute({
         : undefined
     const depth =
       isolate && (search.depth === 2 || search.depth === '2') ? 2 : undefined
-    const layout =
-      typeof search.layout === 'string' &&
-      VALID_GRAPH_LAYOUTS.has(search.layout) &&
-      search.layout !== 'web'
-        ? (search.layout as 'timeline')
-        : undefined
     const book =
       typeof search.book === 'string' && search.book.trim()
         ? search.book.trim().toUpperCase()
@@ -453,7 +445,6 @@ const bibleGraphMapRoute = createRoute({
               | 'life-of-jesus'
               | 'early-church')
           : undefined,
-      layout,
       testament,
       book,
       focus,

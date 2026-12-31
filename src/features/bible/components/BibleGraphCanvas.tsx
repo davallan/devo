@@ -14,10 +14,8 @@ import {
   type ConnectionPathResult,
   getEdgeEndpointId,
   getUndirectedPairKey,
-  type GraphLayoutMode,
   type GraphNodeType,
   type ProjectedBibleGraph,
-  TIMELINE_ERA_BANDS,
   type VisibleGraphEdge,
   type VisibleGraphNode,
 } from '@/features/bible/lib/bibleGraphMap'
@@ -37,7 +35,6 @@ export interface BibleGraphCanvasHandle {
 
 interface BibleGraphCanvasProps {
   graph: ProjectedBibleGraph
-  layoutMode: GraphLayoutMode
   selectedNodeId: string | null
   /** Active neighborhood isolation depth (`1` or `2`), or `null` when showing the full graph. */
   isolateDepth?: 1 | 2 | null
@@ -87,9 +84,6 @@ interface CanvasThemePalette {
   intraFirstHopEdgeColor: string
   whisperEdgeColor: string
   dimEdgeColor: string
-  backdropGridColor: string
-  backdropBandTint: string
-  backdropLabelColor: string
   labelPillBg: string
   labelPillBorder: string
 }
@@ -123,9 +117,6 @@ function readCanvasPalette(): CanvasThemePalette {
       intraFirstHopEdgeColor: 'rgba(120, 113, 108, 0.14)',
       whisperEdgeColor: hexToRgba(nodeColors.event, 0.1),
       dimEdgeColor: 'rgba(120, 113, 108, 0.04)',
-      backdropGridColor: 'rgba(120, 113, 108, 0.11)',
-      backdropBandTint: 'rgba(120, 113, 108, 0.045)',
-      backdropLabelColor: 'rgba(120, 113, 108, 0.52)',
       labelPillBg: 'rgba(255, 255, 255, 0.92)',
       labelPillBorder: 'rgba(28, 25, 23, 0.14)',
     }
@@ -170,9 +161,6 @@ function readCanvasPalette(): CanvasThemePalette {
     intraFirstHopEdgeColor: isDark ? 'rgba(168, 162, 158, 0.14)' : 'rgba(120, 113, 108, 0.14)',
     whisperEdgeColor: hexToRgba(nodeColors.event, isDark ? 0.1 : 0.09),
     dimEdgeColor: isDark ? 'rgba(168, 162, 158, 0.04)' : 'rgba(120, 113, 108, 0.045)',
-    backdropGridColor: isDark ? 'rgba(168, 162, 158, 0.1)' : 'rgba(120, 113, 108, 0.11)',
-    backdropBandTint: isDark ? 'rgba(245, 242, 236, 0.025)' : 'rgba(28, 25, 23, 0.028)',
-    backdropLabelColor: isDark ? 'rgba(168, 162, 158, 0.52)' : 'rgba(120, 113, 108, 0.56)',
     labelPillBg: isDark ? 'rgba(24, 22, 19, 0.92)' : 'rgba(255, 255, 255, 0.93)',
     labelPillBorder: isDark ? 'rgba(245, 242, 236, 0.18)' : 'rgba(28, 25, 23, 0.14)',
   }
@@ -236,54 +224,10 @@ function drawNodeShape(
   }
 }
 
-function drawTimelineBackdrop(
-  ctx: CanvasRenderingContext2D,
-  globalScale: number,
-  palette: CanvasThemePalette,
-) {
-  ctx.save()
-  const bandTop = -360
-  const bandBottom = 360
-
-  for (let i = 0; i < TIMELINE_ERA_BANDS.length; i++) {
-    const band = TIMELINE_ERA_BANDS[i]!
-    const w = band.xEnd - band.xStart
-
-    if (i % 2 === 1) {
-      ctx.fillStyle = palette.backdropBandTint
-      ctx.fillRect(band.xStart, bandTop, w, bandBottom - bandTop)
-    }
-
-    // Vertical divider
-    ctx.strokeStyle = palette.backdropGridColor
-    ctx.lineWidth = Math.max(0.5, 0.9 / Math.max(0.4, globalScale))
-    ctx.beginPath()
-    ctx.moveTo(band.xStart, bandTop)
-    ctx.lineTo(band.xStart, bandBottom)
-    ctx.stroke()
-
-    // Era header watermark at top & bottom of column
-    const titleSize = Math.max(8, Math.min(18, 13 / Math.sqrt(Math.max(0.45, globalScale))))
-    const subSize = titleSize * 0.72
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-
-    ctx.font = `600 ${titleSize}px "Iowan Old Style", Georgia, serif`
-    ctx.fillStyle = palette.backdropLabelColor
-    ctx.fillText(band.shortLabel, band.xCenter, bandTop + 18)
-
-    ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
-    ctx.fillText(band.rangeLabel, band.xCenter, bandTop + 18 + titleSize * 1.35)
-  }
-
-  ctx.restore()
-}
-
 export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCanvasProps>(
   function BibleGraphCanvas(
     {
       graph,
-      layoutMode,
       selectedNodeId,
       isolateDepth = null,
       highlightedPath,
@@ -304,8 +248,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     const isolateDepthRef = useRef<1 | 2 | null>(isolateDepth)
     const highlightedPathRef = useRef<ConnectionPathResult | null>(highlightedPath ?? null)
     const hasRightOverlayRef = useRef<boolean>(hasRightOverlay)
-    const layoutModeRef = useRef<GraphLayoutMode>(layoutMode)
-    const prevLayoutModeRef = useRef<GraphLayoutMode>(layoutMode)
     const graphRef = useRef<ProjectedBibleGraph>(graph)
     const onSelectRef = useRef(onSelectNode)
     const onHoverRef = useRef(onHoverNode)
@@ -345,7 +287,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       isolateDepthRef.current = isolateDepth
       highlightedPathRef.current = highlightedPath ?? null
       hasRightOverlayRef.current = hasRightOverlay
-      layoutModeRef.current = layoutMode
       graphRef.current = graph
       onSelectRef.current = onSelectNode
       onHoverRef.current = onHoverNode
@@ -358,7 +299,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       isolateDepth,
       highlightedPath,
       hasRightOverlay,
-      layoutMode,
       graph,
       onSelectNode,
       onHoverNode,
@@ -724,14 +664,11 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         .warmupTicks(80)
         .cooldownTicks(140)
         .nodeLabel('')
-        .onRenderFramePre((ctx, globalScale) => {
+        .onRenderFramePre(() => {
           baseLabels.length = 0
           focusLabels.length = 0
           deferredSelectedNode = null
           deferredHoveredNode = null
-          if (layoutModeRef.current === 'timeline') {
-            drawTimelineBackdrop(ctx, globalScale, paletteRef.current)
-          }
         })
         .linkWidth((link) => {
           const path = highlightedPathRef.current
@@ -746,7 +683,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
                 : link.kind === 'arc'
                   ? 1.15
                   : link.kind === 'seq'
-                    ? layoutModeRef.current === 'timeline' || isEventsOnlyOverview()
+                    ? isEventsOnlyOverview()
                       ? 1.15
                       : 0.65
                     : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
@@ -804,7 +741,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
             return isHighlighted ? palette.groupEdgeColor : palette.groupEdgeColor
           }
           if (link.kind === 'seq') {
-            if (isHighlighted || layoutModeRef.current === 'timeline' || isEventsOnlyOverview()) {
+            if (isHighlighted || isEventsOnlyOverview()) {
               return palette.seqEdgeColor
             }
             return palette.whisperEdgeColor
@@ -1031,17 +968,19 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           if (vp) onViewportChangeRef.current?.(vp)
         })
         .onEngineStop(() => {
-          if (layoutModeRef.current === 'web') {
-            const savedPositions = getSavedGraphNodePositions()
-            for (const n of fg.graphData().nodes) {
-              if (typeof n.x === 'number' && typeof n.y === 'number') {
-                savedPositions.set(n.id, { x: n.x, y: n.y })
-              }
+          const savedPositions = getSavedGraphNodePositions()
+          for (const n of fg.graphData().nodes) {
+            if (typeof n.x === 'number' && typeof n.y === 'number') {
+              savedPositions.set(n.id, { x: n.x, y: n.y })
             }
           }
           if (pendingFitRef.current) {
             pendingFitRef.current = false
-            fg.zoomToFit(420, 48)
+            fitNodeSubset(undefined, {
+              duration: 420,
+              padding: 56,
+              expectInspector: hasRightOverlayRef.current,
+            })
           }
         })
 
@@ -1093,45 +1032,42 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       let downClientX = 0
       let downClientY = 0
       let didDragNode = false
-      let didPanCanvas = false
       let reheatedForDrag = false
 
       const finishPointerGesture = (shouldHandleClick: boolean, clientX: number, clientY: number) => {
         const node = pressedNode
         const dragged = didDragNode
-        const panned = didPanCanvas
 
         activePointerId = null
         pressedNode = null
         didDragNode = false
-        didPanCanvas = false
         reheatedForDrag = false
         fg.enablePanInteraction(true)
 
         if (node && dragged) {
           node.fx = undefined
           node.fy = undefined
-          if (layoutModeRef.current === 'web' && typeof node.x === 'number' && typeof node.y === 'number') {
+          if (typeof node.x === 'number' && typeof node.y === 'number') {
             getSavedGraphNodePositions().set(node.id, { x: node.x, y: node.y })
           }
           container.style.cursor = 'pointer'
           return
         }
 
+        if (!node) {
+          container.style.cursor = 'grab'
+          return
+        }
+
         if (!shouldHandleClick) return
 
         const clickMoveDist = Math.hypot(clientX - downClientX, clientY - downClientY)
-        if (node && clickMoveDist <= 6) {
+        if (clickMoveDist <= 6) {
           pendingFitRef.current = false
           selectedNodeIdRef.current = node.id
           syncActiveParticles(fg, node.id, highlightedPathRef.current)
           onSelectRef.current(node.id)
           flyToNode(node.id, 380, 1.8, 2.1)
-        } else if (!node && !panned && clickMoveDist <= 6) {
-          pendingFitRef.current = false
-          selectedNodeIdRef.current = null
-          syncActiveParticles(fg, null, highlightedPathRef.current)
-          onSelectRef.current(null)
         }
       }
 
@@ -1148,7 +1084,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           activePointerId = null
           pressedNode = null
           didDragNode = false
-          didPanCanvas = true
           fg.enablePanInteraction(true)
           return
         }
@@ -1157,7 +1092,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         downClientX = e.clientX
         downClientY = e.clientY
         didDragNode = false
-        didPanCanvas = false
         reheatedForDrag = false
 
         const hit = findNodeAtClientPoint(e.clientX, e.clientY, e.pointerType === 'touch')
@@ -1182,9 +1116,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               pressedNode.y = gy
               pressedNode.fx = gx
               pressedNode.fy = gy
-              if (layoutModeRef.current === 'web') {
-                getSavedGraphNodePositions().set(pressedNode.id, { x: gx, y: gy })
-              }
+              getSavedGraphNodePositions().set(pressedNode.id, { x: gx, y: gy })
               if (!reheatedForDrag) {
                 reheatedForDrag = true
                 fg.d3ReheatSimulation()
@@ -1193,7 +1125,6 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               requestRedraw(fg)
             }
           } else if (moved > 5) {
-            didPanCanvas = true
             container.style.cursor = 'grabbing'
           }
           return
@@ -1264,12 +1195,10 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       })
 
       return () => {
-        if (layoutModeRef.current === 'web') {
-          const savedPositions = getSavedGraphNodePositions()
-          for (const n of fg.graphData().nodes) {
-            if (typeof n.x === 'number' && typeof n.y === 'number') {
-              savedPositions.set(n.id, { x: n.x, y: n.y })
-            }
+        const savedPositions = getSavedGraphNodePositions()
+        for (const n of fg.graphData().nodes) {
+          if (typeof n.x === 'number' && typeof n.y === 'number') {
+            savedPositions.set(n.id, { x: n.x, y: n.y })
           }
         }
         container.removeEventListener('pointerdown', handlePointerDown, { capture: true })
@@ -1285,24 +1214,15 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       }
     }, [])
 
-    // Update graph data & configure layout forces whenever graph or layoutMode changes
+    // Update graph data & configure Airy constellation forces whenever graph changes
     useEffect(() => {
       const fg = fgRef.current
       if (!fg) return
 
-      const layoutChanged = prevLayoutModeRef.current !== layoutMode
-      prevLayoutModeRef.current = layoutMode
-
       const savedPositions = getSavedGraphNodePositions()
       let reusedCount = 0
 
-      const positionedNodes: VisibleGraphNode[] = graph.nodes.map((n, idx) => {
-        if (layoutMode === 'timeline') {
-          const spreadY = ((idx % 19) - 9) * 24
-          return { ...n, x: n.timelineX, y: spreadY, fx: undefined, fy: undefined }
-        }
-
-        // Standard Web constellation mode
+      const positionedNodes: VisibleGraphNode[] = graph.nodes.map((n) => {
         const prev = savedPositions.get(n.id)
         if (prev) {
           reusedCount += 1
@@ -1318,11 +1238,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       }))
 
       const nodeCount = positionedNodes.length
-      const mostlyRestoredWeb =
-        layoutMode === 'web' && !layoutChanged && nodeCount > 0 && reusedCount >= nodeCount * 0.85
-
-      fg.warmupTicks(mostlyRestoredWeb ? 0 : 80)
-      fg.cooldownTicks(mostlyRestoredWeb ? 28 : 130)
+      const mostlyRestored = nodeCount > 0 && reusedCount >= nodeCount * 0.85
 
       const chargeForce = fg.d3Force('charge') as
         | { strength?: (s: number) => unknown; distanceMax?: (d: number) => unknown }
@@ -1336,60 +1252,49 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
       const degreeById = new Map(positionedNodes.map((n) => [n.id, Math.max(1, n.degree)]))
 
-      if (layoutMode === 'timeline') {
-        chargeForce?.strength?.(-62)
-        chargeForce?.distanceMax?.(190)
-        linkForce?.distance?.((l) => (l.kind === 'seq' || l.kind === 'arc' ? 28 : 38))
-        linkForce?.strength?.((l) => (l.kind === 'seq' || l.kind === 'arc' ? 0.35 : 0.12))
-        fg.d3Force(
-          'collide',
-          forceCollide<VisibleGraphNode>((n) => n.radius + 7.5).iterations(2),
-        )
-        fg.d3Force('x', forceX<VisibleGraphNode>((n) => n.timelineX).strength(0.68))
-        fg.d3Force('y', forceY(0).strength(0.11))
-      } else {
-        const isSmallGraph = nodeCount <= 55
-        const isMediumGraph = nodeCount <= 180
-        const chargeStrength = isSmallGraph ? -180 : isMediumGraph ? -115 : -85
-        const chargeDistMax = isSmallGraph ? 320 : isMediumGraph ? 280 : 260
-        const baseLinkDist = isSmallGraph ? 56 : isMediumGraph ? 42 : 36
+      const isSmallGraph = nodeCount <= 55
+      const isMediumGraph = nodeCount <= 180
 
-        chargeForce?.strength?.(chargeStrength)
-        chargeForce?.distanceMax?.(chargeDistMax)
-        linkForce?.distance?.((l) =>
-          l.kind === 'fam'
-            ? baseLinkDist * 0.85
-            : l.kind === 'seq' || l.kind === 'arc'
-              ? baseLinkDist * 1.1
-              : baseLinkDist,
-        )
-        linkForce?.strength?.((l) => {
-          const degA = degreeById.get(getEdgeEndpointId(l.source)) ?? 1
-          const degB = degreeById.get(getEdgeEndpointId(l.target)) ?? 1
-          const normalized = 1 / Math.sqrt(Math.max(1, Math.min(degA, degB)))
-          return l.kind === 'seq' || l.kind === 'arc' ? normalized * 0.35 : normalized * 0.7
-        })
-        fg.d3Force(
-          'collide',
-          forceCollide<VisibleGraphNode>((n) => n.radius + (isSmallGraph ? 11 : 9)).iterations(2),
-        )
-        // Light core gravity keeps clusters airy & readable while gently tucking tiny islands nearby
-        fg.d3Force(
-          'x',
-          forceX<VisibleGraphNode>(0).strength((n) =>
-            isSmallGraph ? 0.04 : n.degree <= 2 ? 0.095 : 0.05,
-          ),
-        )
-        fg.d3Force(
-          'y',
-          forceY<VisibleGraphNode>(0).strength((n) =>
-            isSmallGraph ? 0.04 : n.degree <= 2 ? 0.095 : 0.05,
-          ),
-        )
-      }
+      fg.warmupTicks(mostlyRestored ? 0 : 110)
+      fg.cooldownTicks(mostlyRestored ? 28 : 165)
+
+      const chargeStrength = isSmallGraph ? -220 : isMediumGraph ? -175 : -150
+      const baseLinkDist = isSmallGraph ? 64 : isMediumGraph ? 58 : 54
+
+      chargeForce?.strength?.(chargeStrength)
+      chargeForce?.distanceMax?.(440)
+      linkForce?.distance?.((l) =>
+        l.kind === 'fam'
+          ? baseLinkDist * 0.85
+          : l.kind === 'seq' || l.kind === 'arc'
+            ? baseLinkDist * 1.15
+            : baseLinkDist,
+      )
+      linkForce?.strength?.((l) => {
+        const degA = degreeById.get(getEdgeEndpointId(l.source)) ?? 1
+        const degB = degreeById.get(getEdgeEndpointId(l.target)) ?? 1
+        const normalized = 1 / Math.sqrt(Math.max(1, Math.min(degA, degB)))
+        return l.kind === 'seq' || l.kind === 'arc' ? normalized * 0.32 : normalized * 0.62
+      })
+      fg.d3Force(
+        'collide',
+        forceCollide<VisibleGraphNode>((n) => n.radius + (isSmallGraph ? 15 : 14)).iterations(3),
+      )
+      fg.d3Force(
+        'x',
+        forceX<VisibleGraphNode>(0).strength((n) =>
+          isSmallGraph ? 0.028 : n.degree <= 2 ? 0.048 : 0.022,
+        ),
+      )
+      fg.d3Force(
+        'y',
+        forceY<VisibleGraphNode>(0).strength((n) =>
+          isSmallGraph ? 0.028 : n.degree <= 2 ? 0.048 : 0.022,
+        ),
+      )
 
       const viewportToRestore = initialViewportRef.current
-      if (viewportToRestore && !layoutChanged) {
+      if (viewportToRestore) {
         initialViewportRef.current = null
         pendingFitRef.current = false
         fg.graphData({ nodes: positionedNodes, links: clonedLinks })
@@ -1407,7 +1312,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       pendingFitRef.current = true
       fg.graphData({ nodes: positionedNodes, links: clonedLinks })
       syncActiveParticles(fg, selectedNodeIdRef.current, highlightedPathRef.current)
-    }, [graph, layoutMode])
+    }, [graph])
 
     return (
       <div
