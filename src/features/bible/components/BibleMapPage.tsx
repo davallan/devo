@@ -34,6 +34,7 @@ import { SearchScopePicker } from '@/features/bible/components/SearchScopePicker
 import { TimelineEraPicker } from '@/features/bible/components/TimelineEraPicker'
 import { getBibleBook, type Testament } from '@/features/bible/data/bibleBooks'
 import { useBibleGraph, useTheographicEntity } from '@/features/bible/hooks/useBibleGraph'
+import { usePreventViewportZoom } from '@/features/bible/hooks/usePreventViewportZoom'
 import {
   type AtlasCameraState,
   clearLatestAtlasSnapshot,
@@ -79,6 +80,8 @@ export function BibleMapPage() {
   const search = useSearch({ from: '/bible/map' })
   const bibleGraph = useBibleGraph()
   const mapRef = useRef<BibleAtlasCanvasHandle | null>(null)
+
+  usePreventViewportZoom(bibleGraph.isActive)
 
   const historyKey =
     (location.state as { __TSR_key?: string } | undefined)?.__TSR_key ?? location.href
@@ -738,7 +741,7 @@ export function BibleMapPage() {
     <div
       role="group"
       aria-label="Filter by place type"
-      className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="pointer-events-auto flex touch-pan-x items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <button
         type="button"
@@ -1217,7 +1220,7 @@ export function BibleMapPage() {
         }
 
   return (
-    <div className="fixed inset-0 z-[45] overflow-hidden bg-background">
+    <div className="fixed inset-0 z-[45] touch-none overflow-hidden bg-background">
       {/* Full-bleed Interactive Map Canvas */}
       {datasetQuery.isPending ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
@@ -1297,7 +1300,7 @@ export function BibleMapPage() {
                 className="h-10 rounded-full border-border/80 bg-card/88 shadow-md backdrop-blur-md"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
                   {searchMatches.map((item) => (
                     <button
                       key={`${item.kind}:${item.id}`}
@@ -1447,7 +1450,7 @@ export function BibleMapPage() {
 
         {/* Mobile Consolidated Controls Panel */}
         {mobileControlsOpen && (
-          <div className="pointer-events-auto mt-2 max-h-[calc(100dvh-6rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card/95 p-3 shadow-xl backdrop-blur-md sm:hidden">
+          <div className="pointer-events-auto mt-2 max-h-[calc(100dvh-6rem)] touch-pan-y space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border/80 bg-card/95 p-3 shadow-xl backdrop-blur-md sm:hidden">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1665,7 +1668,7 @@ export function BibleMapPage() {
                 </button>
               )}
             </div>
-            <div className="max-h-72 space-y-1 overflow-y-auto overscroll-contain">
+            <div className="max-h-72 touch-pan-y space-y-1 overflow-y-auto overscroll-contain">
               {atlasIndex.storyArcs.map((arc) => {
                 const isActive = focusedEventId === arc.id
                 return (
@@ -1726,7 +1729,7 @@ export function BibleMapPage() {
       {/* Desktop Floating Inspector */}
       {hasActiveInspector && (
         <div className="hidden lg:block">
-          <div className="absolute right-4 top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-20 max-h-[calc(100dvh-9.5rem)] w-84 overflow-y-auto rounded-2xl border border-border/80 bg-card/92 p-4 shadow-xl backdrop-blur-md">
+          <div className="absolute right-4 top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-20 max-h-[calc(100dvh-9.5rem)] w-84 touch-pan-y overflow-y-auto rounded-2xl border border-border/80 bg-card/92 p-4 shadow-xl backdrop-blur-md">
             <div className="space-y-3.5">
               {selectedPlace
                 ? renderPlaceSummary(selectedPlace, true)

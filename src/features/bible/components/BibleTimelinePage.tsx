@@ -47,6 +47,7 @@ import {
   writeTimelineSnapshot,
 } from '@/features/bible/lib/timelineScrollMemory'
 import { hapticTap } from '@/lib/haptics'
+import { cn } from '@/lib/utils'
 
 type TimelineViewMode = 'visual' | 'list'
 type TimelineDensityMode = 'landmarks' | 'all'
@@ -370,15 +371,16 @@ export function BibleTimelinePage() {
   const hasOtherEraSemanticMatches =
     hasSemanticQuery && selectedEra !== 'all' && (matchScores?.size ?? 0) > 0
 
+  const shouldRestoreSavedScroll = Boolean(restoredSnapshot && restoredSnapshot.scrollY > 0)
+
   // Restore saved scroll position once directory & search results have rendered on back navigation
   useEffect(() => {
-    if (!restoredSnapshot || hasRestoredScrollRef.current) return
+    if (!shouldRestoreSavedScroll || !restoredSnapshot || hasRestoredScrollRef.current) return
     if (bibleGraph.isLoadingDirectory || isSemanticLoading) return
     if (!hasMatches) return
 
     hasRestoredScrollRef.current = true
     const targetY = restoredSnapshot.scrollY
-    if (targetY <= 0) return
 
     let raf2 = 0
     const raf1 = window.requestAnimationFrame(() => {
@@ -395,7 +397,42 @@ export function BibleTimelinePage() {
       window.cancelAnimationFrame(raf1)
       if (raf2) window.cancelAnimationFrame(raf2)
     }
-  }, [restoredSnapshot, bibleGraph.isLoadingDirectory, isSemanticLoading, hasMatches])
+  }, [shouldRestoreSavedScroll, restoredSnapshot, bibleGraph.isLoadingDirectory, isSemanticLoading, hasMatches])
+
+  // Auto-scroll to focused event when in List view (TimelineGraphic handles Visual view)
+  const listContainerRef = useRef<HTMLDivElement | null>(null)
+  const lastScrolledListFocusRef = useRef<string | null>(
+    shouldRestoreSavedScroll ? (targetEventId ?? null) : null,
+  )
+  useEffect(() => {
+    if (viewMode !== 'list' || !targetEventId || shouldRestoreSavedScroll) {
+      if (!targetEventId) lastScrolledListFocusRef.current = null
+      return
+    }
+    if (lastScrolledListFocusRef.current === targetEventId) return
+    if (bibleGraph.isLoadingDirectory || isSemanticLoading || !hasMatches) return
+
+    let raf1 = 0
+    const timer = window.setTimeout(() => {
+      raf1 = window.requestAnimationFrame(() => {
+        const target = listContainerRef.current?.querySelector<HTMLElement>(
+          `[data-timeline-event-id="${CSS.escape(targetEventId)}"]`,
+        )
+        if (!target) return
+        lastScrolledListFocusRef.current = targetEventId
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        target.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'center',
+        })
+      })
+    }, 60)
+
+    return () => {
+      window.clearTimeout(timer)
+      window.cancelAnimationFrame(raf1)
+    }
+  }, [viewMode, targetEventId, shouldRestoreSavedScroll, bibleGraph.isLoadingDirectory, isSemanticLoading, hasMatches])
 
   // Continuously save scroll offset (rAF-throttled) and UI state under the current history key
   useEffect(() => {
@@ -614,26 +651,32 @@ export function BibleTimelinePage() {
           groups={groupedByEra}
           matchScores={matchScores}
           focusEventId={targetEventId}
-          skipFocusAutoScroll={Boolean(restoredSnapshot)}
+          skipFocusAutoScroll={shouldRestoreSavedScroll}
           initialExpandedIds={restoredSnapshot?.expandedEventIds}
           onExpandedIdsChange={handleExpandedIdsChange}
           onOpenEventDetails={openEventDetails}
         />
       ) : hasSemanticQuery && matchScores ? (
-        <Card>
-          <div className="divide-y divide-border/75">
-            {rankedSemanticEvents.map(({ event, eraId, dateLabel, isLandmark }) => {
-              const score = matchScores.get(event.id)
-              return (
-                <button
-                  key={event.id}
-                  type="button"
-                  onClick={() => {
-                    hapticTap()
-                    openEventDetails(event.id, event.name)
-                  }}
-                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
-                >
+        <div ref={listContainerRef}>
+          <Card>
+            <div className="divide-y divide-border/75">
+              {rankedSemanticEvents.map(({ event, eraId, dateLabel, isLandmark }) => {
+                const score = matchScores.get(event.id)
+                const isTarget = event.id === targetEventId
+                return (
+                  <button
+                    key={event.id}
+                    data-timeline-event-id={event.id}
+                    type="button"
+                    onClick={() => {
+                      hapticTap()
+                      openEventDetails(event.id, event.name)
+                    }}
+                    className={cn(
+                      'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
+                      isTarget && 'bg-primary/8',
+                    )}
+                  >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
@@ -668,10 +711,11 @@ export function BibleTimelinePage() {
                 </button>
               )
             })}
-          </div>
-        </Card>
+            </div>
+          </Card>
+        </div>
       ) : (
-        <div className="space-y-5">
+        <div ref={listContainerRef} className="space-y-5">
           {groupedByEra.map(({ era, items }) => (
             <section key={era.id} className="space-y-2">
               <div className="space-y-0.5 px-0.5">
@@ -681,16 +725,22 @@ export function BibleTimelinePage() {
 
               <Card>
                 <div className="divide-y divide-border/75">
-                  {items.map(({ event, dateLabel, isLandmark }) => (
-                    <button
-                      key={event.id}
-                      type="button"
-                      onClick={() => {
-                        hapticTap()
-                        openEventDetails(event.id, event.name)
-                      }}
-                      className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
-                    >
+                  {items.map(({ event, dateLabel, isLandmark }) => {
+                    const isTarget = event.id === targetEventId
+                    return (
+                      <button
+                        key={event.id}
+                        data-timeline-event-id={event.id}
+                        type="button"
+                        onClick={() => {
+                          hapticTap()
+                          openEventDetails(event.id, event.name)
+                        }}
+                        className={cn(
+                          'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5',
+                          isTarget && 'bg-primary/8',
+                        )}
+                      >
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                           <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
@@ -717,7 +767,8 @@ export function BibleTimelinePage() {
                         aria-hidden="true"
                       />
                     </button>
-                  ))}
+                    )
+                  })}
                 </div>
               </Card>
             </section>

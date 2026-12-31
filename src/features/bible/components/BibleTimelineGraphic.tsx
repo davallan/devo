@@ -581,20 +581,56 @@ export function BibleTimelineGraphic({
     if (lastScrolledFocusRef.current === focusEventId) return
     const container = containerRef.current
     if (!container) return
-    const target = container.querySelector<HTMLElement>(
-      `[data-timeline-event-id="${CSS.escape(focusEventId)}"]`,
-    )
-    if (!target) return
+    const findTarget = () =>
+      container.querySelector<HTMLElement>(
+        `[data-timeline-event-id="${CSS.escape(focusEventId)}"]`,
+      )
+    if (!findTarget()) return
 
-    lastScrolledFocusRef.current = focusEventId
-    const rafId = window.requestAnimationFrame(() => {
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      target.scrollIntoView({
-        behavior: reducedMotion ? 'auto' : 'smooth',
-        block: 'center',
+    let raf1 = 0
+    let raf2 = 0
+    let followUpTimer = 0
+    let cancelled = false
+
+    // Wait past TanStack Router's scrollRestoration & lockBodyScroll release before scrolling
+    const initialTimer = window.setTimeout(() => {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          if (cancelled) return
+          const target = findTarget()
+          if (!target) return
+          lastScrolledFocusRef.current = focusEventId
+          const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+          target.scrollIntoView({
+            behavior: reducedMotion ? 'auto' : 'smooth',
+            block: 'center',
+          })
+
+          // Gentle follow-up once the expanded card finishes its 240ms height transition
+          followUpTimer = window.setTimeout(() => {
+            if (cancelled) return
+            const settled = findTarget()
+            if (!settled) return
+            const rect = settled.getBoundingClientRect()
+            const vh = window.innerHeight
+            if (rect.top < 72 || rect.bottom > vh - 48) {
+              settled.scrollIntoView({
+                behavior: reducedMotion ? 'auto' : 'smooth',
+                block: 'center',
+              })
+            }
+          }, 320)
+        })
       })
-    })
-    return () => window.cancelAnimationFrame(rafId)
+    }, 60)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(initialTimer)
+      window.clearTimeout(followUpTimer)
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
   }, [focusEventId, skipFocusAutoScroll, segments.length])
 
   return (

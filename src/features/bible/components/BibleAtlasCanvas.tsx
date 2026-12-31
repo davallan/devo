@@ -1,9 +1,12 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type { FeatureCollection } from 'geojson'
 import {
   type GeoJSONSource,
@@ -18,9 +21,11 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { AtlasCameraState } from '@/features/bible/lib/atlasMapMemory'
 import type { AtlasFeatureCategory, AtlasPlace } from '@/features/bible/lib/bibleAtlas'
 import {
+  ATLAS_CATEGORY_DOT_CLASS,
   readAtlasCategoryCanvasColors,
   readEntityCanvasColors,
 } from '@/features/bible/lib/bibleEntityTheme'
+import { cn } from '@/lib/utils'
 
 // MapLibre v6 resolves its worker relative to `import.meta.url`, which breaks under
 // Vite bundling/pre-bundling unless explicitly pointed at the Vite-resolved worker asset.
@@ -298,6 +303,246 @@ function buildStoryArcPulsesGeoJson(
     type: 'FeatureCollection',
     features,
   }
+}
+
+interface OverlapCalloutItem {
+  id: string
+  name: string
+  category: AtlasFeatureCategory
+  pinX: number
+  pinY: number
+  labelX: number
+  labelY: number
+  isSelected: boolean
+  isHighlighted: boolean
+}
+
+interface ProjectedPlacePoint {
+  place: AtlasPlace
+  x: number
+  y: number
+  prominence: number
+  isSelected: boolean
+  isHighlighted: boolean
+}
+
+/**
+ * Detects clusters of overlapping pins in screen space and lays out non-crossing
+ * radial callout labels with leader lines so every overlapping biblical site can be
+ * differentiated and clicked directly.
+ */
+function computeOverlapCallouts(
+  map: MapLibreMap,
+  places: readonly AtlasPlace[],
+  selectedPlaceId: string | null,
+  highlightedPlaceIds: ReadonlySet<string> | null | undefined,
+  pinnedClusterIds: ReadonlySet<string>,
+): OverlapCalloutItem[] {
+  const container = map.getContainer()
+  const width = container.clientWidth
+  const height = container.clientHeight
+  if (width < 120 || height < 120) return []
+
+  const zoom = map.getZoom()
+  const hasHighlight = Boolean(highlightedPlaceIds && highlightedPlaceIds.size >= 2)
+  const hasPinned = pinnedClusterIds.size >= 2
+
+  // Avoid visual clutter when zoomed far out unless a focused entity/arc or tapped cluster overlaps
+  if (!hasHighlight && !hasPinned && zoom < 7.0) return []
+
+  const pad = 24
+  const projected: ProjectedPlacePoint[] = []
+  for (const place of places) {
+    const pt = map.project([place.lng, place.lat])
+    if (pt.x < -pad || pt.x > width + pad || pt.y < -pad || pt.y > height + pad) continue
+    const isSelected = place.id === selectedPlaceId
+    const isHighlighted = Boolean(highlightedPlaceIds?.has(place.id))
+    projected.push({
+      place,
+      x: pt.x,
+      y: pt.y,
+      prominence: place.events.length * 12 + Math.min(250, place.refs),
+      isSelected,
+      isHighlighted,
+    })
+  }
+
+  if (projected.length < 2) return []
+
+  const buildClusters = (
+    items: readonly ProjectedPlacePoint[],
+    thresholdPx: number,
+  ): ProjectedPlacePoint[][] => {
+    const n = items.length
+    if (n < 2) return []
+    const parent = Array.from({ length: n }, (_, i) => i)
+    const find = (i: number): number => {
+      let cur = i
+      while (parent[cur] !== cur) {
+        parent[cur] = parent[parent[cur]!]!
+        cur = parent[cur]!
+      }
+      return cur
+    }
+    const union = (a: number, b: number) => {
+      const ra = find(a)
+      const rb = find(b)
+      if (ra !== rb) parent[ra] = rb
+    }
+    const threshSq = thresholdPx * thresholdPx
+    for (let i = 0; i < n; i += 1) {
+      const a = items[i]!
+      for (let j = i + 1; j < n; j += 1) {
+        const b = items[j]!
+        const dx = a.x - b.x
+        const dy = a.y - b.y
+        if (dx * dx + dy * dy <= threshSq) {
+          union(i, j)
+        }
+      }
+    }
+    const groups = new Map<number, ProjectedPlacePoint[]>()
+    for (let i = 0; i < n; i += 1) {
+      const r = find(i)
+      const list = groups.get(r)
+      if (list) list.push(items[i]!)
+      else groups.set(r, [items[i]!])
+    }
+    return Array.from(groups.values()).filter((g) => g.length >= 2)
+  }
+
+  let candidateClusters: ProjectedPlacePoint[][] = []
+
+  if (hasHighlight && zoom >= 4.2) {
+    const activeItems = projected.filter((p) => p.isHighlighted || p.isSelected)
+    candidateClusters = buildClusters(activeItems, 30)
+  }
+
+  if (hasPinned) {
+    const pinnedItems = projected.filter((p) => pinnedClusterIds.has(p.place.id))
+    const pinnedClusters = buildClusters(pinnedItems, 44)
+    const alreadyIds = new Set(candidateClusters.flat().map((p) => p.place.id))
+    for (const c of pinnedClusters) {
+      if (!c.some((p) => alreadyIds.has(p.place.id))) {
+        candidateClusters.push(c)
+      }
+    }
+  }
+
+  if (!hasHighlight && zoom >= 7.0) {
+    const autoClusters = buildClusters(projected, 26).filter((c) => c.length <= 8)
+    const alreadyIds = new Set(candidateClusters.flat().map((p) => p.place.id))
+    for (const c of autoClusters) {
+      if (!c.some((p) => alreadyIds.has(p.place.id))) {
+        candidateClusters.push(c)
+      }
+    }
+  }
+
+  if (candidateClusters.length === 0) return []
+
+  // Prioritize clusters containing the selected/highlighted place, then highest prominence
+  candidateClusters.sort((a, b) => {
+    const aSel = a.some((p) => p.isSelected) ? 1 : 0
+    const bSel = b.some((p) => p.isSelected) ? 1 : 0
+    if (aSel !== bSel) return bSel - aSel
+    const aProm = a.reduce((s, p) => s + p.prominence, 0)
+    const bProm = b.reduce((s, p) => s + p.prominence, 0)
+    return bProm - aProm
+  })
+
+  const callouts: OverlapCalloutItem[] = []
+  const MAX_TOTAL_CALLOUTS = 20
+
+  for (const rawCluster of candidateClusters) {
+    if (callouts.length >= MAX_TOTAL_CALLOUTS) break
+
+    // Keep at most 8 highest-priority sites per cluster so the radial fan stays legible
+    const cluster = [...rawCluster]
+      .sort(
+        (a, b) =>
+          (b.isSelected ? 1 : 0) - (a.isSelected ? 1 : 0) ||
+          (b.isHighlighted ? 1 : 0) - (a.isHighlighted ? 1 : 0) ||
+          b.prominence - a.prominence ||
+          a.place.name.localeCompare(b.place.name),
+      )
+      .slice(0, Math.min(8, MAX_TOTAL_CALLOUTS - callouts.length))
+
+    if (cluster.length < 2) continue
+
+    const cx = cluster.reduce((sum, p) => sum + p.x, 0) / cluster.length
+    const cy = cluster.reduce((sum, p) => sum + p.y, 0) / cluster.length
+
+    // Sort by natural polar angle around centroid so leader lines never cross
+    const ordered = cluster
+      .map((item) => {
+        const dx = item.x - cx
+        const dy = item.y - cy
+        const hasOffset = Math.hypot(dx, dy) > 0.5
+        return {
+          item,
+          angle: hasOffset ? Math.atan2(dy, dx) : 0,
+        }
+      })
+      .sort((a, b) => a.angle - b.angle || a.item.place.id.localeCompare(b.item.place.id))
+
+    const k = ordered.length
+    const baseRadius = 46 + Math.min(34, (k - 2) * 8)
+    const rx = baseRadius * 1.38
+    const ry = baseRadius * 0.94
+    const startAngle = k === 2 ? -Math.PI * 0.22 : -Math.PI * 0.5
+
+    for (let i = 0; i < k; i += 1) {
+      const { item } = ordered[i]!
+      const theta = startAngle + (i / k) * Math.PI * 2
+      callouts.push({
+        id: item.place.id,
+        name: item.place.name,
+        category: item.place.category,
+        pinX: item.x,
+        pinY: item.y,
+        labelX: cx + Math.cos(theta) * rx,
+        labelY: cy + Math.sin(theta) * ry,
+        isSelected: item.isSelected,
+        isHighlighted: item.isHighlighted,
+      })
+    }
+  }
+
+  // Light label-box repulsion pass so adjacent clusters' labels never collide
+  const marginX = 56
+  const marginTop = 104
+  const marginBottom = 64
+  const boxW = 98
+  const boxH = 28
+
+  for (let iter = 0; iter < 4; iter += 1) {
+    for (let i = 0; i < callouts.length; i += 1) {
+      const a = callouts[i]!
+      for (let j = i + 1; j < callouts.length; j += 1) {
+        const b = callouts[j]!
+        const dx = b.labelX - a.labelX
+        const dy = b.labelY - a.labelY
+        const overlapX = boxW - Math.abs(dx)
+        const overlapY = boxH - Math.abs(dy)
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapY <= overlapX) {
+            const push = (overlapY / 2 + 1) * (dy >= 0 ? 1 : -1)
+            a.labelY -= push
+            b.labelY += push
+          } else {
+            const push = (overlapX / 2 + 1) * (dx >= 0 ? 1 : -1)
+            a.labelX -= push
+            b.labelX += push
+          }
+        }
+      }
+      a.labelX = Math.max(marginX, Math.min(width - marginX, a.labelX))
+      a.labelY = Math.max(marginTop, Math.min(height - marginBottom, a.labelY))
+    }
+  }
+
+  return callouts
 }
 
 function buildPlacesGeoJson(
@@ -784,10 +1029,16 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
+    const [canvasContainer, setCanvasContainer] = useState<HTMLElement | null>(null)
+    const calloutPressRef = useRef<{ x: number; y: number } | null>(null)
     const onSelectPlaceRef = useRef(onSelectPlace)
     const onCameraChangeRef = useRef(onCameraChange)
     const storyArcSegmentsRef = useRef<StoryArcSegment[]>(buildStoryArcSegments(storyArcPath))
     const pulseProgressRef = useRef(0.5)
+    const pinnedClusterIdsRef = useRef<Set<string>>(new Set())
+    const calloutFilterKeyRef = useRef<string>('')
+    const calloutRafRef = useRef<number>(0)
+    const [callouts, setCallouts] = useState<OverlapCalloutItem[]>([])
     const latestDataRef = useRef({
       places,
       selectedPlaceId,
@@ -796,6 +1047,51 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       showModernOverlay,
       terrain3d,
     })
+
+    const syncCalloutLabelFilter = useCallback((map: MapLibreMap, items: readonly OverlapCalloutItem[]) => {
+      if (!map.getLayer('places-label')) return
+      const ids = items.map((c) => c.id)
+      const nextKey = ids.join('|')
+      if (nextKey === calloutFilterKeyRef.current) return
+      calloutFilterKeyRef.current = nextKey
+      if (ids.length === 0) {
+        map.setFilter('places-label', null)
+      } else {
+        map.setFilter('places-label', ['!', ['in', ['get', 'id'], ['literal', ids]]])
+      }
+    }, [])
+
+    const refreshCalloutsNow = useCallback(() => {
+      const map = mapRef.current
+      if (!map) return
+      const { places: curPlaces, selectedPlaceId: curSelected, highlightedPlaceIds: curHighlights } =
+        latestDataRef.current
+      const next = computeOverlapCallouts(
+        map,
+        curPlaces,
+        curSelected,
+        curHighlights,
+        pinnedClusterIdsRef.current,
+      )
+      // Automatically drop stale pinned clusters once pins separate on zoom-in
+      if (pinnedClusterIdsRef.current.size > 0) {
+        const nextIds = new Set(next.map((c) => c.id))
+        const stillHasPinned = Array.from(pinnedClusterIdsRef.current).some((id) => nextIds.has(id))
+        if (!stillHasPinned) {
+          pinnedClusterIdsRef.current = new Set()
+        }
+      }
+      syncCalloutLabelFilter(map, next)
+      setCallouts(next)
+    }, [syncCalloutLabelFilter])
+
+    const scheduleRefreshCallouts = useCallback(() => {
+      if (calloutRafRef.current) return
+      calloutRafRef.current = window.requestAnimationFrame(() => {
+        calloutRafRef.current = 0
+        refreshCalloutsNow()
+      })
+    }, [refreshCalloutsNow])
 
     useEffect(() => {
       onSelectPlaceRef.current = onSelectPlace
@@ -939,10 +1235,13 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         attributionControl: false,
       })
       mapRef.current = map
+      setCanvasContainer(map.getCanvasContainer())
 
       const onStyleReady = () => {
+        calloutFilterKeyRef.current = ''
         syncPlacesSource(map)
         applyTerrainMode(map, latestDataRef.current.terrain3d, false)
+        scheduleRefreshCallouts()
       }
 
       map.on('style.load', onStyleReady)
@@ -951,7 +1250,12 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
         onStyleReady()
       }
 
-      // Unified click handler with generous 14px tap bounding box for mobile thumb ergonomics
+      // Keep leader-line callouts synced 1:1 with the map during pan, zoom, and pitch
+      map.on('move', scheduleRefreshCallouts)
+      map.on('resize', scheduleRefreshCallouts)
+
+      // Unified click handler with generous 14px tap bounding box for mobile thumb ergonomics.
+      // When multiple pins overlap under the tap, fan out clickable callout labels with leader lines.
       map.on('click', (e: MapMouseEvent) => {
         const hitPad = 14
         const bbox: [[number, number], [number, number]] = [
@@ -962,28 +1266,42 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
           layers: ['places-circle', 'places-label'],
         })
         if (hits.length === 0) {
+          if (pinnedClusterIdsRef.current.size > 0) {
+            pinnedClusterIdsRef.current = new Set()
+            scheduleRefreshCallouts()
+          }
           onSelectPlaceRef.current(null)
           return
         }
 
-        // Pick the place whose marker point is closest to the tap
-        let bestId: string | null = null
-        let bestDist = Infinity
+        const hitDistById = new Map<string, number>()
         for (const feat of hits) {
           const id = feat.properties?.id
           if (typeof id !== 'string') continue
+          let dist = hitPad
           if (feat.geometry.type === 'Point') {
             const [lng, lat] = feat.geometry.coordinates as [number, number]
             const pt = map.project([lng, lat])
-            const dist = Math.hypot(pt.x - e.point.x, pt.y - e.point.y)
-            if (dist < bestDist) {
-              bestDist = dist
-              bestId = id
-            }
-          } else if (!bestId) {
-            bestId = id
+            dist = Math.hypot(pt.x - e.point.x, pt.y - e.point.y)
+          }
+          const prev = hitDistById.get(id)
+          if (prev === undefined || dist < prev) {
+            hitDistById.set(id, dist)
           }
         }
+
+        const ranked = Array.from(hitDistById.entries()).sort((a, b) => a[1] - b[1])
+        const bestId = ranked[0]?.[0] ?? null
+        const overlappingIds = ranked.filter(([, d]) => d <= 20).map(([id]) => id)
+
+        if (overlappingIds.length >= 2) {
+          pinnedClusterIdsRef.current = new Set(overlappingIds)
+          scheduleRefreshCallouts()
+        } else if (pinnedClusterIdsRef.current.size > 0) {
+          pinnedClusterIdsRef.current = new Set()
+          scheduleRefreshCallouts()
+        }
+
         onSelectPlaceRef.current(bestId)
       })
 
@@ -1030,20 +1348,26 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
       })
 
       return () => {
+        if (calloutRafRef.current) {
+          window.cancelAnimationFrame(calloutRafRef.current)
+          calloutRafRef.current = 0
+        }
         ro.disconnect()
         mo.disconnect()
+        setCanvasContainer(null)
         map.remove()
         mapRef.current = null
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps -- map initializes once; updates flow through imperative effects
     }, [])
 
-    // Sync GeoJSON data whenever places, selection, or entity focus highlights change
+    // Sync GeoJSON data & overlap callouts whenever places, selection, or entity focus highlights change
     useEffect(() => {
       const map = mapRef.current
       if (!map) return
       syncPlacesSource(map)
-    }, [places, selectedPlaceId, highlightedPlaceIds])
+      scheduleRefreshCallouts()
+    }, [places, selectedPlaceId, highlightedPlaceIds, scheduleRefreshCallouts])
 
     // Sync curved Story Arc connecting lines & animate directional traveling pulses while active
     useEffect(() => {
@@ -1129,11 +1453,106 @@ export const BibleAtlasCanvas = forwardRef<BibleAtlasCanvasHandle, BibleAtlasCan
     }, [terrain3d])
 
     return (
-      <div
-        ref={containerRef}
-        className={className ? `bible-atlas-map ${className}` : 'bible-atlas-map'}
-        aria-label="Interactive Biblical Atlas map"
-      />
+      <div className={cn('relative touch-none overflow-hidden', className)}>
+        <div
+          ref={containerRef}
+          className="bible-atlas-map h-full w-full"
+          aria-label="Interactive Biblical Atlas map"
+        />
+
+        {/* Render leader lines & clickable callout pills inside MapLibre's canvas container so
+            wheel/trackpad pinch, touch pinch-to-zoom, and drag-pan bubble straight to MapLibre */}
+        {canvasContainer &&
+          callouts.length > 0 &&
+          createPortal(
+            <>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[5] h-full w-full overflow-visible"
+              >
+                {callouts.map((c) => (
+                  <g key={c.id}>
+                    <line
+                      x1={c.pinX}
+                      y1={c.pinY}
+                      x2={c.labelX}
+                      y2={c.labelY}
+                      stroke="var(--background)"
+                      strokeOpacity={0.78}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={c.pinX}
+                      y1={c.pinY}
+                      x2={c.labelX}
+                      y2={c.labelY}
+                      stroke={c.isSelected ? 'var(--primary)' : 'var(--foreground)'}
+                      strokeOpacity={c.isSelected ? 0.95 : 0.55}
+                      strokeWidth={c.isSelected ? 1.75 : 1.15}
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx={c.pinX}
+                      cy={c.pinY}
+                      r={c.isSelected ? 3 : 2.2}
+                      fill={c.isSelected ? 'var(--primary)' : 'var(--foreground)'}
+                      fillOpacity={c.isSelected ? 0.95 : 0.65}
+                    />
+                  </g>
+                ))}
+              </svg>
+
+              <div className="pointer-events-none absolute inset-0 z-[6] overflow-hidden">
+                {callouts.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={c.isSelected}
+                    onPointerDown={(e) => {
+                      calloutPressRef.current = { x: e.clientX, y: e.clientY }
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const press = calloutPressRef.current
+                      calloutPressRef.current = null
+                      if (
+                        press &&
+                        e.detail > 0 &&
+                        Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6
+                      ) {
+                        return
+                      }
+                      onSelectPlaceRef.current(c.id)
+                    }}
+                    style={{
+                      left: `${c.labelX}px`,
+                      top: `${c.labelY}px`,
+                    }}
+                    className={cn(
+                      'pointer-events-auto absolute inline-flex min-h-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      c.isSelected
+                        ? 'z-10 border-primary bg-primary text-primary-foreground shadow-md'
+                        : c.isHighlighted
+                          ? 'border-primary/45 bg-card/94 text-foreground hover:border-primary hover:bg-card'
+                          : 'border-border/85 bg-card/90 text-foreground hover:border-primary/60 hover:bg-card',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-2 w-2 shrink-0 rounded-full',
+                        c.isSelected ? 'bg-primary-foreground' : ATLAS_CATEGORY_DOT_CLASS[c.category],
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{c.name}</span>
+                  </button>
+                ))}
+              </div>
+            </>,
+            canvasContainer,
+          )}
+      </div>
     )
   },
 )
