@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import {
   ArrowRight,
@@ -37,6 +38,11 @@ import { useOfflineBible } from '@/features/bible/hooks/useOfflineBible'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticBibleSearchQuery } from '@/features/bible/hooks/useSemanticBibleSearch'
 import { splitHighlightSegments } from '@/features/bible/lib/bibleSearchEngine'
+import {
+  BIBLE_GRAPH_MAP_QUERY_KEY,
+  fetchBibleGraphMapDataset,
+  getGraphSearchContextIndex,
+} from '@/features/bible/lib/bibleGraphMap'
 import { searchBibleGraphDirectory } from '@/features/bible/lib/theographicApi'
 import {
   clearRecentBibleSearches,
@@ -302,10 +308,28 @@ export function BibleSearchPage() {
 
   const trimmedQuery = queryInput.trim()
 
+  const { data: graphMapDataset } = useQuery({
+    queryKey: BIBLE_GRAPH_MAP_QUERY_KEY,
+    queryFn: fetchBibleGraphMapDataset,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    enabled: bibleGraphActive && trimmedQuery.length >= 2,
+  })
+
+  const graphSearchContextIndex = useMemo(
+    () => getGraphSearchContextIndex(graphMapDataset),
+    [graphMapDataset],
+  )
+
   const graphMatches = useMemo(() => {
     if (!bibleGraphActive || trimmedQuery.length < 2) return []
-    return searchBibleGraphDirectory(bibleGraph.directory, trimmedQuery, 6)
-  }, [bibleGraphActive, bibleGraph.directory, trimmedQuery])
+    return searchBibleGraphDirectory(
+      bibleGraph.directory,
+      trimmedQuery,
+      6,
+      graphSearchContextIndex,
+    )
+  }, [bibleGraphActive, bibleGraph.directory, trimmedQuery, graphSearchContextIndex])
   const response = searchQuery.data
   const results = response?.results ?? []
   const semanticResponse = semanticSearchQuery.data

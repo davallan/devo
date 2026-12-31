@@ -28,7 +28,6 @@ import {
   type BibleGraphEntityType,
   BIBLICAL_ERAS,
   formatAstronomicalYear,
-  formatCoordinates,
   formatEventDuration,
   formatEventStartDate,
   formatVerseRefLabel,
@@ -47,25 +46,42 @@ function normalizeRefType(raw: string): BibleGraphEntityType {
   return 'people'
 }
 
+interface EntityPillItem extends DatasetEntityRef {
+  roleLabel?: string
+}
+
 function EntityLinkPills({
   title,
   items,
+  showCount = false,
+  initialLimit,
 }: {
   title: string
-  items?: readonly DatasetEntityRef[]
+  items?: readonly EntityPillItem[]
+  showCount?: boolean
+  initialLimit?: number
 }) {
+  const [expanded, setExpanded] = useState(false)
   if (!items || items.length === 0) return null
+
+  const visibleItems =
+    !expanded && initialLimit && items.length > initialLimit
+      ? items.slice(0, initialLimit)
+      : items
+  const remaining = items.length - visibleItems.length
+
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         {title}
+        {showCount && items.length > 1 ? ` (${items.length})` : ''}
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {items.map((item) => {
+        {visibleItems.map((item) => {
           const targetType = normalizeRefType(item.type)
           return (
             <Link
-              key={`${targetType}:${item.id}`}
+              key={`${targetType}:${item.id}:${item.roleLabel ?? ''}`}
               to="/bible/graph/$type/$id"
               params={{ type: targetType, id: item.id }}
               onClick={() => {
@@ -76,9 +92,38 @@ function EntityLinkPills({
             >
               <BibleEntityIcon type={targetType} className="h-3.5 w-3.5" />
               <span>{item.name ?? item.id}</span>
+              {item.roleLabel && (
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  · {item.roleLabel}
+                </span>
+              )}
             </Link>
           )
         })}
+        {remaining > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap()
+              setExpanded(true)
+            }}
+            className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/75 bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-8"
+          >
+            +{remaining} more
+          </button>
+        )}
+        {expanded && initialLimit && items.length > initialLimit && (
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap()
+              setExpanded(false)
+            }}
+            className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border/75 bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-8"
+          >
+            Show less
+          </button>
+        )}
       </div>
     </div>
   )
@@ -263,7 +308,7 @@ function DescriptionCard({ paragraphs }: { paragraphs?: readonly string[] }) {
               setExpanded((prev) => !prev)
             }}
           >
-            {expanded ? 'Show less' : 'Read full entry'}
+            {expanded ? 'Show less' : 'Read more'}
           </Button>
         )}
         <p className="text-[11px] text-muted-foreground">
@@ -401,7 +446,7 @@ export function BibleEntityPage() {
     return (
       <div className="space-y-4">
         <PageHeader title="Loading…" onBack={handleBack} backLabel="Back" />
-        <LoadingSpinner label="Loading Bible Graph entry…" className="py-16" />
+        <LoadingSpinner label="Loading details…" className="py-16" />
       </div>
     )
   }
@@ -409,12 +454,11 @@ export function BibleEntityPage() {
   if (isError || !payload) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Entry unavailable" onBack={handleBack} backLabel="Back" />
+        <PageHeader title="Details unavailable" onBack={handleBack} backLabel="Back" />
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
             <p className="text-sm text-muted-foreground">
-              Could not load details for this entry. Connect to the internet once to cache it
-              locally.
+              Could not load these details. Connect to the internet once to cache them locally.
             </p>
             <Button variant="outline" size="sm" onClick={handleBack}>
               Go Back
@@ -540,35 +584,96 @@ export function BibleEntityPage() {
 
         <DescriptionCard paragraphs={person.description} />
 
-        {hasFamily && (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BibleEntityIcon type="people" className="h-4 w-4" />
-                <span>Family &amp; Relationships</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <EntityLinkPills
-                title="Parents"
-                items={[...(person.father ?? []), ...(person.mother ?? [])]}
-              />
-              <EntityLinkPills title="Spouses" items={person.partners} />
-              <EntityLinkPills title="Children" items={person.children} />
-              <EntityLinkPills title="Siblings" items={person.siblings} />
-              <EntityLinkPills
-                title="Half-Siblings"
-                items={[
-                  ...(person.halfSiblingsSameFather ?? []),
-                  ...(person.halfSiblingsSameMother ?? []),
-                ]}
-              />
-            </CardContent>
-          </Card>
-        )}
+        {hasFamily && (() => {
+          const byName = (a: DatasetEntityRef, b: DatasetEntityRef) =>
+            (a.name ?? a.id).localeCompare(b.name ?? b.id)
+
+          const parentItems: EntityPillItem[] = [
+            ...(person.father ?? []).map((p) => ({ ...p, roleLabel: 'Father' })),
+            ...(person.mother ?? []).map((p) => ({ ...p, roleLabel: 'Mother' })),
+          ]
+          const spouseItems: EntityPillItem[] = [...(person.partners ?? [])].sort(byName)
+          const siblingItems: EntityPillItem[] = [...(person.siblings ?? [])].sort(byName)
+          const fullSiblingIds = new Set(siblingItems.map((s) => s.id))
+
+          const sameFather = (person.halfSiblingsSameFather ?? [])
+            .filter((s) => !fullSiblingIds.has(s.id))
+            .sort(byName)
+          const sameMother = (person.halfSiblingsSameMother ?? [])
+            .filter((s) => !fullSiblingIds.has(s.id))
+            .sort(byName)
+          const tagHalfSides = sameFather.length > 0 && sameMother.length > 0
+          const seenHalfIds = new Set<string>()
+          const halfSiblingItems: EntityPillItem[] = []
+          for (const s of sameFather) {
+            if (seenHalfIds.has(s.id)) continue
+            seenHalfIds.add(s.id)
+            halfSiblingItems.push(tagHalfSides ? { ...s, roleLabel: 'Paternal' } : s)
+          }
+          for (const s of sameMother) {
+            if (seenHalfIds.has(s.id)) continue
+            seenHalfIds.add(s.id)
+            halfSiblingItems.push(tagHalfSides ? { ...s, roleLabel: 'Maternal' } : s)
+          }
+
+          const childItems: EntityPillItem[] = [...(person.children ?? [])].sort(byName)
+          const hasUpperRow = parentItems.length > 0 || spouseItems.length > 0
+          const hasLowerRow =
+            siblingItems.length > 0 || halfSiblingItems.length > 0 || childItems.length > 0
+
+          return (
+            <Card key={`family:${person.id}`}>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BibleEntityIcon type="people" className="h-4 w-4" />
+                  <span>Family &amp; Relationships</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {hasUpperRow && (
+                  <div
+                    className={cn(
+                      'grid grid-cols-1 gap-4',
+                      parentItems.length > 0 && spouseItems.length > 0 && 'sm:grid-cols-2',
+                    )}
+                  >
+                    <EntityLinkPills title="Parents" items={parentItems} />
+                    <EntityLinkPills
+                      title="Spouses"
+                      items={spouseItems}
+                      showCount
+                      initialLimit={10}
+                    />
+                  </div>
+                )}
+                {hasUpperRow && hasLowerRow && (
+                  <div className="border-t border-border/65" aria-hidden="true" />
+                )}
+                <EntityLinkPills
+                  title="Siblings"
+                  items={siblingItems}
+                  showCount
+                  initialLimit={12}
+                />
+                <EntityLinkPills
+                  title="Half-Siblings"
+                  items={halfSiblingItems}
+                  showCount
+                  initialLimit={12}
+                />
+                <EntityLinkPills
+                  title="Children"
+                  items={childItems}
+                  showCount
+                  initialLimit={12}
+                />
+              </CardContent>
+            </Card>
+          )
+        })()}
 
         {associatedPlaces.length > 0 && (
-          <Card>
+          <Card key={`places:${person.id}`}>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <BibleEntityIcon type="places" className="h-4 w-4" />
@@ -576,13 +681,17 @@ export function BibleEntityPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <EntityLinkPills title="Places in Scripture" items={associatedPlaces} />
+              <EntityLinkPills
+                title="Places in Scripture"
+                items={associatedPlaces}
+                initialLimit={16}
+              />
             </CardContent>
           </Card>
         )}
 
         {person.events && person.events.length > 0 && (
-          <Card>
+          <Card key={`events:${person.id}`}>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <BibleEntityIcon type="events" className="h-4 w-4" />
@@ -590,7 +699,11 @@ export function BibleEntityPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <EntityLinkPills title="Related Events" items={person.events} />
+              <EntityLinkPills
+                title="Related Events"
+                items={person.events}
+                initialLimit={16}
+              />
             </CardContent>
           </Card>
         )}
@@ -608,7 +721,6 @@ export function BibleEntityPage() {
 
   if (payload.type === 'places') {
     const place = payload.data
-    const coordsLabel = formatCoordinates(place.latitude, place.longitude)
     const precisionLabel = formatPrecisionLabel(place.precision)
     const hasCoords =
       typeof place.latitude === 'number' && typeof place.longitude === 'number'
@@ -649,7 +761,7 @@ export function BibleEntityPage() {
       .join(' · ')
 
     const hasMetadataCard = Boolean(
-      coordsLabel ||
+      precisionLabel ||
         alternateNames.length > 0 ||
         place.duplicateOf ||
         place.rootPlace ||
@@ -733,19 +845,14 @@ export function BibleEntityPage() {
                   )}
                 </div>
               )}
-              {coordsLabel && (
+              {precisionLabel && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <BibleEntityIcon type="places" className="h-3.5 w-3.5" />
-                      <span className="tabular-nums">{coordsLabel}</span>
-                    </span>
-                    {precisionLabel && (
-                      <Badge variant="outline" className="px-2 py-0 text-[10px] font-normal text-muted-foreground">
-                        {precisionLabel}
-                      </Badge>
-                    )}
-                  </div>
+                  <Badge
+                    variant="outline"
+                    className="px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                  >
+                    {precisionLabel}
+                  </Badge>
                   {hasCoords && (
                     <Link
                       to="/bible/map"

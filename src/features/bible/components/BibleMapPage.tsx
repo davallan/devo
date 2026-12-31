@@ -59,7 +59,6 @@ import {
   buildBibleAtlasIndex,
   classifyFeatureCategory,
   filterAtlasPlaces,
-  formatAtlasCoords,
 } from '@/features/bible/lib/bibleAtlas'
 import {
   ATLAS_CATEGORY_ACTIVE_CLASS,
@@ -70,6 +69,8 @@ import {
 import {
   BIBLE_GRAPH_MAP_QUERY_KEY,
   fetchBibleGraphMapDataset,
+  getGraphSearchContextIndex,
+  scoreGraphSearchContext,
 } from '@/features/bible/lib/bibleGraphMap'
 import { BIBLICAL_ERAS, type BiblicalEraId } from '@/features/bible/lib/theographicApi'
 import { hapticTap } from '@/lib/haptics'
@@ -533,34 +534,31 @@ export function BibleMapPage() {
     }
   }, [atlasIndex, activeEntityFocus, selectedPlace])
 
+  const searchContextIndex = useMemo(() => getGraphSearchContextIndex(dataset), [dataset])
+
   // Unified search for Places, People (show their locations), and Events (show their locations)
   const searchMatches = useMemo<MapSearchMatch[]>(() => {
     if (!atlasIndex) return []
     const q = searchQuery.trim().toLowerCase()
     if (q.length < 2) return []
+    const tokens = q.includes(' ') ? q.split(/\s+/).filter(Boolean).slice(0, 4) : []
 
     const scored: Array<{ score: number; match: MapSearchMatch }> = []
-    const scoreName = (name: string, refs: number) => {
+    const scoreFallbackName = (name: string, refs: number) => {
       const lower = name.toLowerCase()
       if (lower === q) return 1000 + Math.min(200, refs)
+      if (lower.startsWith(`${q} (`)) return 960 + Math.min(200, refs)
       if (lower.startsWith(q)) return 620 + Math.min(200, refs)
       if (lower.includes(` ${q}`)) return 400 + Math.min(180, refs)
       if (lower.includes(q)) return 180 + Math.min(150, refs)
       return 0
     }
 
-    const scoreAliases = (aliases: readonly string[] | undefined, refs: number) => {
-      if (!aliases || aliases.length === 0) return 0
-      let best = 0
-      for (const alias of aliases) {
-        const s = scoreName(alias, refs)
-        if (s > best) best = s
-      }
-      return Math.round(best * 0.88)
-    }
-
     for (const pl of atlasIndex.places) {
-      const s = Math.max(scoreName(pl.name, pl.refs), scoreAliases(pl.aka, pl.refs))
+      const ctx = searchContextIndex.get(pl.id)
+      const s = ctx
+        ? scoreGraphSearchContext(ctx, q, tokens)
+        : scoreFallbackName(pl.name, pl.refs)
       if (s > 0) {
         scored.push({
           score: s + 45,
@@ -568,7 +566,7 @@ export function BibleMapPage() {
             kind: 'place',
             id: pl.id,
             name: pl.name,
-            sub: pl.featureType,
+            sub: ctx?.subtitle ?? pl.featureType,
             place: pl,
           },
         })
@@ -576,11 +574,10 @@ export function BibleMapPage() {
     }
 
     for (const person of atlasIndex.people) {
-      const s = Math.max(
-        scoreName(person.name, person.refs),
-        scoreAliases(person.aka, person.refs),
-        person.sub ? Math.round(scoreName(person.sub, person.refs) * 0.78) : 0,
-      )
+      const ctx = searchContextIndex.get(person.id)
+      const s = ctx
+        ? scoreGraphSearchContext(ctx, q, tokens)
+        : scoreFallbackName(person.name, person.refs)
       if (s > 0) {
         scored.push({
           score: s + 15,
@@ -588,14 +585,17 @@ export function BibleMapPage() {
             kind: 'person',
             id: person.id,
             name: person.name,
-            sub: 'Person · locations',
+            sub: ctx?.subtitle ?? 'Person · locations',
           },
         })
       }
     }
 
     for (const ev of atlasIndex.eventsWithLocations) {
-      const s = scoreName(ev.name, ev.refs)
+      const ctx = searchContextIndex.get(ev.id)
+      const s = ctx
+        ? scoreGraphSearchContext(ctx, q, tokens)
+        : scoreFallbackName(ev.name, ev.refs)
       if (s > 0) {
         scored.push({
           score: s,
@@ -603,7 +603,7 @@ export function BibleMapPage() {
             kind: 'event',
             id: ev.id,
             name: ev.name,
-            sub: ev.sub ? `Event · ${ev.sub}` : 'Event · locations',
+            sub: ctx?.subtitle ?? (ev.sub ? `Event · ${ev.sub}` : 'Event · locations'),
           },
         })
       }
@@ -611,7 +611,7 @@ export function BibleMapPage() {
 
     scored.sort((a, b) => b.score - a.score)
     return scored.slice(0, 8).map((item) => item.match)
-  }, [atlasIndex, searchQuery])
+  }, [atlasIndex, searchContextIndex, searchQuery])
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -877,9 +877,7 @@ export function BibleMapPage() {
             <h2 className="font-serif text-lg font-semibold leading-snug text-foreground">
               {place.name}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {[formatAtlasCoords(place.lat, place.lng), eraLabel].filter(Boolean).join(' · ')}
-            </p>
+            {eraLabel && <p className="text-xs text-muted-foreground">{eraLabel}</p>}
           </div>
           {showCloseButton && (
             <Button
@@ -925,7 +923,7 @@ export function BibleMapPage() {
             }}
           >
             <Link to="/bible/graph/$type/$id" params={{ type: 'places', id: place.id }}>
-              <span>Full entry</span>
+              <span>Full details</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
@@ -972,7 +970,7 @@ export function BibleMapPage() {
             ))}
             {place.events.length > 14 && (
               <p className="px-1 text-[11px] text-muted-foreground">
-                +{place.events.length - 14} more in Full entry
+                +{place.events.length - 14} more in full details
               </p>
             )}
           </div>
@@ -1138,7 +1136,7 @@ export function BibleMapPage() {
               to="/bible/graph/$type/$id"
               params={{ type: isPerson ? 'people' : 'events', id: focus.id }}
             >
-              <span>Full entry</span>
+              <span>Full details</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
@@ -1311,7 +1309,7 @@ export function BibleMapPage() {
                 className="h-9 rounded-xl border-border/65 bg-background/65 shadow-none"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md sm:right-auto sm:min-w-full sm:w-[26rem] sm:max-w-[calc(100vw-5rem)]">
                   {searchMatches.map((item) => (
                     <button
                       key={`${item.kind}:${item.id}`}
@@ -1329,7 +1327,7 @@ export function BibleMapPage() {
                       <BibleEntityIcon type={item.kind} className="mt-0.5 h-3.5 w-3.5 sm:mt-0" />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                         <span className="truncate font-medium text-foreground">{item.name}</span>
-                        <span className="truncate text-[11px] text-muted-foreground sm:shrink-0">
+                        <span className="truncate text-[11px] text-muted-foreground sm:max-w-[54%] sm:shrink-0">
                           {item.sub}
                         </span>
                       </span>

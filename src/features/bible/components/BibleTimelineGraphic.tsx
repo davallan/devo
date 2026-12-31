@@ -209,7 +209,7 @@ function InlineEventPreview({
           }}
         >
           <Link to="/bible/graph/$type/$id" params={{ type: 'events', id: ev.id }}>
-            <span>Full event details</span>
+            <span>Full details</span>
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </Button>

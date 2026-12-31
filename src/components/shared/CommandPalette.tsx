@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { defaultFilter } from 'cmdk'
 import {
@@ -40,8 +41,6 @@ import {
 import {
   QuickPreferencesRootItems,
   QuickPreferencesView,
-  SearchablePreferenceItems,
-  TIER_PREFERENCE,
 } from '@/components/shared/CommandPalettePreferences'
 import { Button } from '@/components/ui/button'
 import {
@@ -69,6 +68,11 @@ import { useBibleGraph } from '@/features/bible/hooks/useBibleGraph'
 import { useReadingProgress } from '@/features/bible/hooks/useReadingProgress'
 import { useSemanticBible } from '@/features/bible/hooks/useSemanticBible'
 import { useSemanticPaletteSearchQuery } from '@/features/bible/hooks/useSemanticPaletteSearch'
+import {
+  BIBLE_GRAPH_MAP_QUERY_KEY,
+  fetchBibleGraphMapDataset,
+  getGraphSearchContextIndex,
+} from '@/features/bible/lib/bibleGraphMap'
 import {
   formatEventStartDate,
   searchBibleGraphDirectory,
@@ -356,12 +360,11 @@ function TodayReadingSubItems({
 type PaletteMode = 'commands' | 'search' | 'preferences'
 
 const TIER_DIRECT_JUMP = '__tier_jump'
-const TIER_GRAPH_MATCH = '__tier_graph'
 const TIER_FALLBACK_SEARCH = '__tier_search'
 
 /**
  * Tiered cmdk filter for Command Mode so primary navigation and direct Scripture jumps
- * always outrank secondary Bible Graph matches, search-revealed preferences, and fallback search.
+ * always outrank fallback search.
  */
 function paletteCommandFilter(value: string, search: string, keywords?: string[]): number {
   const normalizedSearch = search.trim().replace(/\s+/g, ' ')
@@ -372,16 +375,6 @@ function paletteCommandFilter(value: string, search: string, keywords?: string[]
   }
   if (keywords?.includes(TIER_DIRECT_JUMP)) {
     return 0.56
-  }
-  if (keywords?.includes(TIER_GRAPH_MATCH)) {
-    const cleanKeywords = keywords.filter((k) => k !== TIER_GRAPH_MATCH)
-    const base = defaultFilter(value, normalizedSearch, cleanKeywords)
-    return base > 0 ? 0.44 + base * 0.1 : 0
-  }
-  if (keywords?.includes(TIER_PREFERENCE)) {
-    const cleanKeywords = keywords.filter((k) => k !== TIER_PREFERENCE)
-    const base = defaultFilter(value, normalizedSearch, cleanKeywords)
-    return base > 0 ? 0.25 + base * 0.22 : 0
   }
 
   const base = defaultFilter(value, normalizedSearch, keywords)
@@ -427,10 +420,30 @@ export function CommandPalette({
     }
   }, [open, isSearchMode, semantic])
 
+  // Warm the local graph dataset only in Search Mode so duplicate names
+  // (canonical parentheticals + family/book/era clues) are ready with zero cost in Command Mode.
+  const { data: graphMapDataset } = useQuery({
+    queryKey: BIBLE_GRAPH_MAP_QUERY_KEY,
+    queryFn: fetchBibleGraphMapDataset,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    enabled: open && isSearchMode && bibleGraphActive,
+  })
+
+  const graphSearchContextIndex = useMemo(
+    () => getGraphSearchContextIndex(graphMapDataset),
+    [graphMapDataset],
+  )
+
   const graphMatches = useMemo(() => {
-    if (!bibleGraphActive || normalizedQuery.length < 2) return []
-    return searchBibleGraphDirectory(bibleGraph.directory, normalizedQuery, isSearchMode ? 6 : 5)
-  }, [bibleGraphActive, bibleGraph.directory, normalizedQuery, isSearchMode])
+    if (!isSearchMode || !bibleGraphActive || normalizedQuery.length < 2) return []
+    return searchBibleGraphDirectory(
+      bibleGraph.directory,
+      normalizedQuery,
+      6,
+      graphSearchContextIndex,
+    )
+  }, [isSearchMode, bibleGraphActive, bibleGraph.directory, normalizedQuery, graphSearchContextIndex])
 
   const eventById = useMemo(() => {
     const map = new Map<string, { name: string; dateLabel: string | null }>()
@@ -777,21 +790,12 @@ export function CommandPalette({
         </>
       )}
       {!isPublicMode && (
-        <>
-          <QuickPreferencesRootItems
-            onOpenQuickPreferences={() =>
-              switchMode('preferences', { clearQuery: true, focusInput: !isMobile })
-            }
-            onOpenFullSettings={() => runAction(() => void navigate({ to: '/settings' }))}
-          />
-          {isSearching && (
-            <SearchablePreferenceItems
-              usePreferenceTier
-              onRunToggle={runToggle}
-              onRunAction={runAction}
-            />
-          )}
-        </>
+        <QuickPreferencesRootItems
+          onOpenQuickPreferences={() =>
+            switchMode('preferences', { clearQuery: true, focusInput: !isMobile })
+          }
+          onOpenFullSettings={() => runAction(() => void navigate({ to: '/settings' }))}
+        />
       )}
     </CommandGroup>
   )
@@ -1124,10 +1128,20 @@ export function CommandPalette({
                               window.scrollTo({ top: 0 })
                             })
                           }
+                          className="items-start sm:items-center"
                         >
-                          <BibleEntityIcon type={match.type} className="h-4 w-4" />
-                          <span className="truncate font-medium">{match.name}</span>
-                          {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
+                          <BibleEntityIcon
+                            type={match.type}
+                            className="mt-0.5 h-4 w-4 sm:mt-0"
+                          />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                            <span className="truncate font-medium">{match.name}</span>
+                            {match.subtitle && (
+                              <span className="truncate text-xs text-muted-foreground sm:max-w-[52%] sm:shrink-0">
+                                {match.subtitle}
+                              </span>
+                            )}
+                          </span>
                         </CommandItem>
                       ))}
                     </CommandGroup>
@@ -1240,34 +1254,6 @@ export function CommandPalette({
                 )}
                 <CommandSeparator />
                 {preferencesGroup}
-              </>
-            )}
-
-            {graphMatches.length > 0 && (
-              <>
-                <CommandSeparator />
-                <CommandGroup heading="Bible Graph">
-                  {graphMatches.map((match) => (
-                    <CommandItem
-                      key={`${match.type}:${match.id}`}
-                      value={`${normalizedQuery} ${match.name} ${match.subtitle ?? ''}`}
-                      keywords={[TIER_GRAPH_MATCH, match.name]}
-                      onSelect={() =>
-                        runAction(() => {
-                          void navigate({
-                            to: '/bible/graph/$type/$id',
-                            params: { type: match.type, id: match.id },
-                          })
-                          window.scrollTo({ top: 0 })
-                        })
-                      }
-                    >
-                      <BibleEntityIcon type={match.type} className="h-4 w-4" />
-                      <span className="truncate font-medium">{match.name}</span>
-                      {match.subtitle && <CommandShortcut>{match.subtitle}</CommandShortcut>}
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
               </>
             )}
 

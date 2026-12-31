@@ -36,8 +36,8 @@ export interface BibleGraphCanvasHandle {
 interface BibleGraphCanvasProps {
   graph: ProjectedBibleGraph
   selectedNodeId: string | null
-  /** Active neighborhood isolation depth (`1` or `2`), or `null` when showing the full graph. */
-  isolateDepth?: 1 | 2 | null
+  /** Focus neighborhood depth (`1` or `2`) used for both isolation and full-graph highlight tiers. */
+  focusDepth?: 1 | 2
   highlightedPath?: ConnectionPathResult | null
   /** True when the desktop right-side floating inspector overlay is open. */
   hasRightOverlay?: boolean
@@ -229,7 +229,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     {
       graph,
       selectedNodeId,
-      isolateDepth = null,
+      focusDepth = 1,
       highlightedPath,
       hasRightOverlay = false,
       initialViewport,
@@ -245,7 +245,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     const paletteRef = useRef<CanvasThemePalette>(readCanvasPalette())
     const hoveredNodeIdRef = useRef<string | null>(null)
     const selectedNodeIdRef = useRef<string | null>(selectedNodeId)
-    const isolateDepthRef = useRef<1 | 2 | null>(isolateDepth)
+    const focusDepthRef = useRef<1 | 2>(focusDepth)
     const highlightedPathRef = useRef<ConnectionPathResult | null>(highlightedPath ?? null)
     const hasRightOverlayRef = useRef<boolean>(hasRightOverlay)
     const graphRef = useRef<ProjectedBibleGraph>(graph)
@@ -255,6 +255,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
     const initialViewportRef = useRef<GraphViewport | null>(initialViewport ?? null)
     const pendingFitRef = useRef<boolean>(!initialViewport)
     const topNeighborsOfFocusRef = useRef<Set<string>>(new Set())
+    const secondHopNodeIdsRef = useRef<Set<string>>(new Set())
     const redrawTickRef = useRef<boolean>(false)
 
     const requestRedraw = (fg: ForceGraph<VisibleGraphNode, VisibleGraphEdge> | null) => {
@@ -284,7 +285,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
 
     useEffect(() => {
       selectedNodeIdRef.current = selectedNodeId
-      isolateDepthRef.current = isolateDepth
+      focusDepthRef.current = focusDepth
       highlightedPathRef.current = highlightedPath ?? null
       hasRightOverlayRef.current = hasRightOverlay
       graphRef.current = graph
@@ -296,7 +297,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       }
     }, [
       selectedNodeId,
-      isolateDepth,
+      focusDepth,
       highlightedPath,
       hasRightOverlay,
       graph,
@@ -305,9 +306,10 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
       onViewportChange,
     ])
 
-    // Recompute top-neighbor label set whenever selection or graph changes
+    // Recompute top-neighbor label set and 2nd-hop node set whenever selection or graph changes
     useEffect(() => {
       const next = new Set<string>()
+      const secondHop = new Set<string>()
       if (selectedNodeId) {
         const neighbors = graph.adjacency.get(selectedNodeId)
         if (neighbors) {
@@ -318,9 +320,20 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           for (const n of sorted.slice(0, 18)) {
             next.add(n.id)
           }
+          for (const firstHopId of neighbors) {
+            const secondNeighbors = graph.adjacency.get(firstHopId)
+            if (!secondNeighbors) continue
+            for (const candidateId of secondNeighbors) {
+              if (candidateId !== selectedNodeId && !neighbors.has(candidateId)) {
+                secondHop.add(candidateId)
+              }
+            }
+          }
         }
       }
       topNeighborsOfFocusRef.current = next
+      secondHopNodeIdsRef.current = secondHop
+      requestRedraw(fgRef.current)
     }, [graph, selectedNodeId])
 
     const flyToNode = (
@@ -489,27 +502,35 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
         return c.event > 0 && c.person === 0 && c.location === 0 && c.group === 0
       }
 
-      const isTwoHopIsolated = () =>
-        isolateDepthRef.current === 2 &&
+      const isTwoHopFocus = () =>
+        focusDepthRef.current === 2 &&
         Boolean(selectedNodeIdRef.current) &&
         !highlightedPathRef.current
 
-      type TwoHopLinkTier = 'hop1' | 'hover-branch' | 'hop2-bridge' | 'hop1-peer' | 'hop2-peer'
+      type TwoHopLinkTier = 'hop1' | 'hover-branch' | 'hop2-bridge' | 'hop1-peer' | 'dim'
 
       const getTwoHopLinkTier = (sel: string, link: VisibleGraphEdge): TwoHopLinkTier => {
         const s = getEdgeEndpointId(link.source)
         const t = getEdgeEndpointId(link.target)
         if (s === sel || t === sel) return 'hop1'
-        const hoveredId = hoveredNodeIdRef.current
-        if (hoveredId && hoveredId !== sel && (s === hoveredId || t === hoveredId)) {
-          return 'hover-branch'
-        }
         const adj = graphRef.current.adjacency.get(sel)
         const sIn1 = Boolean(adj?.has(s))
         const tIn1 = Boolean(adj?.has(t))
-        if (sIn1 !== tIn1) return 'hop2-bridge'
+        const sIn2 = !sIn1 && secondHopNodeIdsRef.current.has(s)
+        const tIn2 = !tIn1 && secondHopNodeIdsRef.current.has(t)
+        const hoveredId = hoveredNodeIdRef.current
+        if (
+          hoveredId &&
+          hoveredId !== sel &&
+          (s === hoveredId || t === hoveredId) &&
+          (sIn1 || sIn2) &&
+          (tIn1 || tIn2)
+        ) {
+          return 'hover-branch'
+        }
+        if ((sIn1 && tIn2) || (tIn1 && sIn2)) return 'hop2-bridge'
         if (sIn1 && tIn1) return 'hop1-peer'
-        return 'hop2-peer'
+        return 'dim'
       }
 
       type DeferredLabel = {
@@ -687,13 +708,13 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
                       ? 1.15
                       : 0.65
                     : Math.min(2.4, 0.7 + Math.log2(link.weight + 1) * 0.5)
-          if (isTwoHopIsolated() && selectedNodeIdRef.current) {
+          if (isTwoHopFocus() && selectedNodeIdRef.current) {
             const tier = getTwoHopLinkTier(selectedNodeIdRef.current, link)
             if (tier === 'hop1') return Math.max(1.7, base * 1.5)
             if (tier === 'hover-branch') return Math.max(1.35, base * 1.25)
             if (tier === 'hop2-bridge') return Math.max(0.8, Math.min(1.15, base * 0.72))
             if (tier === 'hop1-peer') return 0.7
-            return 0.45
+            return 0.4
           }
           const focusId = getActiveFocusId()
           if (!focusId) return base
@@ -705,7 +726,7 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           if (path) {
             return isLinkInPath(path, link) ? palette.pathEdgeColor : palette.dimEdgeColor
           }
-          if (isTwoHopIsolated() && selectedNodeIdRef.current) {
+          if (isTwoHopFocus() && selectedNodeIdRef.current) {
             const tier = getTwoHopLinkTier(selectedNodeIdRef.current, link)
             if (tier === 'hop1' || tier === 'hover-branch') {
               if (link.kind === 'fam') return palette.familyEdgeColor
@@ -785,12 +806,15 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
           const isConnected = path
             ? isInPath
             : !focusId || isNeighborOf(focusId, node.id)
-          const twoHopMode = isTwoHopIsolated()
-          const isSecondHopNode = twoHopMode && !isConnected
+          const twoHopMode = isTwoHopFocus()
+          const isSecondHopNode =
+            twoHopMode && !isConnected && secondHopNodeIdsRef.current.has(node.id)
+          const selId = selectedNodeIdRef.current
           const hoveredId = hoveredNodeIdRef.current
           const isHoveredBranchNode =
             isSecondHopNode &&
-            Boolean(hoveredId && hoveredId !== selectedNodeIdRef.current) &&
+            Boolean(selId && hoveredId && hoveredId !== selId) &&
+            (isNeighborOf(selId!, hoveredId!) || secondHopNodeIdsRef.current.has(hoveredId!)) &&
             isNeighborOf(hoveredId!, node.id)
 
           const color = palette.nodeColors[node.type]
@@ -891,10 +915,13 @@ export const BibleGraphCanvas = forwardRef<BibleGraphCanvasHandle, BibleGraphCan
               showLabel = true
               pillLabel = false
             } else if (isSecondHopNode) {
-              const totalVisible = graphRef.current.nodes.length
+              const neighborhoodSize =
+                1 +
+                (graphRef.current.adjacency.get(selectedNodeIdRef.current)?.size ?? 0) +
+                secondHopNodeIdsRef.current.size
               if (
                 globalScale >= 1.65 ||
-                (globalScale >= 1.15 && (node.degree >= 8 || totalVisible <= 45))
+                (globalScale >= 1.15 && (node.degree >= 8 || neighborhoodSize <= 45))
               ) {
                 showLabel = true
                 pillLabel = false

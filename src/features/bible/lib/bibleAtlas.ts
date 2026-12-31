@@ -397,8 +397,3 @@ export function buildAtlasEntityFocus(
     locationIdSet: new Set(locations.map((l) => l.place.id)),
   }
 }
-
-/** Formats coordinates cleanly as e.g. `"31.78° N, 35.23° E"`. */
-export function formatAtlasCoords(lat: number, lng: number): string {
-  return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'W'}`
-}

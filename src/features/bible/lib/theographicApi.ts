@@ -474,21 +474,6 @@ export function formatVerseRefLabel(ref: VerseRef): string {
   return `${bookName} ${ref.chapter}:${ref.verse}`
 }
 
-/** Formats coordinates cleanly as e.g. `"32.70° N, 35.30° E"`. */
-export function formatCoordinates(latitude?: number, longitude?: number): string | null {
-  if (
-    typeof latitude !== 'number' ||
-    typeof longitude !== 'number' ||
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude)
-  ) {
-    return null
-  }
-  const latDir = latitude >= 0 ? 'N' : 'S'
-  const lonDir = longitude >= 0 ? 'E' : 'W'
-  return `${Math.abs(latitude).toFixed(2)}° ${latDir}, ${Math.abs(longitude).toFixed(2)}° ${lonDir}`
-}
-
 /** Extracts entities appearing in a specific set of verse numbers from a chapter's Theographic data. */
 export function getEntitiesForVerses(
   chapterData: ApiDatasetEntityChapterData | null | undefined,
@@ -532,37 +517,80 @@ export function getEntitiesForVerses(
 }
 
 /** Ranks People, Places, Events, and Groups from the local offline directory against a user query. */
+export interface GraphSearchContextLookupEntry {
+  canonicalName: string
+  nameLower: string
+  akaLower: readonly string[]
+  subtitle: string
+  contextLower: string
+  refs: number
+}
+
 export function searchBibleGraphDirectory(
   directory: OfflineBibleGraphDirectory | null | undefined,
   rawQuery: string,
   limit = 8,
+  contextIndex?: ReadonlyMap<string, GraphSearchContextLookupEntry>,
 ): BibleGraphSearchMatch[] {
   if (!directory) return []
   const query = rawQuery.trim().toLowerCase()
   if (query.length < 2) return []
+  const queryTokens = query.includes(' ') ? query.split(/\s+/).filter(Boolean).slice(0, 4) : []
 
   const scored: Array<{ score: number; match: BibleGraphSearchMatch }> = []
 
-  const scoreCandidate = (name: string, refCount: number): number => {
-    const lower = name.toLowerCase()
-    if (lower === query) return 1000 + Math.min(refCount, 500)
-    if (lower.startsWith(query)) return 600 + Math.min(refCount, 400)
-    const wordIdx = lower.indexOf(` ${query}`)
-    if (wordIdx !== -1) return 400 + Math.min(refCount, 300)
-    if (lower.includes(query)) return 150 + Math.min(refCount, 200)
+  const scoreCandidate = (
+    name: string,
+    refCount: number,
+    ctx?: GraphSearchContextLookupEntry,
+  ): number => {
+    const lower = ctx ? ctx.nameLower : name.toLowerCase()
+    const boost = Math.min(refCount, 500) + (ctx ? 35 : 0)
+    if (lower === query || lower.startsWith(`${query} (`)) return 1000 + boost
+    if (lower.startsWith(query)) return 600 + Math.min(refCount, 400) + (ctx ? 35 : 0)
+    if (lower.includes(` ${query}`)) return 400 + Math.min(refCount, 300) + (ctx ? 25 : 0)
+    if (lower.includes(query)) return 150 + Math.min(refCount, 200) + (ctx ? 20 : 0)
+
+    if (ctx) {
+      let aliasScore = 0
+      for (let i = 0; i < ctx.akaLower.length; i += 1) {
+        const alias = ctx.akaLower[i]!
+        if (alias === query) aliasScore = Math.max(aliasScore, 880 + Math.min(refCount, 300))
+        else if (alias.startsWith(query)) aliasScore = Math.max(aliasScore, 540 + Math.min(refCount, 250))
+        else if (alias.includes(query)) aliasScore = Math.max(aliasScore, 180 + Math.min(refCount, 150))
+      }
+      if (aliasScore > 0) return aliasScore
+
+      if (queryTokens.length >= 2) {
+        for (let i = 0; i < queryTokens.length; i += 1) {
+          if (!ctx.contextLower.includes(queryTokens[i]!)) return 0
+        }
+        const firstInName =
+          lower.startsWith(queryTokens[0]!) || lower.includes(` ${queryTokens[0]!}`)
+        return (firstInName ? 520 : 260) + Math.min(refCount, 250)
+      }
+    }
     return 0
   }
 
   for (const p of directory.people) {
-    const score = scoreCandidate(p.name, p.numberOfReferences)
+    const ctx = contextIndex?.get(p.id)
+    const displayName = ctx?.canonicalName ?? p.name
+    const score = scoreCandidate(displayName, p.numberOfReferences, ctx)
     if (score > 0) {
+      const fallbackSubtitle =
+        p.numberOfReferences > 0
+          ? `Person · ${p.numberOfReferences} ${p.numberOfReferences === 1 ? 'ref' : 'refs'}`
+          : p.gender
+            ? `Person · ${p.gender}`
+            : 'Person'
       scored.push({
         score,
         match: {
           type: 'people',
           id: p.id,
-          name: p.name,
-          subtitle: p.gender ? `Person · ${p.gender}` : 'Person',
+          name: displayName,
+          subtitle: ctx?.subtitle ?? fallbackSubtitle,
           referenceCount: p.numberOfReferences,
         },
       })
@@ -570,15 +598,22 @@ export function searchBibleGraphDirectory(
   }
 
   for (const pl of directory.places) {
-    const score = scoreCandidate(pl.name, pl.numberOfReferences)
+    const ctx = contextIndex?.get(pl.id)
+    const displayName = ctx?.canonicalName ?? pl.name
+    const score = scoreCandidate(displayName, pl.numberOfReferences, ctx)
     if (score > 0) {
+      const fallbackSubtitle = pl.featureType
+        ? pl.numberOfReferences > 0
+          ? `${pl.featureType} · ${pl.numberOfReferences} ${pl.numberOfReferences === 1 ? 'ref' : 'refs'}`
+          : pl.featureType
+        : 'Place'
       scored.push({
         score,
         match: {
           type: 'places',
           id: pl.id,
-          name: pl.name,
-          subtitle: pl.featureType ? `Place · ${pl.featureType}` : 'Place',
+          name: displayName,
+          subtitle: ctx?.subtitle ?? fallbackSubtitle,
           referenceCount: pl.numberOfReferences,
         },
       })
@@ -586,7 +621,9 @@ export function searchBibleGraphDirectory(
   }
 
   for (const ev of directory.events) {
-    const score = scoreCandidate(ev.name, ev.numberOfReferences)
+    const ctx = contextIndex?.get(ev.id)
+    const displayName = ctx?.canonicalName ?? ev.name
+    const score = scoreCandidate(displayName, ev.numberOfReferences, ctx)
     if (score > 0) {
       const dateLabel = formatEventStartDate(ev.startDate)
       scored.push({
@@ -594,8 +631,8 @@ export function searchBibleGraphDirectory(
         match: {
           type: 'events',
           id: ev.id,
-          name: ev.name,
-          subtitle: dateLabel ? `Event · ${dateLabel}` : 'Event',
+          name: displayName,
+          subtitle: ctx?.subtitle ?? (dateLabel ? `Event · ${dateLabel}` : 'Event'),
           referenceCount: ev.numberOfReferences,
         },
       })
@@ -603,18 +640,21 @@ export function searchBibleGraphDirectory(
   }
 
   for (const gr of directory.groups) {
-    const score = scoreCandidate(gr.name, gr.numberOfMembers * 5)
+    const ctx = contextIndex?.get(gr.id)
+    const displayName = ctx?.canonicalName ?? gr.name
+    const score = scoreCandidate(displayName, gr.numberOfMembers * 5, ctx)
     if (score > 0) {
       scored.push({
         score,
         match: {
           type: 'groups',
           id: gr.id,
-          name: gr.name,
+          name: displayName,
           subtitle:
-            gr.numberOfMembers > 0
+            ctx?.subtitle ??
+            (gr.numberOfMembers > 0
               ? `Group · ${gr.numberOfMembers} members`
-              : 'People Group',
+              : 'People Group'),
           referenceCount: gr.numberOfMembers,
         },
       })

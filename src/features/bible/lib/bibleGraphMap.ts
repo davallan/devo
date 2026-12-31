@@ -1,5 +1,5 @@
 import { getBibleBook } from '@/features/bible/data/bibleBooks'
-import type { BiblicalEraId } from '@/features/bible/lib/theographicApi'
+import { BIBLICAL_ERAS, type BiblicalEraId } from '@/features/bible/lib/theographicApi'
 
 export type GraphNodeType = 'person' | 'event' | 'location' | 'group'
 
@@ -104,7 +104,10 @@ export interface NodeNeighborSummary {
 export interface NodeNeighborhood {
   previousEvents: NodeNeighborSummary[]
   nextEvents: NodeNeighborSummary[]
-  family: NodeNeighborSummary[]
+  parents: NodeNeighborSummary[]
+  spouses: NodeNeighborSummary[]
+  siblings: NodeNeighborSummary[]
+  children: NodeNeighborSummary[]
   biographical: NodeNeighborSummary[]
   placeHierarchy: NodeNeighborSummary[]
   groups: NodeNeighborSummary[]
@@ -112,6 +115,21 @@ export interface NodeNeighborhood {
   events: NodeNeighborSummary[]
   locations: NodeNeighborSummary[]
 }
+
+export interface GraphNodeSearchContext {
+  id: string
+  type: GraphNodeType
+  canonicalName: string
+  nameLower: string
+  akaLower: string[]
+  /** Concise human-readable disambiguator (e.g. `Son of Berechiah · Ezra, Zechariah`). */
+  subtitle: string
+  /** Pre-lowercased combined text for O(1) multi-token contextual search matching. */
+  contextLower: string
+  refs: number
+}
+
+export type GraphSearchContextIndex = Map<string, GraphNodeSearchContext>
 
 export interface ConnectionPathStep {
   fromNode: RawBibleGraphNode
@@ -623,7 +641,10 @@ export function getFullNodeNeighborhood(
 
   const previousEvents: NodeNeighborSummary[] = []
   const nextEvents: NodeNeighborSummary[] = []
-  const family: NodeNeighborSummary[] = []
+  const parents: NodeNeighborSummary[] = []
+  const spouses: NodeNeighborSummary[] = []
+  const siblings: NodeNeighborSummary[] = []
+  const children: NodeNeighborSummary[] = []
   const biographical: NodeNeighborSummary[] = []
   const placeHierarchy: NodeNeighborSummary[] = []
   const groups: NodeNeighborSummary[] = []
@@ -648,9 +669,22 @@ export function getFullNodeNeighborhood(
     } else if (e.k === 'arc') {
       continue
     } else if (e.k === 'fam') {
-      const label =
-        e.l === 'parent' ? (isSource ? 'child' : 'parent') : e.l
-      family.push({ node: other, kind: e.k, detailLabel: label })
+      if (e.l === 'parent') {
+        if (isSource) {
+          children.push({ node: other, kind: e.k })
+        } else {
+          const parentRole = other.sub?.startsWith('Male')
+            ? 'Father'
+            : other.sub?.startsWith('Female')
+              ? 'Mother'
+              : undefined
+          parents.push({ node: other, kind: e.k, detailLabel: parentRole })
+        }
+      } else if (e.l === 'spouse') {
+        spouses.push({ node: other, kind: e.k })
+      } else if (e.l === 'sibling') {
+        siblings.push({ node: other, kind: e.k })
+      }
     } else if (e.k === 'bio') {
       const label =
         e.l === 'born'
@@ -681,16 +715,28 @@ export function getFullNodeNeighborhood(
     }
   }
 
+  const byProminenceThenName = (a: NodeNeighborSummary, b: NodeNeighborSummary) =>
+    b.node.refs - a.node.refs || a.node.name.localeCompare(b.node.name)
+
   events.sort((a, b) => (a.node.year ?? 9999) - (b.node.year ?? 9999))
-  people.sort((a, b) => b.node.refs - a.node.refs || a.node.name.localeCompare(b.node.name))
-  locations.sort((a, b) => b.node.refs - a.node.refs || a.node.name.localeCompare(b.node.name))
+  people.sort(byProminenceThenName)
+  locations.sort(byProminenceThenName)
   groups.sort((a, b) => a.node.name.localeCompare(b.node.name))
-  family.sort((a, b) => a.node.name.localeCompare(b.node.name))
+  parents.sort((a, b) => {
+    const rank = (d?: string) => (d === 'Father' ? 0 : d === 'Mother' ? 1 : 2)
+    return rank(a.detailLabel) - rank(b.detailLabel) || byProminenceThenName(a, b)
+  })
+  spouses.sort(byProminenceThenName)
+  siblings.sort(byProminenceThenName)
+  children.sort(byProminenceThenName)
 
   return {
     previousEvents,
     nextEvents,
-    family,
+    parents,
+    spouses,
+    siblings,
+    children,
     biographical,
     placeHierarchy,
     groups,
@@ -698,6 +744,180 @@ export function getFullNodeNeighborhood(
     events,
     locations,
   }
+}
+
+const ERA_LABEL_BY_ID = new Map<string, string>(BIBLICAL_ERAS.map((e) => [e.id, e.label]))
+const searchContextCache = new WeakMap<RawBibleGraphDataset, GraphSearchContextIndex>()
+
+function stripParenthetical(name: string): string {
+  const idx = name.indexOf(' (')
+  return idx > 0 ? name.slice(0, idx) : name
+}
+
+/**
+ * Builds and caches (via WeakMap) concise disambiguating subtitles and pre-lowercased
+ * search strings for every node in a single O(V + E) pass so keystroke searches stay O(1) per node.
+ */
+export function getGraphSearchContextIndex(
+  dataset: RawBibleGraphDataset | null | undefined,
+): GraphSearchContextIndex {
+  if (!dataset) return new Map()
+  const cached = searchContextCache.get(dataset)
+  if (cached) return cached
+
+  const nodeById = new Map<string, RawBibleGraphNode>()
+  for (const n of dataset.nodes) nodeById.set(n.id, n)
+
+  // Track highest-prominence parent, spouse, and child per person in one O(E) pass
+  const bestParent = new Map<string, RawBibleGraphNode>()
+  const bestSpouse = new Map<string, RawBibleGraphNode>()
+  const bestChild = new Map<string, RawBibleGraphNode>()
+
+  const consider = (
+    map: Map<string, RawBibleGraphNode>,
+    ownerId: string,
+    candidate: RawBibleGraphNode,
+  ) => {
+    const prev = map.get(ownerId)
+    if (
+      !prev ||
+      candidate.refs > prev.refs ||
+      (candidate.refs === prev.refs && candidate.name.localeCompare(prev.name) < 0)
+    ) {
+      map.set(ownerId, candidate)
+    }
+  }
+
+  for (const e of dataset.edges) {
+    if (e.k !== 'fam') continue
+    const sNode = nodeById.get(e.s)
+    const tNode = nodeById.get(e.t)
+    if (!sNode || !tNode) continue
+    if (e.l === 'parent') {
+      // Directed parent (s) -> child (t)
+      consider(bestParent, tNode.id, sNode)
+      consider(bestChild, sNode.id, tNode)
+    } else if (e.l === 'spouse') {
+      consider(bestSpouse, sNode.id, tNode)
+      consider(bestSpouse, tNode.id, sNode)
+    }
+  }
+
+  const index: GraphSearchContextIndex = new Map()
+
+  for (const node of dataset.nodes) {
+    const eraLabel = ERA_LABEL_BY_ID.get(node.era) ?? ''
+    const bookNames = (node.books ?? [])
+      .map((code) => getBibleBook(code)?.name)
+      .filter((name): name is string => Boolean(name))
+    const shortBooks = bookNames.slice(0, 2).join(', ')
+
+    let familyCue = ''
+    if (node.type === 'person') {
+      const isFemale = Boolean(node.sub?.startsWith('Female'))
+      const isMale = Boolean(node.sub?.startsWith('Male'))
+      const parent = bestParent.get(node.id)
+      const spouse = bestSpouse.get(node.id)
+      const child = bestChild.get(node.id)
+      if (parent) {
+        const prefix = isFemale ? 'Daughter of' : isMale ? 'Son of' : 'Child of'
+        familyCue = `${prefix} ${stripParenthetical(parent.name)}`
+      } else if (spouse) {
+        const prefix = isFemale ? 'Wife of' : isMale ? 'Husband of' : 'Spouse of'
+        familyCue = `${prefix} ${stripParenthetical(spouse.name)}`
+      } else if (child) {
+        const prefix = isFemale ? 'Mother of' : isMale ? 'Father of' : 'Parent of'
+        familyCue = `${prefix} ${stripParenthetical(child.name)}`
+      }
+    }
+
+    let subtitle = ''
+    if (node.type === 'person') {
+      const hasInlineDisambiguator = node.name.includes('(')
+      if (familyCue && !hasInlineDisambiguator) {
+        subtitle = [familyCue, shortBooks || eraLabel].filter(Boolean).join(' · ')
+      } else {
+        subtitle = [eraLabel, shortBooks].filter(Boolean).join(' · ') || 'Person'
+      }
+    } else if (node.type === 'location') {
+      const featureLabel = node.sub ? node.sub.split(' · ')[0] : 'Location'
+      subtitle = [featureLabel, shortBooks || eraLabel].filter(Boolean).join(' · ')
+    } else if (node.type === 'event') {
+      subtitle = [node.sub, eraLabel].filter(Boolean).join(' · ') || 'Event'
+    } else {
+      subtitle = node.sub || 'People Group'
+    }
+
+    const nameLower = node.name.toLowerCase()
+    const akaLower = (node.aka ?? []).map((a) => a.toLowerCase())
+    const contextLower = [
+      nameLower,
+      ...akaLower,
+      familyCue.toLowerCase(),
+      subtitle.toLowerCase(),
+      bookNames.join(' ').toLowerCase(),
+      eraLabel.toLowerCase(),
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+    index.set(node.id, {
+      id: node.id,
+      type: node.type,
+      canonicalName: node.name,
+      nameLower,
+      akaLower,
+      subtitle,
+      contextLower,
+      refs: node.refs,
+    })
+  }
+
+  searchContextCache.set(dataset, index)
+  return index
+}
+
+/**
+ * Scores a precomputed search context entry against a trimmed, lowercased query.
+ * Supports multi-word disambiguated queries like `zechariah berechiah` or `ramah 1 samuel`.
+ */
+export function scoreGraphSearchContext(
+  ctx: GraphNodeSearchContext,
+  queryLower: string,
+  queryTokens: readonly string[],
+): number {
+  const refBoost = Math.min(200, ctx.refs)
+  if (ctx.nameLower === queryLower || ctx.nameLower.startsWith(`${queryLower} (`)) {
+    return 1000 + refBoost
+  }
+  if (ctx.nameLower.startsWith(queryLower)) return 640 + refBoost
+  if (ctx.nameLower.includes(` ${queryLower}`)) return 420 + refBoost
+  if (ctx.nameLower.includes(queryLower)) return 210 + refBoost
+
+  let aliasScore = 0
+  for (let i = 0; i < ctx.akaLower.length; i += 1) {
+    const alias = ctx.akaLower[i]!
+    if (alias === queryLower) {
+      aliasScore = Math.max(aliasScore, 880 + refBoost)
+    } else if (alias.startsWith(queryLower)) {
+      aliasScore = Math.max(aliasScore, 560 + refBoost)
+    } else if (alias.includes(queryLower)) {
+      aliasScore = Math.max(aliasScore, 190 + refBoost)
+    }
+  }
+  if (aliasScore > 0) return aliasScore
+
+  // Multi-word contextual match (e.g. "zechariah berechiah", "ramah samuel", "mary mother")
+  if (queryTokens.length >= 2) {
+    for (let i = 0; i < queryTokens.length; i += 1) {
+      if (!ctx.contextLower.includes(queryTokens[i]!)) return 0
+    }
+    const firstTokenInName =
+      ctx.nameLower.startsWith(queryTokens[0]!) || ctx.nameLower.includes(` ${queryTokens[0]!}`)
+    return (firstTokenInName ? 520 : 280) + refBoost
+  }
+
+  return 0
 }
 
 export interface EventGraphInverseLinks {

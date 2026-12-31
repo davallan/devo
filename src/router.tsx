@@ -423,7 +423,7 @@ const bibleGraphMapRoute = createRoute({
         ? true
         : undefined
     const depth =
-      isolate && (search.depth === 2 || search.depth === '2') ? 2 : undefined
+      focus && (search.depth === 2 || search.depth === '2') ? 2 : undefined
     const book =
       typeof search.book === 'string' && search.book.trim()
         ? search.book.trim().toUpperCase()

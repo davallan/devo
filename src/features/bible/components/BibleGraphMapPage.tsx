@@ -4,12 +4,12 @@ import { Link, useLocation, useNavigate, useRouter, useSearch } from '@tanstack/
 import {
   ArrowDown,
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   BookOpen,
   Clock,
   Focus,
   GitBranch,
+  GraphStar,
   Info,
   MapPin,
   Minus,
@@ -51,10 +51,12 @@ import {
   fetchBibleGraphMapDataset,
   findShortestConnectionPath,
   getFullNodeNeighborhood,
+  getGraphSearchContextIndex,
   type GraphNodeType,
   type NodeNeighborSummary,
   type NodeTypeVisibility,
   type RawBibleGraphNode,
+  scoreGraphSearchContext,
 } from '@/features/bible/lib/bibleGraphMap'
 import {
   clearLatestGraphMapSnapshot,
@@ -333,7 +335,7 @@ export function BibleGraphMapPage() {
     const nextPathTo = nextFocus && pathTargetId ? pathTargetId : undefined
     const nextLayers = serializeGraphLayersParam(visibility)
     const nextIsolate = isolateNeighborhood && nextFocus ? true : undefined
-    const nextDepth = nextIsolate && isolateDepth === 2 ? 2 : undefined
+    const nextDepth = nextFocus && isolateDepth === 2 ? 2 : undefined
 
     if (
       search.era !== nextEra ||
@@ -525,44 +527,29 @@ export function BibleGraphMapPage() {
     return () => window.clearTimeout(timer)
   }, [projectedGraph, connectionPath, effectiveIsolateNodeId])
 
+  const searchContextIndex = useMemo(() => getGraphSearchContextIndex(dataset), [dataset])
+
   const rankNodes = useCallback(
     (rawQuery: string, excludeId?: string | null) => {
       if (!dataset) return []
       const q = rawQuery.trim().toLowerCase()
       if (q.length < 2) return []
+      const tokens = q.includes(' ') ? q.split(/\s+/).filter(Boolean).slice(0, 4) : []
 
       const scored: Array<{ score: number; node: RawBibleGraphNode }> = []
       for (const node of dataset.nodes) {
         if (excludeId && node.id === excludeId) continue
-        const lower = node.name.toLowerCase()
-        const subLower = node.sub?.toLowerCase() ?? ''
-        let score = 0
-        if (lower === q) score = 1000
-        else if (lower.startsWith(q)) score = 600
-        else if (lower.includes(` ${q}`)) score = 380
-        else if (lower.includes(q)) score = 180
-
-        if (score < 600 && node.aka && node.aka.length > 0) {
-          for (const alias of node.aka) {
-            const aliasLower = alias.toLowerCase()
-            if (aliasLower === q) score = Math.max(score, 540)
-            else if (aliasLower.startsWith(q)) score = Math.max(score, 340)
-            else if (aliasLower.includes(q)) score = Math.max(score, 175)
-          }
-        }
-        if (score === 0 && subLower.includes(q)) {
-          score = 140
-        }
-        if (score === 0) continue
-
-        if (visibility[node.type]) score += 40
-        score += Math.min(200, node.refs)
+        const ctx = searchContextIndex.get(node.id)
+        if (!ctx) continue
+        const baseScore = scoreGraphSearchContext(ctx, q, tokens)
+        if (baseScore === 0) continue
+        const score = baseScore + (visibility[node.type] ? 40 : 0)
         scored.push({ score, node })
       }
       scored.sort((a, b) => b.score - a.score)
       return scored.slice(0, 8).map((s) => s.node)
     },
-    [dataset, visibility],
+    [dataset, searchContextIndex, visibility],
   )
 
   const searchMatches = useMemo(() => rankNodes(searchQuery), [rankNodes, searchQuery])
@@ -772,67 +759,58 @@ export function BibleGraphMapPage() {
           )}
         </div>
 
-        {/* Action Row */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Action Row — clean single-line layout (stable width in both isolated and full-graph modes) */}
+        <div className="flex items-center gap-1.5">
           {isVisibleInCanvas && (
-            <Button
-              type="button"
-              variant={isolateNeighborhood ? 'default' : 'outline'}
-              size="sm"
-              className="h-9 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
-              onClick={() => {
-                hapticTap()
-                setIsolateNeighborhood((prev) => !prev)
-              }}
-            >
-              <Focus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isolateNeighborhood ? 'Full map' : 'Isolate'}</span>
-            </Button>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 min-w-0 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
+                onClick={() => {
+                  hapticTap()
+                  setIsolateNeighborhood((prev) => !prev)
+                }}
+              >
+                <Focus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{isolateNeighborhood ? 'Full graph' : 'Isolate'}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className={cn(
+                  'h-9 shrink-0 gap-1 px-2.5 text-xs tabular-nums sm:h-8',
+                  isolateDepth === 2 && 'border-primary/50 text-primary',
+                )}
+                aria-label={`${isolateDepth}-hop focus — switch to ${isolateDepth === 1 ? 2 : 1}-hop`}
+                title={`${isolateDepth}-hop connections (click for ${isolateDepth === 1 ? 2 : 1}-hop)`}
+                onClick={() => {
+                  hapticTap()
+                  setIsolateDepth((d) => (d === 1 ? 2 : 1))
+                }}
+              >
+                <GraphStar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{isolateDepth}</span>
+              </Button>
+            </div>
           )}
-          {isolateNeighborhood && isVisibleInCanvas && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 px-2 text-xs tabular-nums sm:h-8"
-              title="Toggle 1-hop or 2-hop neighborhood"
-              onClick={() => {
-                hapticTap()
-                setIsolateDepth((d) => (d === 1 ? 2 : 1))
-              }}
-            >
-              {isolateDepth}-hop
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant={pathPickerOpen || pathTargetId ? 'default' : 'outline'}
-            size="sm"
-            className="h-9 flex-1 gap-1.5 px-2.5 text-xs sm:h-8"
-            onClick={() => {
-              hapticTap()
-              setPathPickerOpen((prev) => {
-                const next = !prev
-                if (next) setRequestedSheetSnap('half')
-                return next
-              })
-            }}
-          >
-            <Route className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Path</span>
-          </Button>
           <Button
             asChild
             variant="outline"
             size="sm"
-            className="h-9 gap-1 px-2.5 text-xs sm:h-8"
+            className={cn(
+              'h-9 shrink-0 gap-1 px-2.5 text-xs sm:h-8',
+              !isVisibleInCanvas && 'flex-1',
+            )}
             onClick={() => {
               hapticTap()
               persistSnapshot()
             }}
           >
             <Link to="/bible/graph/$type/$id" params={entryParams}>
-              <span>Entry</span>
+              <span>Details</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
@@ -842,17 +820,10 @@ export function BibleGraphMapPage() {
   }
 
   const renderNodeDetails = (node: RawBibleGraphNode) => {
-    const prevEvent = selectedNeighborhood?.previousEvents[0]?.node ?? null
-    const nextEvent = selectedNeighborhood?.nextEvents[0]?.node ?? null
-
     return (
       <div className="space-y-3.5">
         {typeof node.lat === 'number' && typeof node.lng === 'number' && (
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="tabular-nums">
-              {Math.abs(node.lat).toFixed(2)}° {node.lat >= 0 ? 'N' : 'S'},{' '}
-              {Math.abs(node.lng).toFixed(2)}° {node.lng >= 0 ? 'E' : 'W'}
-            </span>
+          <div className="flex items-center text-xs">
             <Link
               to="/bible/map"
               search={{ place: node.id }}
@@ -868,205 +839,207 @@ export function BibleGraphMapPage() {
           </div>
         )}
 
-        {/* Inline Path Target Picker */}
-        {pathPickerOpen && (
-          <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-                Trace shortest path from {node.name}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setPathPickerOpen(false)
-                  setPathSearchQuery('')
-                }}
-                className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
-              >
-                Cancel
-              </button>
-            </div>
-            <SearchInput
-              value={pathSearchQuery}
-              onValueChange={setPathSearchQuery}
-              placeholder="Pick destination (e.g. Paul, Rome, David)…"
-              aria-label="Destination entity for path tracing"
-            />
-            {pathSearchMatches.length > 0 ? (
-              <div className="max-h-44 touch-pan-y space-y-0.5 overflow-y-auto overscroll-contain">
-                {pathSearchMatches.map((cand) => {
-                  const candMeta = BIBLE_ENTITY_META[cand.type]
-                  return (
-                    <button
-                      key={cand.id}
-                      type="button"
-                      onClick={() => tracePathTo(cand)}
-                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-accent"
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <BibleEntityIcon type={cand.type} className="h-3.5 w-3.5" />
-                        <span className="truncate font-medium text-foreground">{cand.name}</span>
-                      </span>
-                      <span className="shrink-0 text-[10px] text-muted-foreground">
-                        {candMeta.label}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              pathSearchQuery.trim().length < 2 &&
-              dataset && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {STARTER_HUBS.filter((h) => h.id !== node.id)
-                    .slice(0, 4)
-                    .map((hub) => {
-                      const raw = dataset.nodes.find((n) => n.id === hub.id)
-                      if (!raw) return null
-                      return (
-                        <button
-                          key={hub.id}
-                          type="button"
-                          onClick={() => tracePathTo(raw)}
-                          className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
-                        >
-                          <BibleEntityIcon type={hub.type} className="h-3 w-3" />
-                          <span>{hub.label}</span>
-                        </button>
-                      )
-                    })}
+        {/* Dedicated Path Explorer Section */}
+        <div className="space-y-2">
+          {!pathPickerOpen && !pathTargetRawNode ? (
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap()
+                setPathPickerOpen(true)
+                setRequestedSheetSnap('half')
+              }}
+              className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/65 px-3 py-2 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+                <Route className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="truncate">Trace connection path…</span>
+              </span>
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Find</span>
+            </button>
+          ) : (
+            <div className="space-y-2.5 rounded-xl border border-primary/35 bg-primary/6 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-primary">
+                  <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {pathPickerOpen
+                      ? `Path from ${node.name}`
+                      : pathTargetRawNode
+                        ? connectionPath
+                          ? `${connectionPath.steps.length} ${connectionPath.steps.length === 1 ? 'hop' : 'hops'} to ${pathTargetRawNode.name}`
+                          : `No path to ${pathTargetRawNode.name}`
+                        : 'Path Explorer'}
+                  </span>
                 </div>
-              )
-            )}
-          </div>
-        )}
-
-        {/* Active Traced Connection Path */}
-        {pathTargetRawNode && (
-          <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/8 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {connectionPath
-                    ? `${connectionPath.steps.length} ${connectionPath.steps.length === 1 ? 'hop' : 'hops'} to ${pathTargetRawNode.name}`
-                    : `No path found to ${pathTargetRawNode.name}`}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                {connectionPath && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {!pathPickerOpen && connectionPath && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap()
+                        canvasRef.current?.fitNodes(connectionPath.nodeIds)
+                      }}
+                      className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15"
+                    >
+                      Frame
+                    </button>
+                  )}
+                  {!pathPickerOpen && pathTargetRawNode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap()
+                        setPathPickerOpen(true)
+                      }}
+                      className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      Change
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
                       hapticTap()
-                      canvasRef.current?.fitNodes(connectionPath.nodeIds)
+                      if (pathPickerOpen) {
+                        setPathPickerOpen(false)
+                        setPathSearchQuery('')
+                      } else {
+                        setPathTargetId(null)
+                      }
                     }}
-                    className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15"
+                    className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
                   >
-                    Frame
+                    {pathPickerOpen ? 'Cancel' : 'Clear'}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap()
-                    setPathTargetId(null)
-                  }}
-                  className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Clear
-                </button>
+                </div>
               </div>
-            </div>
 
-            {!connectionPath && hiddenLayerCount > 0 && (
-              <p className="text-[11px] text-muted-foreground">
-                Hidden node types are excluded from path tracing. Enable more types above to find
-                indirect connections.
-              </p>
-            )}
+              {pathPickerOpen && (
+                <>
+                  <SearchInput
+                    value={pathSearchQuery}
+                    onValueChange={setPathSearchQuery}
+                    placeholder="Pick destination (e.g. Paul, Rome, David)…"
+                    aria-label="Destination entity for path tracing"
+                  />
+                  {pathSearchMatches.length > 0 ? (
+                    <div className="max-h-44 touch-pan-y space-y-0.5 overflow-y-auto overscroll-contain">
+                      {pathSearchMatches.map((cand) => {
+                        const candMeta = BIBLE_ENTITY_META[cand.type]
+                        const candSub = searchContextIndex.get(cand.id)?.subtitle ?? candMeta.label
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            onClick={() => tracePathTo(cand)}
+                            className="flex min-h-9 w-full cursor-pointer items-start gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                          >
+                            <BibleEntityIcon type={cand.type} className="mt-0.5 h-3.5 w-3.5" />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate font-medium text-foreground">
+                                {cand.name}
+                              </span>
+                              <span className="truncate text-[10px] text-muted-foreground">
+                                {candSub}
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    pathSearchQuery.trim().length < 2 &&
+                    dataset && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {STARTER_HUBS.filter((h) => h.id !== node.id)
+                          .slice(0, 4)
+                          .map((hub) => {
+                            const raw = dataset.nodes.find((n) => n.id === hub.id)
+                            if (!raw) return null
+                            return (
+                              <button
+                                key={hub.id}
+                                type="button"
+                                onClick={() => tracePathTo(raw)}
+                                className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
+                              >
+                                <BibleEntityIcon type={hub.type} className="h-3 w-3" />
+                                <span>{hub.label}</span>
+                              </button>
+                            )
+                          })}
+                      </div>
+                    )
+                  )}
+                </>
+              )}
 
-            {connectionPath && (
-              <ol className="space-y-1">
-                {connectionPath.steps.map((step, idx) => (
-                  <li key={`${step.fromNode.id}->${step.toNode.id}`} className="space-y-1">
-                    {idx === 0 && (
+              {!pathPickerOpen && pathTargetRawNode && !connectionPath && hiddenLayerCount > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Hidden node types are excluded from path tracing. Enable more types above to find
+                  indirect connections.
+                </p>
+              )}
+
+              {!pathPickerOpen && connectionPath && (
+                <ol className="space-y-1">
+                  {connectionPath.steps.map((step, idx) => (
+                    <li key={`${step.fromNode.id}->${step.toNode.id}`} className="space-y-1">
+                      {idx === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => canvasRef.current?.focusNode(step.fromNode.id)}
+                          className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-background/80 px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-accent"
+                        >
+                          <BibleEntityIcon type={step.fromNode.type} className="h-3.5 w-3.5" />
+                          <span className="truncate">{step.fromNode.name}</span>
+                        </button>
+                      )}
+                      <div className="flex items-center gap-1.5 pl-2.5 text-[11px] text-muted-foreground">
+                        <ArrowDown className="h-3 w-3 shrink-0 text-primary/70" aria-hidden="true" />
+                        <span>{step.phrase}</span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => canvasRef.current?.focusNode(step.fromNode.id)}
+                        onClick={() => canvasRef.current?.focusNode(step.toNode.id)}
                         className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-background/80 px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-accent"
                       >
-                        <BibleEntityIcon type={step.fromNode.type} className="h-3.5 w-3.5" />
-                        <span className="truncate">{step.fromNode.name}</span>
+                        <BibleEntityIcon type={step.toNode.type} className="h-3.5 w-3.5" />
+                        <span className="truncate">{step.toNode.name}</span>
                       </button>
-                    )}
-                    <div className="flex items-center gap-1.5 pl-2.5 text-[11px] text-muted-foreground">
-                      <ArrowDown className="h-3 w-3 shrink-0 text-primary/70" aria-hidden="true" />
-                      <span>{step.phrase}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => canvasRef.current?.focusNode(step.toNode.id)}
-                      className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-background/80 px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-accent"
-                    >
-                      <BibleEntityIcon type={step.toNode.type} className="h-3.5 w-3.5" />
-                      <span className="truncate">{step.toNode.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-        )}
-
-        {/* Narrative Stepper for Events (Previous / Next curated story link) */}
-        {(prevEvent || nextEvent) && (
-          <div className="grid grid-cols-2 gap-1.5">
-            {prevEvent ? (
-              <button
-                type="button"
-                onClick={() => jumpToNode(prevEvent)}
-                className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-background/70 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-entity-event" />
-                <span className="min-w-0">
-                  <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                    Previous
-                  </span>
-                  <span className="block truncate font-medium text-foreground">
-                    {prevEvent.name}
-                  </span>
-                </span>
-              </button>
-            ) : (
-              <div />
-            )}
-            {nextEvent && (
-              <button
-                type="button"
-                onClick={() => jumpToNode(nextEvent)}
-                className="flex min-h-9 cursor-pointer items-center justify-end gap-1.5 rounded-lg border border-border/80 bg-background/70 px-2.5 py-1.5 text-right text-xs transition-colors hover:bg-accent"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                    Next
-                  </span>
-                  <span className="block truncate font-medium text-foreground">
-                    {nextEvent.name}
-                  </span>
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-entity-event" />
-              </button>
-            )}
-          </div>
-        )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Categorized Connections */}
         {selectedNeighborhood && (
           <div className="space-y-3">
             <NeighborSection
-              title="Family"
-              items={selectedNeighborhood.family}
+              title="Parents"
+              items={selectedNeighborhood.parents}
+              visibility={visibility}
+              onSelect={jumpToNode}
+            />
+            <NeighborSection
+              title="Spouses"
+              items={selectedNeighborhood.spouses}
+              visibility={visibility}
+              onSelect={jumpToNode}
+            />
+            <NeighborSection
+              title="Siblings"
+              items={selectedNeighborhood.siblings}
+              visibility={visibility}
+              onSelect={jumpToNode}
+            />
+            <NeighborSection
+              title="Children"
+              items={selectedNeighborhood.children}
               visibility={visibility}
               onSelect={jumpToNode}
             />
@@ -1338,7 +1311,7 @@ export function BibleGraphMapPage() {
           ref={canvasRef}
           graph={projectedGraph}
           selectedNodeId={selectedNodeId}
-          isolateDepth={effectiveIsolateNodeId ? isolateDepth : null}
+          focusDepth={isolateDepth}
           highlightedPath={connectionPath}
           hasRightOverlay={Boolean(activeInspectorNode)}
           initialViewport={initialContext.viewport}
@@ -1393,9 +1366,10 @@ export function BibleGraphMapPage() {
                 className="h-9 rounded-xl border-border/65 bg-background/65 shadow-none"
               />
               {searchFocused && searchMatches.length > 0 && (
-                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md">
+                <div className="pointer-events-auto absolute left-0 right-0 top-[calc(100%+8px)] z-30 max-h-72 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border/85 bg-popover/96 p-1.5 shadow-xl backdrop-blur-md sm:right-auto sm:min-w-full sm:w-[26rem] sm:max-w-[calc(100vw-5rem)]">
                   {searchMatches.map((node) => {
                     const meta = BIBLE_ENTITY_META[node.type]
+                    const subtitle = searchContextIndex.get(node.id)?.subtitle ?? meta.label
                     return (
                       <button
                         key={node.id}
@@ -1407,8 +1381,8 @@ export function BibleGraphMapPage() {
                         <BibleEntityIcon type={node.type} className="mt-0.5 h-3.5 w-3.5 sm:mt-0" />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                           <span className="truncate font-medium text-foreground">{node.name}</span>
-                          <span className="truncate text-[11px] text-muted-foreground sm:shrink-0">
-                            {meta.label}
+                          <span className="truncate text-[11px] text-muted-foreground sm:max-w-[54%] sm:shrink-0">
+                            {subtitle}
                           </span>
                         </span>
                       </button>
